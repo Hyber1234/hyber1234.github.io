@@ -1,0 +1,139 @@
+import { initPlayground } from './playground';
+import { runIntro } from './intro';
+import { initLogoHover } from './logo-hover';
+import { initCarousel } from './carousel';
+import { initOverscroll } from './overscroll';
+import { initLiquid } from './liquid';
+import { initFluid } from './fluid';
+
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- Copy email ---------- */
+document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+  let timer: number | undefined;
+  btn.addEventListener('click', async () => {
+    const text = btn.dataset.copy ?? '';
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = Object.assign(document.createElement('textarea'), { value: text });
+      document.body.append(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    btn.classList.add('is-copied');
+    btn.setAttribute('aria-label', 'Email copied');
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      btn.classList.remove('is-copied');
+      btn.setAttribute('aria-label', 'Copy email address');
+    }, 1600);
+  });
+});
+
+/* ---------- Logo playground (rigid-body physics) ---------- */
+// the logo playground starts when the page is revealed, so the logos drop in on cue
+runIntro(() => {
+  document.querySelectorAll<HTMLElement>('.playground').forEach(initPlayground);
+  // header logo hover animation: build its frames once the page is up
+  const logo = document.querySelector<HTMLElement>('.header__logo');
+  if (logo) {
+    const go = () => initLogoHover(logo);
+    if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 3000 });
+    else setTimeout(go, 1500);
+  }
+});
+
+/* ---------- Mockups carousel (drag, flick, wheel) ---------- */
+document.querySelectorAll<HTMLElement>('.mockups').forEach(initCarousel);
+
+/* ---------- Black liquid background (fluid simulation) ---------- */
+{
+  const bg = document.querySelector<HTMLCanvasElement>('.liquid-bg');
+  // real fluid simulation (WebGL2); falls back to the procedural liquid shader
+  if (bg && !initFluid(bg)) {
+    const fresh = bg.cloneNode() as HTMLCanvasElement; // a canvas can't switch context type
+    bg.replaceWith(fresh);
+    initLiquid(fresh);
+  }
+}
+
+/* ---------- Rubber-band overscroll at the bottom ---------- */
+{
+  const page = document.querySelector<HTMLElement>('.page');
+  const msg = document.querySelector<HTMLElement>('.overscroll-msg');
+  if (page && msg) initOverscroll(page, msg);
+}
+
+/* ---------- GLSL shader canvases (same .glsl files as the design) ---------- */
+type Uniforms = Record<string, number | number[]>;
+
+const hexToVec4 = (hex: string) => {
+  const h = hex.replace('#', '');
+  const n = (i: number) => parseInt(h.slice(i, i + 2), 16) / 255;
+  return [n(0), n(2), n(4), h.length >= 8 ? n(6) : 1];
+};
+
+const shaderSettings: Record<string, Uniforms> = {
+  '/diagonal-stripes.glsl': {
+    u_spacing: 18.56,
+    u_thickness: 0.0925,
+    u_speed: 7,
+    u_line: hexToVec4('#2C2C31'),
+    u_bg: [0, 0, 0, 0], // transparent so the liquid background shows through
+  },
+};
+
+async function runShader(canvas: HTMLCanvasElement, url: string) {
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: false, antialias: true });
+  if (!gl) return;
+  const fragSrc = await (await fetch(url)).text();
+  const vertSrc = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+
+  const compile = (type: number, src: string) => {
+    const s = gl.createShader(type)!;
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const prog = gl.createProgram()!;
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vertSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fragSrc));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const uRes = gl.getUniformLocation(prog, 'u_resolution');
+  const uTime = gl.getUniformLocation(prog, 'u_time');
+  for (const [name, value] of Object.entries(shaderSettings[url] ?? {})) {
+    const l = gl.getUniformLocation(prog, name);
+    if (!l) continue;
+    if (typeof value === 'number') gl.uniform1f(l, value);
+    else if (value.length === 4) gl.uniform4fv(l, value);
+    else if (value.length === 3) gl.uniform3fv(l, value);
+    else gl.uniform2fv(l, value);
+  }
+
+  const start = performance.now();
+  const frame = (now: number) => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.round(canvas.clientWidth * dpr);
+    const h = Math.round(canvas.clientHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    gl.viewport(0, 0, w, h);
+    gl.uniform2f(uRes, w, h);
+    gl.uniform1f(uTime, reduceMotion ? 0 : ((now - start) / 1000) * dpr);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (!reduceMotion) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+document.querySelectorAll<HTMLCanvasElement>('canvas[data-shader]').forEach((c) => runShader(c, c.dataset.shader!));

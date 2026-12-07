@@ -1,0 +1,109 @@
+---
+import '../styles/global.css';
+import Icon from '../components/Icon.astro';
+import NavCard from '../components/NavCard.astro';
+import logoRaw from '../logo.svg?raw';
+
+const logo = logoRaw.replace(/fill="#[0-9a-fA-F]+"/g, 'fill="currentColor"').replace(/\s(width|height)="[^"]*"/g, '');
+
+const email = 'hello@alexrowan.design';
+const u = (id: string, w = 900) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=80`;
+// Mockups render at their true pixel size (object-fit: none), so serve a fixed width + a 2x version.
+const MOCKUP_W = 600;
+const mockups = [
+  '1740591834802-9926770cd1c2',
+  '1502882705085-fd1fd2ecefd0',
+  '1707209598587-e290ed839139',
+  '1727488962280-9475bc6d43f9',
+  '1663153204592-24da1124205f',
+  '1638560928018-6b242cd81292',
+  '1727157540259-51c72b9ac315',
+];
+const socials = [
+  { name: 'LinkedIn', icon: 'linkedin-logo', href: 'https://www.linkedin.com/' },
+  { name: 'Behance', icon: 'behance-logo', href: 'https://www.behance.net/' },
+  { name: 'Instagram', icon: 'instagram-logo', href: 'https://www.instagram.com/' },
+];
+---
+<html lang="en" class="intro">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=JetBrains+Mono&family=Press+Start+2P&family=Syne:wght@700&display=swap" rel="stylesheet" />
+    <title>Gordan Golubović — Web & UI/UX Designer</title>
+    <meta name="description" content="Portfolio of Gordan Golubović, web and UI/UX designer." />
+  </head>
+  <body>
+    <div class="intro-overlay" aria-hidden="true">
+      <video class="intro-overlay__video" src="/intro.mp4" muted playsinline preload="auto"></video>
+    </div>
+    <canvas class="liquid-bg" aria-hidden="true"></canvas>
+    <p class="overscroll-msg" aria-hidden="true">Nothing down here :P</p>
+    <div class="page">
+      <header id="header" class="card header">
+        <a href="/" class="header__logo" aria-label="Home" set:html={logo} />
+        <div class="header__deco" aria-hidden="true">
+          <Icon set="lucide" name="x" size={15} class="accent" />
+          <Icon set="lucide" name="triangle" size={13} class="muted" />
+          <Icon set="lucide" name="x" size={15} class="muted" />
+          <Icon set="lucide" name="triangle" size={13} class="accent flip" />
+        </div>
+      </header>
+
+      <main id="bento-grid" class="grid">
+        <div class="col col--left">
+          <NavCard class="area-about" title="About me" href="#about" image="/about.webp" position="center 20%" />
+          <section id="playground" class="card playground area-dvd" aria-label="Logo playground: drag and throw the logos">
+            <canvas class="playground__fx" aria-hidden="true"></canvas>
+            <span class="playground__score" aria-live="polite">000</span>
+            {Array.from({ length: 15 }, () => <span class="playground__logo" set:html={logo} />)}
+          </section>
+        </div>
+
+        <div class="col col--middle">
+          <section id="hero" class="card hero area-hero">
+            <p class="hero__eyebrow">Gordan Golubović</p>
+            <h1 class="hero__headline">Web &amp; UI/UX<br />Designer</h1>
+          </section>
+          <NavCard class="area-proj" title="Projects" href="#projects" image={u('1629491697456-40512d7c8828')} />
+        </div>
+
+        <div class="col col--right">
+          <section id="mockups" class="card mockups area-mock" aria-label="Mockups">
+            <div class="mockups__viewport"><div class="mockups__track">
+              {[...mockups, ...mockups].map((src, i) => (
+                <img class="mockups__item" src={u(src, MOCKUP_W)} srcset={`${u(src, MOCKUP_W)} 1x, ${u(src, MOCKUP_W * 2)} 2x`} alt="" draggable="false" aria-hidden={i >= mockups.length ? 'true' : undefined} />
+              ))}
+            </div></div>
+            <span class="mockups__pointer" aria-hidden="true">
+              <svg viewBox="0 0 36 24" width="36" height="24"><path d="M2.5 12c0-1.5 1-2.6 2.3-3.1L27 1.4C30.9.1 34 2.9 34 6.6v10.8c0 3.7-3.1 6.5-7 5.2L4.8 15.1C3.5 14.6 2.5 13.5 2.5 12Z" /><circle cx="27" cy="12" r="2.6" /></svg>
+            </span>
+          </section>
+
+          <div class="email area-email">
+            <Icon name="envelope-simple" size={18} />
+            <a class="email__address" href={`mailto:${email}`}>{email}</a>
+            <button class="email__copy" type="button" data-copy={email} aria-label="Copy email address">
+              <span class="email__icon email__icon--copy"><Icon name="copy" size={16} /></span>
+              <span class="email__icon email__icon--done"><Icon name="check" size={16} /></span>
+            </button>
+          </div>
+
+          <nav class="socials area-social" aria-label="Social links">
+            {socials.map((s) => (
+              <a class="socials__link" href={s.href} target="_blank" rel="noopener" aria-label={s.name}>
+                <Icon name={s.icon} size={24} />
+              </a>
+            ))}
+            <canvas class="socials__stripes" data-shader="/diagonal-stripes.glsl" aria-hidden="true"></canvas>
+          </nav>
+        </div>
+      </main>
+    </div>
+
+    <script src="../scripts/main.ts"></script>
+  </body>
+</html>

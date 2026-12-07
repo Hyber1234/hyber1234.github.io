@@ -1,0 +1,491 @@
+/**
+ * Tiny synthesized sound effects (no audio files).
+ * Browsers only allow audio after a user gesture, so the context is unlocked
+ * on the first click / tap / key press anywhere on the page.
+ */
+const MASTER = 0.35; // overall ceiling — nothing gets loud, even at max force
+
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+let noise: AudioBuffer | null = null;
+
+function ensure() {
+  if (ctx) return ctx;
+  const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  if (!AC) return null;
+  ctx = new AC();
+  master = ctx.createGain();
+  master.gain.value = MASTER;
+  // gentle limiter so overlapping hits never spike
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -18;
+  comp.ratio.value = 8;
+  master.connect(comp).connect(ctx.destination);
+  noise = ctx.createBuffer(1, ctx.sampleRate * 0.1, ctx.sampleRate);
+  const d = noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return ctx;
+}
+
+const unlock = () => {
+  const c = ensure();
+  if (c && c.state === 'suspended') c.resume();
+};
+['pointerdown', 'keydown', 'touchstart'].forEach((t) => window.addEventListener(t, unlock, { passive: true }));
+
+const ready = () => (ctx && ctx.state === 'running' && master ? ctx : null);
+
+/**
+ * Prize-wheel peg click: a crisp flapper snap on top of a short wooden "tock".
+ * Constant loudness — one click per image passing, independent of speed.
+ */
+export function playTick(delay = 0) {
+  const c = ready();
+  if (!c || !master || !noise) return;
+  const t = c.currentTime + delay;
+  const detune = 0.96 + Math.random() * 0.08; // tiny variation so repeats don't sound robotic
+
+  // 1) snap — a very short, bright transient (the flapper hitting the peg)
+  const snap = c.createBufferSource();
+  snap.buffer = noise;
+  const hp = c.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 2500;
+  const sg = c.createGain();
+  sg.gain.setValueAtTime(0.35, t);
+  sg.gain.exponentialRampToValueAtTime(0.001, t + 0.008);
+  snap.connect(hp).connect(sg).connect(master);
+  snap.start(t, Math.random() * 0.05, 0.012);
+
+  // 2) tock — resonant wooden body, quick pitch drop
+  const o = c.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(1250 * detune, t);
+  o.frequency.exponentialRampToValueAtTime(820 * detune, t + 0.03);
+  const og = c.createGain();
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.linearRampToValueAtTime(0.45, t + 0.002);
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+  o.connect(og).connect(master);
+  o.start(t);
+  o.stop(t + 0.08);
+
+  // 3) thump — a little low end so it feels physical
+  const l = c.createOscillator();
+  l.type = 'sine';
+  l.frequency.setValueAtTime(220 * detune, t);
+  l.frequency.exponentialRampToValueAtTime(120, t + 0.04);
+  const lg = c.createGain();
+  lg.gain.setValueAtTime(0.3, t);
+  lg.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+  l.connect(lg).connect(master);
+  l.start(t);
+  l.stop(t + 0.06);
+}
+
+/** Soft knock for logos hitting each other or the walls. strength 0..1, size 0..1 (bigger = lower). */
+export function playHit(strength: number, size = 0.5) {
+  const c = ready();
+  if (!c || !master || !noise) return;
+  const s = Math.max(0, Math.min(1, strength));
+  if (s < 0.02) return;
+  const t = c.currentTime;
+  const vol = 0.04 + s * 0.5;
+
+  const o = c.createOscillator();
+  o.type = 'sine';
+  const f = (520 - size * 220) * (0.92 + Math.random() * 0.16);
+  o.frequency.setValueAtTime(f * 1.6, t);
+  o.frequency.exponentialRampToValueAtTime(f, t + 0.02);
+  const g = c.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.09 + s * 0.05);
+  o.connect(g).connect(master);
+  o.start(t);
+  o.stop(t + 0.16);
+
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 1800 + s * 2500;
+  const ng = c.createGain();
+  ng.gain.setValueAtTime(vol * 0.6, t);
+  ng.gain.exponentialRampToValueAtTime(0.001, t + 0.025);
+  src.connect(lp).connect(ng).connect(master);
+  src.start(t, Math.random() * 0.05, 0.03);
+}
+
+/* ---------- Charge-up blast sounds ---------- */
+
+let longNoise: AudioBuffer | null = null;
+/** Like ready(), but also wakes the context — used by sounds started from the same press that unlocks audio. */
+const wake = () => {
+  const c = ensure();
+  if (!c || !master) return null;
+  if (c.state === 'suspended') c.resume();
+  if (!longNoise) {
+    longNoise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    const d = longNoise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return c;
+};
+
+const softClip = (c: AudioContext, amount: number) => {
+  const ws = c.createWaveShaper();
+  const n = 1024, curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1;
+    curve[i] = Math.tanh(x * amount) / Math.tanh(amount);
+  }
+  ws.curve = curve;
+  return ws;
+};
+
+/**
+ * Shaky charging hum: a low buzzing tone with tremolo. As the charge grows it
+ * gets louder, higher, brighter and wobbles faster and more irregularly.
+ */
+export function startChargeHum() {
+  const c = wake();
+  if (!c || !master || !longNoise) return { update: (_p: number, _full: boolean) => {}, stop: () => {} };
+  const t = c.currentTime;
+
+  const out = c.createGain();
+  out.gain.setValueAtTime(0, t);
+  out.gain.linearRampToValueAtTime(0.06, t + 0.08);
+
+  const trem = c.createGain(); // tremolo stage, modulated by the LFO
+  trem.gain.value = 0.7;
+  const lfo = c.createOscillator();
+  lfo.frequency.value = 5;
+  const depth = c.createGain();
+  depth.gain.value = 0.3;
+  lfo.connect(depth).connect(trem.gain);
+
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 400;
+  lp.Q.value = 6;
+
+  const o1 = c.createOscillator();
+  o1.type = 'sawtooth';
+  o1.frequency.value = 70;
+  const o2 = c.createOscillator();
+  o2.type = 'square';
+  o2.frequency.value = 70 * 1.505; // slightly sour fifth → tension
+  const o2g = c.createGain();
+  o2g.gain.value = 0.25;
+
+  const n = c.createBufferSource();
+  n.buffer = longNoise;
+  n.loop = true;
+  const nbp = c.createBiquadFilter();
+  nbp.type = 'bandpass';
+  nbp.frequency.value = 900;
+  nbp.Q.value = 1.2;
+  const ng = c.createGain();
+  ng.gain.value = 0.05;
+
+  o1.connect(lp);
+  o2.connect(o2g).connect(lp);
+  n.connect(nbp).connect(ng).connect(lp);
+  lp.connect(trem).connect(out).connect(master);
+  [o1, o2, n, lfo].forEach((s) => s.start(t));
+
+  let stopped = false;
+  return {
+    update(p: number, full: boolean) {
+      if (stopped) return;
+      const now = c.currentTime;
+      const shake = 1 + (Math.random() - 0.5) * 0.06 * (0.3 + p * 2); // pitch jitter grows with charge
+      const f = (70 + p * 110) * shake * (full ? 1.08 : 1);
+      o1.frequency.setTargetAtTime(f, now, 0.03);
+      o2.frequency.setTargetAtTime(f * 1.505, now, 0.03);
+      lp.frequency.setTargetAtTime(400 + p * 2600 + (full ? 1200 : 0), now, 0.05);
+      lfo.frequency.setTargetAtTime(5 + p * 22 + Math.random() * p * 6, now, 0.05);
+      depth.gain.setTargetAtTime(0.25 + p * 0.45, now, 0.05);
+      ng.gain.setTargetAtTime(0.05 + p * 0.25, now, 0.05);
+      out.gain.setTargetAtTime(0.06 + p * 0.22, now, 0.08);
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      const now = c.currentTime;
+      out.gain.cancelScheduledValues(now);
+      out.gain.setTargetAtTime(0, now, 0.02);
+      [o1, o2, n, lfo].forEach((s) => s.stop(now + 0.15));
+    },
+  };
+}
+
+/** Bright rising "ready" chime when the charge is full. */
+export function playChargeFull() {
+  const c = wake();
+  if (!c || !master) return;
+  const t = c.currentTime;
+  [880, 1320, 1760].forEach((f, i) => {
+    const o = c.createOscillator();
+    o.type = i === 0 ? 'triangle' : 'sine';
+    o.frequency.setValueAtTime(f * 0.75, t + i * 0.045);
+    o.frequency.exponentialRampToValueAtTime(f, t + i * 0.045 + 0.08);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t + i * 0.045);
+    g.gain.exponentialRampToValueAtTime(0.28, t + i * 0.045 + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.045 + 0.45);
+    o.connect(g).connect(master!);
+    o.start(t + i * 0.045);
+    o.stop(t + i * 0.045 + 0.5);
+  });
+}
+
+/**
+ * Explosion. tier 0: quick pop (<1s), 1: thump (1–2s), 2: heavy boom with grit (2–3s),
+ * 3: full charge — deep boom + energetic electric zap and sparkle tail.
+ */
+export function playBoom(tier: 0 | 1 | 2 | 3 | number) {
+  const c = wake();
+  if (!c || !master || !longNoise) return;
+  const t = c.currentTime;
+  const T = Math.max(0, Math.min(3, Math.round(tier)));
+  const bus = c.createGain();
+  bus.gain.value = 1;
+  const clip = softClip(c, 1.5 + T * 1.2); // more saturation = more punch at higher tiers
+  bus.connect(clip).connect(master);
+
+  // body thump: pitch-dropping sine
+  const o = c.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(180 - T * 25, t);
+  o.frequency.exponentialRampToValueAtTime(38 + (3 - T) * 8, t + 0.18 + T * 0.12);
+  const og = c.createGain();
+  og.gain.setValueAtTime(0.55 + T * 0.12, t);
+  og.gain.exponentialRampToValueAtTime(0.001, t + 0.25 + T * 0.25);
+  o.connect(og).connect(bus);
+  o.start(t);
+  o.stop(t + 0.3 + T * 0.3);
+
+  // blast noise
+  const n = c.createBufferSource();
+  n.buffer = longNoise;
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(1400 + T * 1600, t);
+  lp.frequency.exponentialRampToValueAtTime(200, t + 0.3 + T * 0.35);
+  const ngain = c.createGain();
+  ngain.gain.setValueAtTime(0.45 + T * 0.1, t);
+  ngain.gain.exponentialRampToValueAtTime(0.001, t + 0.22 + T * 0.32);
+  n.connect(lp).connect(ngain).connect(bus);
+  n.start(t, Math.random() * 1);
+  n.stop(t + 0.3 + T * 0.4);
+
+  if (T >= 1) {
+    // crackle: short bright bursts right after the hit
+    for (let i = 0; i < 2 + T * 2; i++) {
+      const s = c.createBufferSource();
+      s.buffer = longNoise;
+      const hp = c.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 2500 + Math.random() * 2500;
+      const g = c.createGain();
+      const at = t + 0.03 + Math.random() * (0.12 + T * 0.1);
+      g.gain.setValueAtTime(0.15, at);
+      g.gain.exponentialRampToValueAtTime(0.001, at + 0.03);
+      s.connect(hp).connect(g).connect(bus);
+      s.start(at, Math.random() * 1.5, 0.04);
+    }
+  }
+  if (T >= 2) {
+    // sub drop for weight
+    const sub = c.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(70, t);
+    sub.frequency.exponentialRampToValueAtTime(30, t + 0.8);
+    const sg = c.createGain();
+    sg.gain.setValueAtTime(0.5, t);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    sub.connect(sg).connect(bus);
+    sub.start(t);
+    sub.stop(t + 1);
+  }
+  if (T >= 3) {
+    // energetic electric zap sweeping down + shimmering sparkle tail
+    const z = c.createOscillator();
+    z.type = 'sawtooth';
+    z.frequency.setValueAtTime(2400, t);
+    z.frequency.exponentialRampToValueAtTime(120, t + 0.45);
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(3000, t);
+    bp.frequency.exponentialRampToValueAtTime(300, t + 0.45);
+    bp.Q.value = 3;
+    const zg = c.createGain();
+    zg.gain.setValueAtTime(0.35, t);
+    zg.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    z.connect(bp).connect(zg).connect(bus);
+    z.start(t);
+    z.stop(t + 0.55);
+    for (let i = 0; i < 6; i++) {
+      const s = c.createOscillator();
+      s.type = 'sine';
+      const at = t + 0.08 + i * 0.07 + Math.random() * 0.03;
+      s.frequency.value = 1800 + Math.random() * 2200;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.12 * (1 - i / 7), at + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.001, at + 0.12);
+      s.connect(g).connect(master);
+      s.start(at);
+      s.stop(at + 0.15);
+    }
+  }
+}
+
+/**
+ * Logo death: a retro 8-bit "pop-crunch" — a square-wave pitch dive plus a short
+ * gritty noise burst. Smaller logos sound higher. `delay` (s) staggers mass kills.
+ */
+export function playDeath(size = 0.5, delay = 0) {
+  const c = wake();
+  if (!c || !master || !longNoise) return;
+  const t = c.currentTime + delay;
+  const s = Math.max(0, Math.min(1, size));
+  const pitch = (1 + (1 - s) * 0.6) * (0.94 + Math.random() * 0.12);
+
+  // square-wave dive, stepped like old sound chips
+  const o = c.createOscillator();
+  o.type = 'square';
+  const steps = 6;
+  for (let i = 0; i < steps; i++) {
+    o.frequency.setValueAtTime((900 - i * 130) * pitch, t + i * 0.025);
+  }
+  const og = c.createGain();
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.exponentialRampToValueAtTime(0.12, t + 0.005);
+  og.gain.setValueAtTime(0.12, t + 0.1);
+  og.gain.exponentialRampToValueAtTime(0.001, t + steps * 0.025 + 0.04);
+  o.connect(og).connect(master);
+  o.start(t);
+  o.stop(t + steps * 0.025 + 0.06);
+
+  // crunch: band-limited noise burst
+  const n = c.createBufferSource();
+  n.buffer = longNoise;
+  const bp = c.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 1800 * pitch;
+  bp.Q.value = 0.8;
+  const ng = c.createGain();
+  ng.gain.setValueAtTime(0.28, t);
+  ng.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+  n.connect(bp).connect(ng).connect(master);
+  n.start(t, Math.random() * 1.5, 0.14);
+}
+
+/**
+ * Golden-logo nuke: the big one. A deep sub drop and saturated boom, a bright
+ * major-chord shimmer that rings out, a rising whoosh into the hit, and a long
+ * echoing tail. Still routed through the master limiter so it never clips.
+ */
+export function playNuke() {
+  const c = wake();
+  if (!c || !master || !longNoise) return;
+  const t = c.currentTime + 0.02;
+
+  const bus = c.createGain();
+  bus.gain.value = 0.9;
+  // echo tail
+  const delay = c.createDelay(1);
+  delay.delayTime.value = 0.16;
+  const fb = c.createGain();
+  fb.gain.value = 0.38;
+  const damp = c.createBiquadFilter();
+  damp.type = 'lowpass';
+  damp.frequency.value = 2200;
+  bus.connect(master);
+  bus.connect(delay);
+  delay.connect(damp).connect(fb).connect(delay);
+  damp.connect(master);
+
+  const hit = c.createGain();
+  hit.gain.value = 1;
+  hit.connect(softClip(c, 4)).connect(bus);
+
+  // sub drop
+  const sub = c.createOscillator();
+  sub.type = 'sine';
+  sub.frequency.setValueAtTime(110, t);
+  sub.frequency.exponentialRampToValueAtTime(28, t + 1.2);
+  const sg = c.createGain();
+  sg.gain.setValueAtTime(0.9, t);
+  sg.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
+  sub.connect(sg).connect(hit);
+  sub.start(t);
+  sub.stop(t + 1.5);
+
+  // punchy body
+  const body = c.createOscillator();
+  body.type = 'triangle';
+  body.frequency.setValueAtTime(220, t);
+  body.frequency.exponentialRampToValueAtTime(45, t + 0.35);
+  const bg = c.createGain();
+  bg.gain.setValueAtTime(0.7, t);
+  bg.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+  body.connect(bg).connect(hit);
+  body.start(t);
+  body.stop(t + 0.55);
+
+  // blast noise, long rumble
+  const n = c.createBufferSource();
+  n.buffer = longNoise;
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(6000, t);
+  lp.frequency.exponentialRampToValueAtTime(120, t + 1.6);
+  const ng = c.createGain();
+  ng.gain.setValueAtTime(0.75, t);
+  ng.gain.exponentialRampToValueAtTime(0.001, t + 1.7);
+  n.connect(lp).connect(ng).connect(hit);
+  n.start(t, 0);
+  n.stop(t + 1.8);
+
+  // rising whoosh just before the hit
+  const w = c.createBufferSource();
+  w.buffer = longNoise;
+  const wbp = c.createBiquadFilter();
+  wbp.type = 'bandpass';
+  wbp.Q.value = 2;
+  wbp.frequency.setValueAtTime(300, t - 0.02);
+  wbp.frequency.exponentialRampToValueAtTime(5000, t + 0.08);
+  const wg = c.createGain();
+  wg.gain.setValueAtTime(0.0001, t - 0.02);
+  wg.gain.exponentialRampToValueAtTime(0.25, t + 0.05);
+  wg.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+  w.connect(wbp).connect(wg).connect(bus);
+  w.start(Math.max(c.currentTime, t - 0.02), 0.5, 0.25);
+
+  // golden shimmer: bright major chord that sparkles and rings out
+  [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+    const o = c.createOscillator();
+    o.type = i % 2 ? 'sine' : 'triangle';
+    o.frequency.setValueAtTime(f, t + 0.04 + i * 0.03);
+    o.detune.setValueAtTime((Math.random() - 0.5) * 12, t);
+    const g = c.createGain();
+    const at = t + 0.04 + i * 0.03;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.14, at + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, at + 1.4);
+    // gentle vibrato for sparkle
+    const lfo = c.createOscillator();
+    lfo.frequency.value = 6 + i;
+    const lg = c.createGain();
+    lg.gain.value = 6;
+    lfo.connect(lg).connect(o.detune);
+    o.connect(g).connect(bus);
+    o.start(at);
+    lfo.start(at);
+    o.stop(at + 1.5);
+    lfo.stop(at + 1.5);
+  });
+}

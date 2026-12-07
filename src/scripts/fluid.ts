@@ -1,0 +1,507 @@
+/**
+ * Real-time fluid simulation background (Navier–Stokes, "stable fluids" on the GPU).
+ * Velocity is advected, made divergence-free with a pressure solve, and given
+ * swirl with vorticity confinement. Ink (dye) is carried by the flow and shaded
+ * as a glossy black liquid. Mouse movement pushes the fluid; clicks inject bursts.
+ *
+ * Based on the approach popularised by Pavel Dobryakov's WebGL-Fluid-Simulation (MIT).
+ */
+
+const CONFIG = {
+  SIM_RESOLUTION: 128, // velocity/pressure grid (short side)
+  DYE_RESOLUTION: 512, // ink grid (short side)
+  PRESSURE_ITERATIONS: 20,
+  PRESSURE: 0.8, // how much pressure carries over between frames
+  CURL: 22, // vorticity confinement — swirliness
+  VELOCITY_DISSIPATION: 0.25,
+  DENSITY_DISSIPATION: 0.35, // ink fades so the surface keeps renewing
+  SPLAT_RADIUS: 0.3, // % of screen
+  SPLAT_FORCE: 1800, // mouse push (was 5200) — gentle wake rather than a shove
+  MAX_MOVE: 0.04, // cap on per-frame mouse movement (screen fraction) so fast flicks stay soft
+  MOVE_INK: 0.1, // ink added by mouse movement
+  CLICK_INK: 0.35, // ink added by a click
+  CLICK_FORCE: 320, // outward push of a click burst
+  AMBIENT_EVERY: 1.6, // seconds between gentle automatic stirs (keeps it alive when idle)
+};
+
+// Elements rendered as glass panels over the liquid.
+const GLASS_SELECTOR = '.header, .hero, .socials__link';
+
+const VERT = `#version 300 es
+precision highp float;
+in vec2 aPosition;
+out vec2 vUv, vL, vR, vT, vB;
+uniform vec2 texelSize;
+void main () {
+  vUv = aPosition * 0.5 + 0.5;
+  vL = vUv - vec2(texelSize.x, 0.0);
+  vR = vUv + vec2(texelSize.x, 0.0);
+  vT = vUv + vec2(0.0, texelSize.y);
+  vB = vUv - vec2(0.0, texelSize.y);
+  gl_Position = vec4(aPosition, 0.0, 1.0);
+}`;
+
+const HEAD = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv, vL, vR, vT, vB;
+out vec4 fragColor;
+`;
+
+const FRAG = {
+  clear: `${HEAD}
+uniform sampler2D uTexture; uniform float value;
+void main () { fragColor = value * texture(uTexture, vUv); }`,
+
+  splat: `${HEAD}
+uniform sampler2D uTarget; uniform float aspectRatio; uniform vec3 color; uniform vec2 point; uniform float radius;
+void main () {
+  vec2 p = vUv - point.xy;
+  p.x *= aspectRatio;
+  vec3 splat = exp(-dot(p, p) / radius) * color;
+  fragColor = vec4(texture(uTarget, vUv).xyz + splat, 1.0);
+}`,
+
+  advection: `${HEAD}
+uniform sampler2D uVelocity, uSource; uniform vec2 texelSize; uniform float dt, dissipation;
+void main () {
+  vec2 coord = vUv - dt * texture(uVelocity, vUv).xy * texelSize;
+  vec4 result = texture(uSource, coord);
+  fragColor = result / (1.0 + dissipation * dt);
+}`,
+
+  divergence: `${HEAD}
+uniform sampler2D uVelocity;
+void main () {
+  float L = texture(uVelocity, vL).x;
+  float R = texture(uVelocity, vR).x;
+  float T = texture(uVelocity, vT).y;
+  float B = texture(uVelocity, vB).y;
+  vec2 C = texture(uVelocity, vUv).xy;
+  if (vL.x < 0.0) L = -C.x;
+  if (vR.x > 1.0) R = -C.x;
+  if (vT.y > 1.0) T = -C.y;
+  if (vB.y < 0.0) B = -C.y;
+  fragColor = vec4(0.5 * (R - L + T - B), 0.0, 0.0, 1.0);
+}`,
+
+  curl: `${HEAD}
+uniform sampler2D uVelocity;
+void main () {
+  float L = texture(uVelocity, vL).y;
+  float R = texture(uVelocity, vR).y;
+  float T = texture(uVelocity, vT).x;
+  float B = texture(uVelocity, vB).x;
+  fragColor = vec4(0.5 * (R - L - T + B), 0.0, 0.0, 1.0);
+}`,
+
+  vorticity: `${HEAD}
+uniform sampler2D uVelocity, uCurl; uniform float curl, dt;
+void main () {
+  float L = texture(uCurl, vL).x;
+  float R = texture(uCurl, vR).x;
+  float T = texture(uCurl, vT).x;
+  float B = texture(uCurl, vB).x;
+  float C = texture(uCurl, vUv).x;
+  vec2 force = 0.5 * vec2(abs(T) - abs(B), abs(R) - abs(L));
+  force /= length(force) + 0.0001;
+  force *= curl * C;
+  force.y *= -1.0;
+  vec2 v = texture(uVelocity, vUv).xy + force * dt;
+  fragColor = vec4(clamp(v, -1000.0, 1000.0), 0.0, 1.0);
+}`,
+
+  pressure: `${HEAD}
+uniform sampler2D uPressure, uDivergence;
+void main () {
+  float L = texture(uPressure, vL).x;
+  float R = texture(uPressure, vR).x;
+  float T = texture(uPressure, vT).x;
+  float B = texture(uPressure, vB).x;
+  float div = texture(uDivergence, vUv).x;
+  fragColor = vec4((L + R + B + T - div) * 0.25, 0.0, 0.0, 1.0);
+}`,
+
+  gradientSubtract: `${HEAD}
+uniform sampler2D uPressure, uVelocity;
+void main () {
+  float L = texture(uPressure, vL).x;
+  float R = texture(uPressure, vR).x;
+  float T = texture(uPressure, vT).x;
+  float B = texture(uPressure, vB).x;
+  vec2 v = texture(uVelocity, vUv).xy - vec2(R - L, T - B);
+  fragColor = vec4(v, 0.0, 1.0);
+}`,
+
+  // Ink is treated as the height of a black, glossy liquid surface.
+  // Ink is treated as the height of a black, glossy liquid surface.
+  // Glass panels (header, hero) refract, blur and catch light from the liquid behind them.
+  display: `${HEAD}
+uniform sampler2D uTexture; uniform vec2 dyeTexel; uniform float aspectRatio;
+uniform vec2 uView;            // viewport in CSS px
+uniform vec4 uGlass[8];        // panel centre (x, y) + half size (w, h), CSS px, y up
+uniform float uGlassR[8];      // corner radius, px
+uniform int uGlassCount;
+
+vec3 shade (vec2 uv) {
+  // wide, soft gradient so the surface reads as smooth rolling liquid, not fine streaks
+  vec2 o = dyeTexel * 3.0;
+  float c = texture(uTexture, uv).r;
+  float l = texture(uTexture, uv - vec2(o.x, 0.0)).r;
+  float r = texture(uTexture, uv + vec2(o.x, 0.0)).r;
+  float t = texture(uTexture, uv + vec2(0.0, o.y)).r;
+  float b = texture(uTexture, uv - vec2(0.0, o.y)).r;
+  vec3 n = normalize(vec3((l - r) * 2.2, (b - t) * 2.2, 1.0));
+  vec3 L = normalize(vec3(-0.4, 0.55, 0.75));
+  float spec = pow(max(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 0.0), 10.0);
+  float rim = pow(1.0 - n.z, 1.2);
+  vec3 col = vec3(0.016, 0.016, 0.02);
+  col += smoothstep(0.0, 1.2, c) * 0.06;   // ink body: lifted just off black
+  col += spec * 0.42 * vec3(0.93, 0.96, 1.0);
+  col += rim * 0.16;
+  return col;
+}
+
+float sdRoundBox (vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+void main () {
+  vec2 px = vUv * uView;
+  vec3 col = shade(vUv);
+
+  for (int i = 0; i < 8; i++) {
+    if (i >= uGlassCount) break;
+    vec2 c = uGlass[i].xy, hs = uGlass[i].zw;
+    float rad = uGlassR[i];
+    float d = sdRoundBox(px - c, hs, rad);
+    if (d > 1.0) continue;
+    // surface normal of the panel edge (from the distance field)
+    vec2 e = vec2(1.0, 0.0);
+    vec2 g = normalize(vec2(
+      sdRoundBox(px - c + e.xy, hs, rad) - sdRoundBox(px - c - e.xy, hs, rad),
+      sdRoundBox(px - c + e.yx, hs, rad) - sdRoundBox(px - c - e.yx, hs, rad)) + 1e-5);
+    // bevel width scales with the panel so small buttons get a proportionate rim
+    float bevelW = min(28.0, min(hs.x, hs.y) * 0.55);
+    float inside = clamp(-d / bevelW, 0.0, 1.0);  // 0 at the rim → 1 deeper in
+    float bevel = pow(1.0 - inside, 2.0);
+    // refraction: thick rounded edge bends the view inward, centre slightly magnifies
+    vec2 refr = -g * bevel * bevelW * 0.8 + (px - c) * -0.04;
+    vec2 uv2 = (px + refr) / uView;
+    // frosted: heavy blur of the refracted liquid — three rings of 8 taps, jittered per
+    // pixel so the frost looks grainy-soft instead of showing the tap pattern
+    float jit = fract(sin(dot(px, vec2(12.9898, 78.233))) * 43758.5453);
+    vec3 glass = shade(uv2) * 0.07;
+    for (int k = 0; k < 8; k++) {
+      float a = float(k) * 0.785398 + jit * 0.785398;
+      vec2 dir = vec2(cos(a), sin(a));
+      glass += shade(uv2 + dir * 12.0 / uView) * 0.045;
+      glass += shade(uv2 + dir.yx * vec2(1.0, -1.0) * 26.0 / uView) * 0.04;
+      glass += shade(uv2 - dir * 42.0 / uView) * 0.03;
+    }
+    glass = mix(glass, vec3(dot(glass, vec3(0.33))), 0.35); // frost mutes the colour a little
+    glass *= 1.25;                                 // glass gathers a little light
+    glass += vec3(0.04, 0.042, 0.05);              // milky frost tint
+    glass += (jit - 0.5) * 0.012;                  // fine frosted grain
+    // light catching the rim, brighter on the top-left facing edges
+    float facing = clamp(dot(g, normalize(vec2(-0.6, 0.8))) * 0.5 + 0.5, 0.0, 1.0);
+    glass += pow(bevel, 3.0) * (0.05 + 0.16 * facing);
+    // soft diagonal sheen across the panel
+    float sheen = smoothstep(0.0, 1.0, 1.0 - abs(((px.x - c.x) / hs.x + (px.y - c.y) / hs.y) * 0.5 - 0.35) * 2.2);
+    glass += sheen * 0.012;
+    float aa = clamp(0.5 - d, 0.0, 1.0);           // anti-aliased panel edge
+    col = mix(col, glass, aa);
+  }
+
+  vec2 sc = vUv - 0.5;
+  col *= 1.0 - dot(sc, sc) * 0.9;        // vignette
+  fragColor = vec4(col, 1.0);
+}`,
+};
+
+type FBO = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number; texel: [number, number]; attach: (id: number) => number };
+type DoubleFBO = { read: FBO; write: FBO; swap: () => void; w: number; h: number; texel: [number, number] };
+
+export function initFluid(canvas: HTMLCanvasElement): boolean {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false });
+  if (!gl) return false;
+  if (!gl.getExtension('EXT_color_buffer_float')) return false;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- Programs ---------- */
+  const compile = (type: number, src: string) => {
+    const s = gl.createShader(type)!;
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader');
+    return s;
+  };
+  const vs = compile(gl.VERTEX_SHADER, VERT);
+  const program = (src: string) => {
+    const p = gl.createProgram()!;
+    gl.attachShader(p, vs);
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, src));
+    gl.bindAttribLocation(p, 0, 'aPosition');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link');
+    const uniforms: Record<string, WebGLUniformLocation> = {};
+    const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) {
+      const name = gl.getActiveUniform(p, i)!.name;
+      uniforms[name] = gl.getUniformLocation(p, name)!;
+    }
+    return { p, u: uniforms, use: () => gl.useProgram(p) };
+  };
+  let P: Record<keyof typeof FRAG, ReturnType<typeof program>>;
+  try {
+    P = Object.fromEntries(Object.entries(FRAG).map(([k, src]) => [k, program(src)])) as typeof P;
+  } catch (err) {
+    console.error(err);
+    return false;
+  }
+
+  /* ---------- Fullscreen quad ---------- */
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, -1, 1, 1, 1, 1, -1]), gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2, 0, 2, 3]), gl.STATIC_DRAW);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(0);
+  const blit = (target: FBO | null) => {
+    if (target) {
+      gl.viewport(0, 0, target.w, target.h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+    } else {
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+  };
+
+  /* ---------- Render targets ---------- */
+  const createFBO = (w: number, h: number): FBO => {
+    gl.activeTexture(gl.TEXTURE0);
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    const fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    return {
+      tex, fbo, w, h, texel: [1 / w, 1 / h],
+      attach: (id) => { gl.activeTexture(gl.TEXTURE0 + id); gl.bindTexture(gl.TEXTURE_2D, tex); return id; },
+    };
+  };
+  const createDouble = (w: number, h: number): DoubleFBO => {
+    let a = createFBO(w, h), b = createFBO(w, h);
+    return {
+      get read() { return a; }, get write() { return b; },
+      swap() { [a, b] = [b, a]; },
+      w, h, texel: [1 / w, 1 / h],
+    } as DoubleFBO;
+  };
+
+  const res = (r: number) => {
+    const aspect = gl.drawingBufferWidth / gl.drawingBufferHeight;
+    const min = Math.round(r), max = Math.round(r * (aspect < 1 ? 1 / aspect : aspect));
+    return aspect > 1 ? { w: max, h: min } : { w: min, h: max };
+  };
+
+  let velocity: DoubleFBO, dye: DoubleFBO, pressure: DoubleFBO, divergence: FBO, curl: FBO;
+  const initFramebuffers = () => {
+    const s = res(CONFIG.SIM_RESOLUTION), d = res(CONFIG.DYE_RESOLUTION);
+    velocity = createDouble(s.w, s.h);
+    dye = createDouble(d.w, d.h);
+    pressure = createDouble(s.w, s.h);
+    divergence = createFBO(s.w, s.h);
+    curl = createFBO(s.w, s.h);
+  };
+
+  /* ---------- Size ---------- */
+  const resize = () => {
+    const s = Math.min(window.devicePixelRatio || 1, 2) * 0.5;
+    const w = Math.max(1, Math.round(innerWidth * s));
+    const h = Math.max(1, Math.round(innerHeight * s));
+    if (canvas.width === w && canvas.height === h && velocity) return;
+    canvas.width = w;
+    canvas.height = h;
+    initFramebuffers();
+  };
+  resize();
+  window.addEventListener('resize', resize);
+
+  /* ---------- Splats ---------- */
+  const aspect = () => canvas.width / canvas.height;
+  const splat = (x: number, y: number, dx: number, dy: number, ink: number, radiusScale = 1) => {
+    P.splat.use();
+    gl.uniform1i(P.splat.u.uTarget, velocity.read.attach(0));
+    gl.uniform1f(P.splat.u.aspectRatio, aspect());
+    gl.uniform2f(P.splat.u.point, x, y);
+    gl.uniform3f(P.splat.u.color, dx, dy, 0);
+    let r = (CONFIG.SPLAT_RADIUS / 100) * radiusScale;
+    if (aspect() > 1) r *= aspect();
+    gl.uniform1f(P.splat.u.radius, r);
+    blit(velocity.write);
+    velocity.swap();
+
+    gl.uniform1i(P.splat.u.uTarget, dye.read.attach(0));
+    gl.uniform3f(P.splat.u.color, ink, ink, ink);
+    blit(dye.write);
+    dye.swap();
+  };
+  const randomSplat = (strength = 1) => {
+    const a = Math.random() * Math.PI * 2;
+    const f = (300 + Math.random() * 500) * strength;
+    splat(Math.random(), Math.random(), Math.cos(a) * f, Math.sin(a) * f, 0.9 * strength, 2.2);
+  };
+
+  /* ---------- Input ---------- */
+  const pointer = { x: 0, y: 0, px: 0, py: 0, moved: false, has: false };
+  const toUv = (cx: number, cy: number) => ({ x: cx / innerWidth, y: 1 - cy / innerHeight });
+  window.addEventListener('pointermove', (e) => {
+    const p = toUv(e.clientX, e.clientY);
+    if (!pointer.has) { pointer.px = p.x; pointer.py = p.y; pointer.has = true; }
+    pointer.x = p.x;
+    pointer.y = p.y;
+    pointer.moved = true;
+  }, { passive: true });
+  const clicks: { x: number; y: number }[] = [];
+  window.addEventListener('pointerdown', (e) => { clicks.push(toUv(e.clientX, e.clientY)); }, { passive: true });
+
+  const correctDx = (d: number) => (aspect() < 1 ? d * aspect() : d);
+  const correctDy = (d: number) => (aspect() > 1 ? d / aspect() : d);
+
+  /* ---------- Simulation step ---------- */
+  const step = (dt: number) => {
+    gl.disable(gl.BLEND);
+
+    P.curl.use();
+    gl.uniform2f(P.curl.u.texelSize, ...velocity.texel);
+    gl.uniform1i(P.curl.u.uVelocity, velocity.read.attach(0));
+    blit(curl);
+
+    P.vorticity.use();
+    gl.uniform2f(P.vorticity.u.texelSize, ...velocity.texel);
+    gl.uniform1i(P.vorticity.u.uVelocity, velocity.read.attach(0));
+    gl.uniform1i(P.vorticity.u.uCurl, curl.attach(1));
+    gl.uniform1f(P.vorticity.u.curl, CONFIG.CURL);
+    gl.uniform1f(P.vorticity.u.dt, dt);
+    blit(velocity.write);
+    velocity.swap();
+
+    P.divergence.use();
+    gl.uniform2f(P.divergence.u.texelSize, ...velocity.texel);
+    gl.uniform1i(P.divergence.u.uVelocity, velocity.read.attach(0));
+    blit(divergence);
+
+    P.clear.use();
+    gl.uniform1i(P.clear.u.uTexture, pressure.read.attach(0));
+    gl.uniform1f(P.clear.u.value, CONFIG.PRESSURE);
+    blit(pressure.write);
+    pressure.swap();
+
+    P.pressure.use();
+    gl.uniform2f(P.pressure.u.texelSize, ...velocity.texel);
+    gl.uniform1i(P.pressure.u.uDivergence, divergence.attach(0));
+    for (let i = 0; i < CONFIG.PRESSURE_ITERATIONS; i++) {
+      gl.uniform1i(P.pressure.u.uPressure, pressure.read.attach(1));
+      blit(pressure.write);
+      pressure.swap();
+    }
+
+    P.gradientSubtract.use();
+    gl.uniform2f(P.gradientSubtract.u.texelSize, ...velocity.texel);
+    gl.uniform1i(P.gradientSubtract.u.uPressure, pressure.read.attach(0));
+    gl.uniform1i(P.gradientSubtract.u.uVelocity, velocity.read.attach(1));
+    blit(velocity.write);
+    velocity.swap();
+
+    P.advection.use();
+    gl.uniform2f(P.advection.u.texelSize, ...velocity.texel);
+    gl.uniform1i(P.advection.u.uVelocity, velocity.read.attach(0));
+    gl.uniform1i(P.advection.u.uSource, velocity.read.attach(0));
+    gl.uniform1f(P.advection.u.dt, dt);
+    gl.uniform1f(P.advection.u.dissipation, CONFIG.VELOCITY_DISSIPATION);
+    blit(velocity.write);
+    velocity.swap();
+
+    gl.uniform1i(P.advection.u.uVelocity, velocity.read.attach(0));
+    gl.uniform1i(P.advection.u.uSource, dye.read.attach(1));
+    gl.uniform1f(P.advection.u.dissipation, CONFIG.DENSITY_DISSIPATION);
+    blit(dye.write);
+    dye.swap();
+  };
+
+  // glass panels: read their on-screen boxes every frame (they move with scroll / overscroll)
+  const glassEls = Array.from(document.querySelectorAll<HTMLElement>(GLASS_SELECTOR)).slice(0, 8);
+  const glassData = new Float32Array(32);
+  const glassR = new Float32Array(8);
+  const render = () => {
+    P.display.use();
+    const vw = innerWidth, vh = innerHeight;
+    glassEls.forEach((el, i) => {
+      const b = el.getBoundingClientRect();
+      glassData.set([b.left + b.width / 2, vh - (b.top + b.height / 2), b.width / 2, b.height / 2], i * 4);
+      glassR[i] = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+    });
+    gl.uniform2f(P.display.u.uView, vw, vh);
+    gl.uniform4fv(P.display.u['uGlass[0]'], glassData);
+    gl.uniform1fv(P.display.u['uGlassR[0]'], glassR);
+    gl.uniform1i(P.display.u.uGlassCount, glassEls.length);
+    gl.uniform2f(P.display.u.dyeTexel, ...dye.texel);
+    gl.uniform1i(P.display.u.uTexture, dye.read.attach(0));
+    blit(null);
+  };
+
+  /* ---------- Loop ---------- */
+  for (let i = 0; i < 6; i++) randomSplat(1.2);
+  let last = performance.now();
+  let ambient = 0;
+  let raf = 0;
+  const frame = (now: number) => {
+    const dt = Math.min((now - last) / 1000, 1 / 30);
+    last = now;
+    resize();
+
+    if (pointer.moved) {
+      pointer.moved = false;
+      const cap = (v: number) => Math.max(-CONFIG.MAX_MOVE, Math.min(CONFIG.MAX_MOVE, v));
+      const dx = correctDx(cap(pointer.x - pointer.px));
+      const dy = correctDy(cap(pointer.y - pointer.py));
+      if (dx || dy) splat(pointer.x, pointer.y, dx * CONFIG.SPLAT_FORCE, dy * CONFIG.SPLAT_FORCE, CONFIG.MOVE_INK);
+      pointer.px = pointer.x;
+      pointer.py = pointer.y;
+    }
+    while (clicks.length) {
+      const c = clicks.shift()!;
+      // a click: an outward burst in several directions + a blob of ink
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + Math.random() * 0.5;
+        const f = CONFIG.CLICK_FORCE;
+        splat(c.x + Math.cos(a) * 0.01, c.y + Math.sin(a) * 0.01, Math.cos(a) * f, Math.sin(a) * f, CONFIG.CLICK_INK / 6, 0.8);
+      }
+    }
+    if (!reduceMotion) {
+      ambient += dt;
+      if (ambient > CONFIG.AMBIENT_EVERY) { ambient = 0; randomSplat(0.6); }
+      step(dt);
+    }
+    render();
+    raf = requestAnimationFrame(frame);
+  };
+  document.addEventListener('visibilitychange', () => {
+    cancelAnimationFrame(raf);
+    if (!document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); }
+  });
+  raf = requestAnimationFrame(frame);
+  canvas.classList.add('is-ready');
+  return true;
+}
