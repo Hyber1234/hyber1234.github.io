@@ -46,8 +46,9 @@ a, button { -webkit-tap-highlight-color: transparent; }
 .liquid-bg {
   position: fixed;
   inset: 0;
-  width: 100vw;
+  width: 100%;
   height: 100vh;
+  height: 100dvh; /* same box as the page on phones, so the glass lines up */
   display: block;
   pointer-events: none;
   opacity: 0;

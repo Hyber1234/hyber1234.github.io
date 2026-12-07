@@ -328,8 +328,10 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   /* ---------- Size ---------- */
   const resize = () => {
     const s = Math.min(window.devicePixelRatio || 1, 2) * 0.5;
-    const w = Math.max(1, Math.round(innerWidth * s));
-    const h = Math.max(1, Math.round(innerHeight * s));
+    // measure the canvas itself: on phones innerHeight and the CSS viewport can differ
+    // (collapsing address bar), which would misalign the glass panels
+    const w = Math.max(1, Math.round(canvas.clientWidth * s));
+    const h = Math.max(1, Math.round(canvas.clientHeight * s));
     if (canvas.width === w && canvas.height === h && velocity) return;
     canvas.width = w;
     canvas.height = h;
@@ -365,7 +367,10 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
 
   /* ---------- Input ---------- */
   const pointer = { x: 0, y: 0, px: 0, py: 0, moved: false, has: false };
-  const toUv = (cx: number, cy: number) => ({ x: cx / innerWidth, y: 1 - cy / innerHeight });
+  const toUv = (cx: number, cy: number) => {
+    const c = canvas.getBoundingClientRect();
+    return { x: (cx - c.left) / c.width, y: 1 - (cy - c.top) / c.height };
+  };
   window.addEventListener('pointermove', (e) => {
     const p = toUv(e.clientX, e.clientY);
     if (!pointer.has) { pointer.px = p.x; pointer.py = p.y; pointer.has = true; }
@@ -446,10 +451,12 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   const glassR = new Float32Array(8);
   const render = () => {
     P.display.use();
-    const vw = innerWidth, vh = innerHeight;
+    const cr = canvas.getBoundingClientRect();
+    const vw = cr.width, vh = cr.height;
     glassEls.forEach((el, i) => {
       const b = el.getBoundingClientRect();
-      glassData.set([b.left + b.width / 2, vh - (b.top + b.height / 2), b.width / 2, b.height / 2], i * 4);
+      // panel centre in the canvas's own space (y up)
+      glassData.set([b.left - cr.left + b.width / 2, cr.bottom - (b.top + b.height / 2), b.width / 2, b.height / 2], i * 4);
       glassR[i] = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
     });
     gl.uniform2f(P.display.u.uView, vw, vh);

@@ -151,6 +151,18 @@ export function initCarousel(box: HTMLElement) {
 
   /* ---------- Drag / flick ---------- */
   let lastP = 0, lastT = 0, pointerId = -1, moved = 0, rawVel = 0;
+  // recent finger/mouse samples — release speed is measured over the last ~100ms, which is
+  // reliable for touch (whose events arrive in uneven bursts) as well as the mouse
+  let samples: { p: number; t: number }[] = [];
+  const releaseVelocity = () => {
+    const now = performance.now();
+    const recent = samples.filter((q) => now - q.t <= 100);
+    if (recent.length < 2) return 0;
+    const a = recent[0], b = recent[recent.length - 1];
+    const dt = b.t - a.t;
+    if (dt < 8 || now - b.t > 90) return 0; // too little data, or held still before letting go
+    return ((a.p - b.p) / dt) * 16.67; // px per 60fps frame (finger moving left/up = forward)
+  };
   const coord = (e: PointerEvent) => (horizontal ? e.clientX : e.clientY);
 
   box.addEventListener('pointerdown', (e) => {
@@ -162,6 +174,7 @@ export function initCarousel(box: HTMLElement) {
     lastT = performance.now();
     moved = 0;
     vel = rawVel = 0;
+    samples = [{ p: lastP, t: lastT }];
     box.classList.add('is-dragging');
   });
   box.addEventListener('pointermove', (e) => {
@@ -177,6 +190,8 @@ export function initCarousel(box: HTMLElement) {
     // velocity in px/frame, smoothed so a flick carries its speed
     rawVel = rawVel * 0.5 + (d / dt) * 16.67 * 0.5;
     vel = rawVel;
+    samples.push({ p, t: now });
+    if (samples.length > 24) samples.shift();
     move(d);
     lastP = p;
     lastT = now;
@@ -184,8 +199,8 @@ export function initCarousel(box: HTMLElement) {
   const end = (e: PointerEvent) => {
     if (!dragging || e.pointerId !== pointerId) return;
     dragging = false;
-    // held still before release → no throw; otherwise fast flicks get amplified
-    vel = performance.now() - lastT > 80 ? 0 : clamp(boost(rawVel));
+    // fling with the measured release speed (fast flicks get amplified); held still → no throw
+    vel = clamp(boost(releaseVelocity()));
     box.classList.remove('is-dragging');
   };
   box.addEventListener('pointerup', end);
