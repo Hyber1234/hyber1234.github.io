@@ -8,7 +8,7 @@
   --text: #f2f2f0;
   --muted: #ffffff80;
   --faint: #ffffff4d;
-  --accent: #d4ff5a;
+  --accent: #50ecff; /* cyan — matches the full-charge colour in the mini-game */
 
   --radius: 22px;
   --gap: 16px;
@@ -230,6 +230,8 @@ html.revealing :is(
   letter-spacing: -0.057em;
   color: #f0f1f2;
 }
+
+.hero__accent { color: var(--accent); }
 
 /* ---------- Logo playground (physics) ---------- */
 .playground {
