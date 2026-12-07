@@ -203,12 +203,15 @@ html.revealing :is(
 
 /* ---------- Hero ---------- */
 .hero {
+  --hero-pad: 24px;
+  --hero-gap: 12px;
+  container-type: size; /* lets the headline size itself to this card */
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 24px;
+  gap: var(--hero-gap);
+  padding: var(--hero-pad);
   background: transparent;
   text-align: center;
 }
@@ -217,7 +220,12 @@ html.revealing :is(
   margin: 0;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: clamp(36px, 4.25vw, 61px);
+  /* two lines + eyebrow always fit inside the card with equal padding on every side */
+  font-size: max(14px, min(
+    calc((100cqh - var(--hero-gap) - 22px) / 2.15) /* cqh = content box (padding already excluded) */,
+    13cqw,
+    61px
+  ));
   line-height: 1;
   letter-spacing: -0.057em;
   color: #f0f1f2;
@@ -446,7 +454,6 @@ html.revealing :is(
   .area-dvd { grid-area: dvd; height: auto; }
   .area-email { grid-area: email; }
   .area-social { grid-area: social; height: auto; }
-  .hero__headline { font-size: clamp(26px, min(4.6dvh, 7vw), 56px); }
 
   .mockups { --fade: linear-gradient(to right, transparent 0, #000 15%, #000 85%, transparent 100%); touch-action: pan-y; }
   /* horizontal strip: pointer hangs from the top centre, pointing down */
@@ -475,8 +482,7 @@ html.revealing :is(
   }
   .header { padding: 10px 16px; }
   .header__logo { width: 36px; height: 35px; }
-  .hero { padding: 16px; gap: 8px; }
-  .hero__headline { font-size: clamp(20px, min(4dvh, 8.5vw), 32px); }
+  .hero { --hero-pad: 16px; --hero-gap: 8px; }
   .hero__eyebrow { font-size: 10px; }
 }
 

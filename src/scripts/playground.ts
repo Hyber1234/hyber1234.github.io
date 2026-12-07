@@ -51,7 +51,14 @@ export function initPlayground(box: HTMLElement) {
     trail: { pts: { x: number; y: number }[]; alpha: number };
   };
   const svgMarkup = els[0].innerHTML;
-  const scale = () => Math.max(0.7, Math.min(1, width / 415));
+  // Logo size and count follow the box's area, so a small phone box isn't swamped.
+  // Reference: the desktop box (~415×260) holds 15 logos of 34–58px.
+  const REF_AREA = 415 * 260;
+  const areaRatio = () => Math.max(0.15, (width * height) / REF_AREA);
+  const scale = () => Math.max(0.5, Math.min(1, Math.sqrt(areaRatio())));
+  const CAPACITY = Math.max(5, Math.min(15, Math.round(15 * areaRatio())));
+  els.slice(CAPACITY).forEach((el) => el.remove());
+  els.length = CAPACITY;
   const randomBase = () => Math.round((34 + Math.floor(Math.random() * 5) * 6) * scale()); // 34–58px
   const logos: Logo[] = [];
   const byBody = new Map<number, Logo>();
@@ -180,9 +187,10 @@ export function initPlayground(box: HTMLElement) {
     BLAST_DMG: 0.2, // size lost at the epicentre of a basic blast…
     BLAST_POWER_DMG: 0.25, // …plus this much more for a full charge
     SPAWN_GRACE: HEALTH_GRACE,
-    RESPAWN_BELOW: 10, // when fewer logos than this remain…
-    RESPAWN_MIN: 5, // …drop in at least this many (when 9 are left)…
-    RESPAWN_MAX: 20, // …up to this many when the card was wiped out
+    // all relative to how many logos this box holds (15 on desktop)
+    RESPAWN_BELOW: Math.max(3, Math.round(CAPACITY * 0.67)), // when fewer logos than this remain…
+    RESPAWN_MIN: Math.max(2, Math.round(CAPACITY / 3)), // …drop in at least this many…
+    RESPAWN_MAX: Math.max(4, Math.round(CAPACITY * 1.33)), // …up to this many when the card was wiped out
     RESPAWN_SETTLE: 600, // ms to let a blast finish killing before counting survivors
   };
   const pending = new Map<Logo, number>();

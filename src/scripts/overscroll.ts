@@ -6,6 +6,9 @@
  */
 const HOLD_MS = 550; // minimum time the message stays readable
 const IDLE_MS = 140; // no wheel input for this long = "stopped scrolling"
+const GESTURE_GAP = 320; // ms of wheel silence that ends a gesture — trackpad momentum
+                         // keeps firing wheel events after the fingers lift; those must not
+                         // start a second pull once the page has sprung back
 const REVEAL = 64; // px the page settles at so the message is fully visible
 const DIMENSION = 320; // rubber-band resistance (bigger = stretchier)
 const SPRING = 'transform 0.55s cubic-bezier(0.18, 0.89, 0.32, 1.12)';
@@ -34,6 +37,7 @@ export function initOverscroll(page: HTMLElement, label: HTMLElement) {
   };
 
   const springBack = () => {
+    spent = performance.now() - lastWheel < GESTURE_GAP; // still mid-gesture → ignore the rest of it
     releasing = true;
     raw = 0;
     shownAt = 0;
@@ -62,8 +66,15 @@ export function initOverscroll(page: HTMLElement, label: HTMLElement) {
   };
 
   /* ---------- Mouse wheel / trackpad ---------- */
+  let lastWheel = 0;
+  let spent = false; // this gesture already showed the message
   window.addEventListener('wheel', (e) => {
     if (e.defaultPrevented) return; // the carousel handled it
+    const now = performance.now();
+    const newGesture = now - lastWheel > GESTURE_GAP;
+    lastWheel = now;
+    if (newGesture) spent = false;
+    if (spent) { if (e.cancelable) e.preventDefault(); return; } // swallow the momentum tail
     const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
     const pulling = dy > 0 && atBottom();
     if (!pulling && !(offset > 0 && dy < 0)) return;
