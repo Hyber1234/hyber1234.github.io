@@ -165,9 +165,10 @@ html.revealing :is(
   flex-direction: column;
   gap: var(--gap);
   padding: var(--pad);
+  /* exactly one screen tall on every device — nothing scrolls */
   height: 100vh;
   height: 100dvh;
-  min-height: 760px;
+  overflow: hidden;
 }
 
 .header {
@@ -196,8 +197,8 @@ html.revealing :is(
 }
 .col { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
 .area-about, .area-proj, .area-mock { flex: 1; }
-.area-dvd { height: 260px; flex: none; }
-.area-hero { height: 230px; flex: none; }
+.area-dvd { height: clamp(130px, 29dvh, 260px); flex: none; }
+.area-hero { height: clamp(130px, 25dvh, 230px); flex: none; }
 
 /* ---------- Hero ---------- */
 .hero {
@@ -425,7 +426,6 @@ html.revealing :is(
 /* ---------- Tablet ---------- */
 @media (max-width: 1099px) {
   :root { --gap: 14px; }
-  .page { height: auto; min-height: 100dvh; }
   .grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas:
@@ -434,7 +434,8 @@ html.revealing :is(
       'mock mock'
       'dvd dvd'
       'email social';
-    grid-template-rows: 220px minmax(325px, 1fr) calc(var(--mockup-h) + 22px) 200px 52px;
+    /* rows share the screen height in proportion, so it always fits exactly */
+    grid-template-rows: minmax(0, 1.05fr) minmax(0, 1.75fr) minmax(0, 0.95fr) minmax(0, 0.95fr) 52px;
   }
   .col { display: contents; }
   .area-hero { grid-area: hero; height: auto; }
@@ -444,12 +445,12 @@ html.revealing :is(
   .area-dvd { grid-area: dvd; height: auto; }
   .area-email { grid-area: email; }
   .area-social { grid-area: social; height: auto; }
-  .hero__headline { font-size: 56px; }
+  .hero__headline { font-size: clamp(26px, min(4.6dvh, 7vw), 56px); }
 
   .mockups { --fade: linear-gradient(to right, transparent 0, #000 15%, #000 85%, transparent 100%); touch-action: pan-y; }
   /* horizontal strip: pointer hangs from the top centre, pointing down */
   .mockups__pointer { --base: -90deg; top: 4px; right: auto; left: 50%; margin-top: 0; margin-left: -27px; transform-origin: 27px 12px; }
-  .mockups__item { width: auto; height: var(--mockup-h); }
+  .mockups__item { width: auto; height: 100%; } /* fill the strip height, keep proportions */
   .mockups__track {
     flex-direction: row;
     height: 100%;
@@ -469,12 +470,13 @@ html.revealing :is(
       'dvd dvd'
       'email email'
       'social social';
-    grid-template-rows: 130px minmax(200px, 1fr) calc(var(--mockup-h) + 22px) 110px auto 52px;
+    grid-template-rows: minmax(0, 0.9fr) minmax(0, 1.6fr) minmax(0, 0.95fr) minmax(0, 0.75fr) auto 48px;
   }
   .header { padding: 10px 16px; }
   .header__logo { width: 36px; height: 35px; }
   .hero { padding: 16px; gap: 8px; }
-  .hero__headline { font-size: 32px; }
+  .hero__headline { font-size: clamp(20px, min(4dvh, 8.5vw), 32px); }
+  .hero__eyebrow { font-size: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
