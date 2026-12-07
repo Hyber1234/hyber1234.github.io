@@ -1,6 +1,9 @@
 import { initPlayground } from './playground';
 import { runIntro } from './intro';
 import { initLogoHover } from './logo-hover';
+import { initPointerEffects } from './proximity';
+
+initPointerEffects();
 import { isGameMuted, setGameMuted, onGameMuteChange } from './audio';
 
 /* ---------- Mini-game mute button ---------- */

@@ -31,13 +31,8 @@ a, button { -webkit-tap-highlight-color: transparent; }
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: transparent;
-  transition: border-color 0.3s ease, box-shadow 0.3s ease;
 }
-/* hover: the outline brightens and glows softly */
-:is(.card, .socials__link):hover {
-  border-color: var(--border-hover);
-  box-shadow: 0 0 14px rgb(255 255 255 / 0.12), inset 0 0 10px rgb(255 255 255 / 0.04);
-}
+
 .accent { color: var(--accent); }
 .muted { color: var(--muted); }
 .flip { transform: scaleY(-1); }
@@ -512,4 +507,15 @@ html.revealing :is(
 
 @media (prefers-reduced-motion: reduce) {
 
+}
+
+/* ---------- Card proximity (kept last so it wins over each card's own border) ---------- */
+/* proximity: as the cursor nears a card (--p 0 → 1, set by proximity.ts) its outline
+   gets brighter and slightly thicker, with a soft glow right up close */
+:is(.card, .socials__link) {
+  --p: 0;
+  border-color: rgb(255 255 255 / calc(0.25 + var(--p) * 0.45));
+  box-shadow:
+    0 0 0 calc(var(--p) * 0.75px) rgb(255 255 255 / calc(var(--p) * 0.5)),
+    0 0 calc(var(--p) * 16px) rgb(255 255 255 / calc(var(--p) * 0.1));
 }
