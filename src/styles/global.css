@@ -102,7 +102,7 @@ html:not(.revealed) :is(.card, .socials__link, .socials__stripes) { transition: 
 /* content waits, hidden, until the borders are done */
 html:is(.intro, .drawing) :is(
   .header__deco, .nav-card__cover, .nav-card__footer, .mockups__item,
-  .playground__score, .email, .socials__link > *, .socials__stripes
+  .playground__score, .playground__mute, .email, .socials__link > *, .socials__stripes
 ) { opacity: 0; }
 html:is(.intro, .drawing) .split-char { transform: translateY(115%); }
 
@@ -130,7 +130,7 @@ html.revealing .nav-card__footer { animation: fade-in 0.6s ease-out both; }
 
 html.revealing :is(
   .header__deco, .nav-card__cover, .mockups__item,
-  .playground__score, .email, .socials__link > *, .socials__stripes
+  .playground__score, .playground__mute, .email, .socials__link > *, .socials__stripes
 ) {
   animation: content-in var(--reveal-content, 800ms) ease-out both;
 }
@@ -261,6 +261,28 @@ html.revealing :is(
   user-select: none;
   text-shadow: 0 0 6px rgb(255 255 255 / 0.35);
 }
+.playground__mute {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgb(10 10 10 / 0.6);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+.playground__mute:hover { color: var(--text); border-color: var(--border-hover); }
+.playground__mute > span { grid-area: 1 / 1; display: grid; }
+.playground__mute .playground__mute-off,
+.playground__mute.is-muted .playground__mute-on { display: none; }
+.playground__mute.is-muted .playground__mute-off { display: grid; }
 .playground__score.is-bump { animation: score-bump 0.35s steps(3); }
 @keyframes score-bump {
   0% { transform: scale(1.35); color: var(--accent); }

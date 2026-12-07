@@ -35,6 +35,18 @@ const unlock = () => {
 
 const ready = () => (ctx && ctx.state === 'running' && master ? ctx : null);
 
+/* ---------- Mini-game mute (remembered between visits) ---------- */
+const MUTE_KEY = 'playground-muted';
+let gameMuted = (() => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } })();
+const muteListeners = new Set<(m: boolean) => void>();
+export const isGameMuted = () => gameMuted;
+export function setGameMuted(m: boolean) {
+  gameMuted = m;
+  try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch { /* private mode */ }
+  muteListeners.forEach((fn) => fn(m));
+}
+export const onGameMuteChange = (fn: (m: boolean) => void) => { muteListeners.add(fn); };
+
 /**
  * Prize-wheel peg click: a crisp flapper snap on top of a short wooden "tock".
  * Constant loudness — one click per image passing, independent of speed.
@@ -85,6 +97,7 @@ export function playTick(delay = 0) {
 
 /** Soft knock for logos hitting each other or the walls. strength 0..1, size 0..1 (bigger = lower). */
 export function playHit(strength: number, size = 0.5) {
+  if (gameMuted) return;
   const c = ready();
   if (!c || !master || !noise) return;
   const s = Math.max(0, Math.min(1, strength));
@@ -148,8 +161,10 @@ const softClip = (c: AudioContext, amount: number) => {
  * gets louder, higher, brighter and wobbles faster and more irregularly.
  */
 export function startChargeHum() {
+  const silent = { update: (_p: number, _full: boolean) => {}, stop: () => {} };
+  if (gameMuted) return silent;
   const c = wake();
-  if (!c || !master || !longNoise) return { update: (_p: number, _full: boolean) => {}, stop: () => {} };
+  if (!c || !master || !longNoise) return silent;
   const t = c.currentTime;
 
   const out = c.createGain();
@@ -198,6 +213,7 @@ export function startChargeHum() {
   return {
     update(p: number, full: boolean) {
       if (stopped) return;
+      if (gameMuted) { this.stop(); return; }
       const now = c.currentTime;
       const shake = 1 + (Math.random() - 0.5) * 0.06 * (0.3 + p * 2); // pitch jitter grows with charge
       const f = (70 + p * 110) * shake * (full ? 1.08 : 1);
@@ -222,6 +238,7 @@ export function startChargeHum() {
 
 /** Bright rising "ready" chime when the charge is full. */
 export function playChargeFull() {
+  if (gameMuted) return;
   const c = wake();
   if (!c || !master) return;
   const t = c.currentTime;
@@ -245,6 +262,7 @@ export function playChargeFull() {
  * 3: full charge — deep boom + energetic electric zap and sparkle tail.
  */
 export function playBoom(tier: 0 | 1 | 2 | 3 | number) {
+  if (gameMuted) return;
   const c = wake();
   if (!c || !master || !longNoise) return;
   const t = c.currentTime;
@@ -347,6 +365,7 @@ export function playBoom(tier: 0 | 1 | 2 | 3 | number) {
  * gritty noise burst. Smaller logos sound higher. `delay` (s) staggers mass kills.
  */
 export function playDeath(size = 0.5, delay = 0) {
+  if (gameMuted) return;
   const c = wake();
   if (!c || !master || !longNoise) return;
   const t = c.currentTime + delay;
@@ -389,6 +408,7 @@ export function playDeath(size = 0.5, delay = 0) {
  * echoing tail. Still routed through the master limiter so it never clips.
  */
 export function playNuke() {
+  if (gameMuted) return;
   const c = wake();
   if (!c || !master || !longNoise) return;
   const t = c.currentTime + 0.02;

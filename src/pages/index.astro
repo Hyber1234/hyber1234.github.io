@@ -59,6 +59,10 @@ const socials = [
           <section id="playground" class="card playground area-dvd" aria-label="Logo playground: drag and throw the logos">
             <canvas class="playground__fx" aria-hidden="true"></canvas>
             <span class="playground__score" aria-live="polite">000</span>
+            <button class="playground__mute" type="button" aria-label="Mute game sounds" aria-pressed="false">
+              <span class="playground__mute-on"><Icon name="speaker-high" size={16} /></span>
+              <span class="playground__mute-off"><Icon name="speaker-slash" size={16} /></span>
+            </button>
             {Array.from({ length: 15 }, () => <span class="playground__logo" set:html={logo} />)}
           </section>
         </div>

@@ -1,6 +1,21 @@
 import { initPlayground } from './playground';
 import { runIntro } from './intro';
 import { initLogoHover } from './logo-hover';
+import { isGameMuted, setGameMuted, onGameMuteChange } from './audio';
+
+/* ---------- Mini-game mute button ---------- */
+document.querySelectorAll<HTMLButtonElement>('.playground__mute').forEach((btn) => {
+  const show = (m: boolean) => {
+    btn.classList.toggle('is-muted', m);
+    btn.setAttribute('aria-pressed', String(m));
+    btn.setAttribute('aria-label', m ? 'Unmute game sounds' : 'Mute game sounds');
+  };
+  show(isGameMuted());
+  onGameMuteChange(show);
+  // don't let a press on the button start a charge / grab in the game underneath
+  btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  btn.addEventListener('click', () => setGameMuted(!isGameMuted()));
+});
 import { initCarousel } from './carousel';
 import { initOverscroll } from './overscroll';
 import { initLiquid } from './liquid';
