@@ -7,10 +7,16 @@
  * Based on the approach popularised by Pavel Dobryakov's WebGL-Fluid-Simulation (MIT).
  */
 
+import { onQuality, quality, type Quality } from './perf';
+
+// lighter settings per performance tier ('off' freezes the last frame)
+const TIERS: Record<Quality, { SIM: number; DYE: number; ITER: number; SCALE: number }> = {
+  high: { SIM: 128, DYE: 512, ITER: 20, SCALE: 0.5 },
+  low: { SIM: 64, DYE: 256, ITER: 8, SCALE: 0.35 },
+  off: { SIM: 64, DYE: 256, ITER: 8, SCALE: 0.35 },
+};
+
 const CONFIG = {
-  SIM_RESOLUTION: 128, // velocity/pressure grid (short side)
-  DYE_RESOLUTION: 512, // ink grid (short side)
-  PRESSURE_ITERATIONS: 20,
   PRESSURE: 0.8, // how much pressure carries over between frames
   CURL: 22, // vorticity confinement — swirliness
   VELOCITY_DISSIPATION: 0.25,
@@ -317,7 +323,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
 
   let velocity: DoubleFBO, dye: DoubleFBO, pressure: DoubleFBO, divergence: FBO, curl: FBO;
   const initFramebuffers = () => {
-    const s = res(CONFIG.SIM_RESOLUTION), d = res(CONFIG.DYE_RESOLUTION);
+    const s = res(tier.SIM), d = res(tier.DYE);
     velocity = createDouble(s.w, s.h);
     dye = createDouble(d.w, d.h);
     pressure = createDouble(s.w, s.h);
@@ -326,19 +332,22 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   };
 
   /* ---------- Size ---------- */
+  let tier = TIERS[quality()];
+  let dirty = false;
   const resize = () => {
-    const s = Math.min(window.devicePixelRatio || 1, 2) * 0.5;
+    const s = Math.min(window.devicePixelRatio || 1, 2) * tier.SCALE;
     // measure the canvas itself: on phones innerHeight and the CSS viewport can differ
     // (collapsing address bar), which would misalign the glass panels
     const w = Math.max(1, Math.round(canvas.clientWidth * s));
     const h = Math.max(1, Math.round(canvas.clientHeight * s));
-    if (canvas.width === w && canvas.height === h && velocity) return;
+    if (canvas.width === w && canvas.height === h && velocity && !dirty) return;
+    dirty = false;
     canvas.width = w;
     canvas.height = h;
     initFramebuffers();
   };
   resize();
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', () => { resize(); if (frozen) render(); });
 
   /* ---------- Splats ---------- */
   const aspect = () => canvas.width / canvas.height;
@@ -416,7 +425,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     P.pressure.use();
     gl.uniform2f(P.pressure.u.texelSize, ...velocity.texel);
     gl.uniform1i(P.pressure.u.uDivergence, divergence.attach(0));
-    for (let i = 0; i < CONFIG.PRESSURE_ITERATIONS; i++) {
+    for (let i = 0; i < tier.ITER; i++) {
       gl.uniform1i(P.pressure.u.uPressure, pressure.read.attach(1));
       blit(pressure.write);
       pressure.swap();
@@ -469,6 +478,15 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   };
 
   /* ---------- Loop ---------- */
+  let frozen = false;
+  // pick the tier before the first frame; a later step down rebuilds the grids
+  let first = true;
+  onQuality((q) => {
+    const next = TIERS[q];
+    if (next !== tier) { tier = next; dirty = true; resize(); if (!first) for (let i = 0; i < 6; i++) randomSplat(1.2); }
+    frozen = q === 'off';
+    first = false;
+  });
   for (let i = 0; i < 6; i++) randomSplat(1.2);
   let last = performance.now();
   let ambient = 0;
@@ -502,7 +520,8 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
       step(dt);
     }
     render();
-    raf = requestAnimationFrame(frame);
+    // 'off' tier: keep the last frame, stop the loop (resize redraws it)
+    raf = frozen ? 0 : requestAnimationFrame(frame);
   };
   document.addEventListener('visibilitychange', () => {
     cancelAnimationFrame(raf);

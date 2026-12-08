@@ -1,3 +1,4 @@
+import { isAtLeast } from './perf';
 /**
  * Pointer-driven card effects (mouse / pen only):
  *  - Border spotlight: a circle of light around the cursor lights up only the parts of
@@ -58,9 +59,10 @@ export function initPointerEffects() {
       c.el.style.setProperty('--full', c.f.toFixed(3));
     });
 
+    const tiltOn = isAtLeast('low'); // photo tilt is off on the weakest tier
     for (const t of tilts) {
       const b = t.el.getBoundingClientRect();
-      const inside = mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom;
+      const inside = tiltOn && mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom;
       let nx = inside ? ((mx - b.left) / b.width) * 2 - 1 : 0;
       let ny = inside ? ((my - b.top) / b.height) * 2 - 1 : 0;
       // in a corner both axes would max out at once and pull the image off the edges —

@@ -1,3 +1,4 @@
+import { isAtLeast } from './perf';
 import Matter from 'matter-js';
 import { playHit, playBoom, playChargeFull, startChargeHum, playDeath, playNuke } from './audio';
 
@@ -400,7 +401,7 @@ export function initPlayground(box: HTMLElement) {
     WIDTH: 0.16, // trail width as a fraction of the logo width (at the head)
   };
   const drawTrails = () => {
-    if (!ctx2d) return;
+    if (!ctx2d || !isAtLeast('high')) return; // trails are skipped on weaker devices
     ctx2d.lineCap = 'butt';
     ctx2d.lineJoin = 'round';
     logos.forEach(({ body, w, h, trail }) => {
@@ -471,7 +472,7 @@ export function initPlayground(box: HTMLElement) {
       Body.setAngularVelocity(body, body.angularVelocity + (Math.random() - 0.5) * 0.4 * (k / force) * (1 + power));
     }
     // debris thrown out by the same blast
-    const count = Math.round(EXPLOSION.PARTICLES * (1 + power * 2.2));
+    const count = Math.round(EXPLOSION.PARTICLES * (1 + power * 2.2) * (isAtLeast('high') ? 1 : 0.5));
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const v = (2 + Math.random() * 7) * (1 + power * 0.9);

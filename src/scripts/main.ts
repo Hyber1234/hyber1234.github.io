@@ -2,6 +2,7 @@ import { initPlayground } from './playground';
 import { runIntro } from './intro';
 import { initLogoHover } from './logo-hover';
 import { initPointerEffects } from './proximity';
+import { isAtLeast, watchFrameRate } from './perf';
 
 initPointerEffects();
 import { isGameMuted, setGameMuted, onGameMuteChange } from './audio';
@@ -53,6 +54,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
 /* ---------- Logo playground (rigid-body physics) ---------- */
 // the logo playground starts when the page is revealed, so the logos drop in on cue
 runIntro(() => {
+  watchFrameRate(); // step effects down if this device can't keep up
   document.querySelectorAll<HTMLElement>('.playground').forEach(initPlayground);
   // header logo hover animation: build its frames once the page is up
   const logo = document.querySelector<HTMLElement>('.header__logo');
@@ -140,8 +142,14 @@ async function runShader(canvas: HTMLCanvasElement, url: string) {
   }
 
   const start = performance.now();
+  let lastDraw = -1e9;
   const frame = (now: number) => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // weaker devices: 30 fps at 1× pixels; weakest: a still frame
+    const high = isAtLeast('high');
+    const still = reduceMotion || !isAtLeast('low');
+    if (!high && !still && now - lastDraw < 32) { requestAnimationFrame(frame); return; }
+    lastDraw = now;
+    const dpr = high ? Math.min(window.devicePixelRatio || 1, 2) : 1;
     const w = Math.round(canvas.clientWidth * dpr);
     const h = Math.round(canvas.clientHeight * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -149,8 +157,9 @@ async function runShader(canvas: HTMLCanvasElement, url: string) {
     gl.uniform2f(uRes, w, h);
     gl.uniform1f(uTime, reduceMotion ? 0 : ((now - start) / 1000) * dpr);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    if (!reduceMotion) requestAnimationFrame(frame);
+    if (!still) requestAnimationFrame(frame);
   };
+  window.addEventListener('resize', () => { if (!isAtLeast('low') || reduceMotion) requestAnimationFrame(frame); });
   requestAnimationFrame(frame);
 }
 
