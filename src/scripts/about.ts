@@ -25,6 +25,12 @@ export function initAbout() {
   const bg = panel.querySelector<HTMLElement>('.about__bg')!;
   const photo = panel.querySelector<HTMLElement>('.about__photo')!;
   const close = panel.querySelector<HTMLButtonElement>('.about__close')!;
+  const img = photo.querySelector<HTMLImageElement>('img')!;
+  const cover = card.querySelector<HTMLElement>('.nav-card__cover');
+  const restPos = () => getComputedStyle(img).objectPosition; // panel crop
+  const cardPos = () => (cover ? getComputedStyle(cover).objectPosition : 'center bottom');
+  // the card photo's current 3D tilt/zoom (from the hover effect), so the hand-off is exact
+  const cardTransform = () => (cover ? getComputedStyle(cover).transform : 'none');
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dur = reduce ? 1 : DUR;
 
@@ -36,8 +42,9 @@ export function initAbout() {
   // the card's box relative to the panel, and the photo's resting box inside the panel
   const geometry = () => {
     const p = panel.getBoundingClientRect();
+    // the card's photo area: inside its 1px border, which the photo doesn't cover
     const c = card.getBoundingClientRect();
-    const from = { left: c.left - p.left, top: c.top - p.top, width: c.width, height: c.height };
+    const from = { left: c.left - p.left + card.clientLeft, top: c.top - p.top + card.clientTop, width: card.clientWidth, height: card.clientHeight };
     const stacked = getComputedStyle(panel).gridTemplateRows.split(' ').length > 1;
     const to = stacked
       ? { left: 0, top: 0, width: p.width, height: p.height * 0.42 }
@@ -62,8 +69,10 @@ export function initAbout() {
     panel.removeAttribute('inert');
     panel.setAttribute('aria-hidden', 'false');
     card.style.visibility = 'hidden';
+    const pos = restPos();
     anims = [
       photo.animate([px(g.from), px(g.to)], { duration: dur, easing: EASE }),
+      img.animate([{ objectPosition: cardPos(), transform: cardTransform() }, { objectPosition: pos, transform: 'none' }], { duration: dur, easing: EASE }),
       bg.animate([{ clipPath: g.clip, opacity: 0.6 }, { clipPath: `inset(0px 0px 0px 0px round ${R()}px)`, opacity: 1 }], { duration: dur, easing: EASE }),
     ];
     // text starts coming in while the panel is still settling (CSS delays)
@@ -82,8 +91,10 @@ export function initAbout() {
     anims.forEach((a) => a.cancel());
     const g = geometry();
     const delay = reduce ? 0 : 180;
+    // land on the card photo's exact crop and tilt (normally at rest: tilt is off while hidden)
     anims = [
       photo.animate([px(g.to), px(g.from)], { duration: dur, easing: EASE, delay, fill: 'forwards' }),
+      img.animate([{ objectPosition: restPos(), transform: 'none' }, { objectPosition: cardPos(), transform: cardTransform() }], { duration: dur, easing: EASE, delay, fill: 'forwards' }),
       bg.animate([{ clipPath: `inset(0px 0px 0px 0px round ${R()}px)`, opacity: 1 }, { clipPath: g.clip, opacity: 0.6 }], { duration: dur, easing: EASE, delay, fill: 'forwards' }),
     ];
     anims[0].finished.then(() => {
@@ -93,7 +104,12 @@ export function initAbout() {
       anims = [];
       returnFocus?.focus({ preventScroll: true });
     }).catch(() => {});
-    if (!fromHistory && location.hash === '#about') history.back();
+    if (!fromHistory && location.hash === '#about') {
+      // our own history entry → step back (so Back/Forward stay consistent); otherwise just
+      // drop the hash, so closing never lands on another #about entry and reopens
+      if (history.state?.about) history.back();
+      else history.replaceState(null, '', location.pathname + location.search);
+    }
   };
 
   // every link to #about opens the panel instead of jumping
@@ -101,6 +117,7 @@ export function initAbout() {
     a.addEventListener('click', (e) => {
       e.preventDefault();
       if (open) return;
+      if (location.hash === '#about') history.replaceState(null, '', location.pathname + location.search);
       history.pushState({ about: true }, '', '#about');
       show();
     });
@@ -115,5 +132,7 @@ export function initAbout() {
     mo.observe(html, { attributes: true, attributeFilter: ['class'] });
     tryOpen();
   }
-  window.addEventListener('popstate', () => { if (location.hash === '#about') show(); else hide(true); });
+  window.addEventListener('popstate', () => {
+    if (location.hash === '#about') { if (!open) show(); } else hide(true);
+  });
 }

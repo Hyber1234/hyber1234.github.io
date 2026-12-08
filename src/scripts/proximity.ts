@@ -62,7 +62,8 @@ export function initPointerEffects() {
     const tiltOn = isAtLeast('low'); // photo tilt is off on the weakest tier
     for (const t of tilts) {
       const b = t.el.getBoundingClientRect();
-      const inside = tiltOn && mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom;
+      // no tilt while the card is hidden behind the open About panel (it rests, ready for the hand-off)
+      const inside = tiltOn && t.el.style.visibility !== 'hidden' && mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom;
       let nx = inside ? ((mx - b.left) / b.width) * 2 - 1 : 0;
       let ny = inside ? ((my - b.top) / b.height) * 2 - 1 : 0;
       // in a corner both axes would max out at once and pull the image off the edges —
