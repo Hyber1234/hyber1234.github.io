@@ -1,4 +1,4 @@
-import { isAtLeast } from './perf';
+import { getKnobs, reportCpu } from './perf';
 /**
  * Pointer-driven card effects (mouse / pen only):
  *  - Border spotlight: a circle of light around the cursor lights up only the parts of
@@ -23,15 +23,28 @@ const TILT = {
 
 export function initPointerEffects() {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const cards = Array.from(document.querySelectorAll<HTMLElement>(GLOW.SELECTOR)).map((el) => ({ el, g: 0, f: 0 }));
+  // last values written, so unchanged ones aren't written again (each write restyles the card)
+  const cards = Array.from(document.querySelectorAll<HTMLElement>(GLOW.SELECTOR)).map((el) => {
+    const s = document.createElement('span');
+    s.className = 'shine';
+    s.setAttribute('aria-hidden', 'true');
+    el.append(s);
+    return { el, s, g: 0, f: 0, wg: '0', wf: '0', wm: '', lit: false };
+  });
   const tilts = reduceMotion ? [] : Array.from(document.querySelectorAll<HTMLElement>(TILT.SELECTOR))
-    .map((el) => ({ el, img: el.querySelector<HTMLElement>('[data-tilt-img]'), rx: 0, ry: 0, s: 1 }))
+    .map((el) => ({ el, img: el.querySelector<HTMLElement>('[data-tilt-img]'), rx: 0, ry: 0, s: 1, at: true }))
     .filter((t) => t.img);
 
   let mx = -1e5, my = -1e5; // cursor (off-screen until it moves)
   let raf = 0;
 
-  const frame = () => {
+  let lastRun = 0;
+  const frame = (now: number) => {
+    // a CPU-limited device may get these updates capped (governor); others run every frame
+    const hz = getKnobs().pointerHz;
+    if (hz && now - lastRun < 1000 / hz - 2) { raf = requestAnimationFrame(frame); return; }
+    lastRun = now;
+    const t0 = performance.now();
     let busy = false;
 
     // which card (if any) the cursor is in — link cards (About me / Projects) glow fully
@@ -46,11 +59,9 @@ export function initPointerEffects() {
     cards.forEach((c, i) => {
       const b = rects[i];
       if (!b) {
-        if (c.g || c.f) { c.g = c.f = 0; c.el.style.setProperty('--glow', '0'); c.el.style.setProperty('--full', '0'); }
+        if (c.lit) { c.g = c.f = 0; c.wg = c.wf = '0'; c.lit = false; c.s.classList.remove('is-lit'); }
         return;
       }
-      c.el.style.setProperty('--mx', `${(mx - b.left).toFixed(1)}px`);
-      c.el.style.setProperty('--my', `${(my - b.top).toFixed(1)}px`);
       // is the light circle touching this card at all?
       const dx = Math.max(b.left - mx, 0, mx - b.right);
       const dy = Math.max(b.top - my, 0, my - b.bottom);
@@ -61,16 +72,23 @@ export function initPointerEffects() {
       c.f += (full - c.f) * GLOW.EASE;
       if (Math.abs(target - c.g) > 0.003) busy = true; else c.g = target;
       if (Math.abs(full - c.f) > 0.003) busy = true; else c.f = full;
-      c.el.style.setProperty('--glow', c.g.toFixed(3));
-      c.el.style.setProperty('--full', c.f.toFixed(3));
+      const g = c.g.toFixed(3), f = c.f.toFixed(3);
+      // the light only needs to follow the cursor while it's visible on this card
+      if (c.g > 0 || c.f > 0) {
+        const m = `${(mx - b.left).toFixed(0)},${(my - b.top).toFixed(0)}`;
+        if (m !== c.wm) { c.wm = m; c.s.style.setProperty('--mx', `${(mx - b.left).toFixed(0)}px`); c.s.style.setProperty('--my', `${(my - b.top).toFixed(0)}px`); }
+      }
+      if (g !== c.wg) { c.wg = g; c.s.style.setProperty('--glow', g); }
+      if (f !== c.wf) { c.wf = f; c.s.style.setProperty('--full', f); }
+      const lit = c.g > 0.002 || c.f > 0.002;
+      if (lit !== c.lit) { c.lit = lit; c.s.classList.toggle('is-lit', lit); }
     });
 
-    const tiltOn = isAtLeast('low'); // photo tilt is off on the weakest tier
     for (const t of tilts) {
-      if (t.el.closest('[inert], [hidden]') && t.s === 1 && !t.rx && !t.ry) continue;
+      if (t.at && (mx < -1e4 || t.el.closest('[inert], [hidden]'))) continue; // resting and can't be hovered: skip
       const b = t.el.getBoundingClientRect();
       // no tilt while the card is hidden behind the open About panel (it rests, ready for the hand-off)
-      const inside = tiltOn && t.el.style.visibility !== 'hidden' && !t.el.closest('[inert], [hidden]') && mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom;
+      const inside = t.el.style.visibility !== 'hidden' && !t.el.closest('[inert], [hidden]') && mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom;
       let nx = inside ? ((mx - b.left) / b.width) * 2 - 1 : 0;
       let ny = inside ? ((my - b.top) / b.height) * 2 - 1 : 0;
       // in a corner both axes would max out at once and pull the image off the edges —
@@ -85,9 +103,16 @@ export function initPointerEffects() {
       t.s += (ts - t.s) * TILT.EASE;
       if (Math.abs(trx - t.rx) + Math.abs(try_ - t.ry) + Math.abs(ts - t.s) > 0.01) busy = true;
       else { t.rx = trx; t.ry = try_; t.s = ts; }
-      t.img!.style.transform = `perspective(${TILT.PERSPECTIVE}px) rotateX(${t.rx.toFixed(2)}deg) rotateY(${t.ry.toFixed(2)}deg) scale(${t.s.toFixed(3)})`;
+      const rest = !inside && t.s === 1 && t.rx === 0 && t.ry === 0;
+      if (rest) {
+        if (!t.at) { t.at = true; t.img!.style.transform = ''; t.img!.style.willChange = ''; } // layer released at rest
+      } else {
+        if (t.at) { t.at = false; t.img!.style.willChange = 'transform'; } // its own layer only while it moves
+        t.img!.style.transform = `perspective(${TILT.PERSPECTIVE}px) rotateX(${t.rx.toFixed(2)}deg) rotateY(${t.ry.toFixed(2)}deg) scale(${t.s.toFixed(3)})`;
+      }
     }
 
+    reportCpu('pointer', performance.now() - t0);
     raf = busy ? requestAnimationFrame(frame) : 0;
   };
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };

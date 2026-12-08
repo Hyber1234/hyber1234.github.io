@@ -170,7 +170,7 @@ export function splitLetters(el: HTMLElement) {
   const copy = el.cloneNode(true) as HTMLElement;
   copy.querySelectorAll('br').forEach((b) => b.replaceWith(' ')); // <br> reads as a space
   el.setAttribute('aria-label', (copy.textContent ?? '').replace(/\s+/g, ' ').trim());
-  let i = 0;
+  let i = 0, w = 0;
   const walk = (node: Node) => {
     for (const child of Array.from(node.childNodes)) {
       if (child.nodeType === Node.TEXT_NODE) {
@@ -181,6 +181,7 @@ export function splitLetters(el: HTMLElement) {
           const word = document.createElement('span');
           word.className = 'split-word';
           word.setAttribute('aria-hidden', 'true');
+          word.style.setProperty('--w', String(w++));
           for (const ch of part) {
             const c = document.createElement('span');
             c.className = 'split-char';

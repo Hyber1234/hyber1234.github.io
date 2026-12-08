@@ -12,7 +12,7 @@
  *   openProject(slug,'fade') / close()   everything else: fade
  */
 import type { Mode, ViewController } from './router';
-import { playWave, resetWave } from './text';
+import { playWave, resetWave, ensureWaves } from './text';
 
 const EASE = 'cubic-bezier(0.65, 0, 0.25, 1)';
 const FLY = 650;
@@ -30,6 +30,7 @@ const box = (r: DOMRect | Rect) => ({ left: `${r.left}px`, top: `${r.top}px`, wi
 export function flyClone(src: HTMLImageElement, from: Rect, to: () => Rect, dur = FLY) {
   const clone = document.createElement('img');
   clone.className = 'view-clone';
+  clone.decoding = 'async';
   clone.src = src.currentSrc || src.src;
   Object.assign(clone.style, box(from));
   document.body.append(clone);
@@ -76,8 +77,12 @@ export function createProjectView(): ProjectViewController | null {
     for (const a of articles) a.hidden = a.dataset.slug !== s;
     slug = s;
     const a = articleOf(s)!;
+    ensureWaves(a); // usually already split in idle time
     reset(a);
-    a.querySelectorAll<HTMLImageElement>('img[loading="lazy"]').forEach((i) => { i.loading = 'eager'; });
+    // only the hero is needed now; the rest stays lazy (decoding them all at once during the
+    // card flight caused 200 ms frames)
+    const hi = a.querySelector<HTMLImageElement>('.pp-hero__img');
+    if (hi) hi.loading = 'eager';
     view.classList.add('is-active', 'is-staging');
     view.classList.remove('view-fade-out', 'view-fade-in');
     view.removeAttribute('inert');
@@ -102,10 +107,27 @@ export function createProjectView(): ProjectViewController | null {
   };
 
   // initial page load straight into a project: everything already in place
+  // intent: when a project card / "Next project" is hovered or pressed, start decoding that
+  // project's hero so it's ready the moment the card photo lands
+  const warm = (s: string | undefined) => {
+    const img = s ? articleOf(s)?.querySelector<HTMLImageElement>('.pp-hero__img') : null;
+    if (!img || img.dataset.warm) return;
+    img.dataset.warm = '1';
+    img.loading = 'eager';
+    img.decode().catch(() => {});
+  };
+  const slugOf = (a: HTMLAnchorElement) => a.getAttribute('href')?.split('/')[2];
+  for (const type of ['pointerenter', 'pointerdown', 'focusin'] as const) {
+    document.addEventListener(type, (e) => {
+      const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>('a.pcard, a.pp-next');
+      if (a) warm(slugOf(a));
+    }, { capture: true, passive: true });
+  }
+
   if (open && slug) {
     const a = articleOf(slug)!;
     a.querySelectorAll('.pp-reveal').forEach((el) => el.classList.add('is-in'));
-    requestAnimationFrame(() => { a.querySelectorAll('.pp-reveal .wave, .pp-reveal.wave').forEach((el) => el.classList.add('is-waved')); playWave(a.querySelector('.pp-hero')!, 0.1); });
+    requestAnimationFrame(() => playWave(a, 0.1, 0.04));
   }
 
   const openProject = (s: string, mode: Mode | 'card', from?: HTMLElement | null) => {

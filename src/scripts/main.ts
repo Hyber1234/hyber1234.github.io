@@ -6,7 +6,7 @@ import { initHero } from './hero';
 import { initHeart } from './heart';
 import { initRouter, homeHidden } from './router';
 import { initWaves } from './text';
-import { isAtLeast, watchFrameRate } from './perf';
+import { getKnobs, onKnobs, startGovernor } from './perf';
 
 initPointerEffects();
 import { isGameMuted, setGameMuted, onGameMuteChange } from './audio';
@@ -67,7 +67,7 @@ initRouter();
 // hero headline: fitted before the intro so its size never jumps
 document.querySelectorAll<HTMLElement>('.hero').forEach(initHero);
 runIntro(() => {
-  watchFrameRate(); // step effects down if this device can't keep up
+  startGovernor(); // measures this device's real frame pacing and adapts only what it must
   document.querySelectorAll<HTMLElement>('.playground').forEach(initPlayground);
   // header logo hover animation: build its frames once the page is up
   const logo = document.querySelector<HTMLElement>('.header__logo');
@@ -157,10 +157,12 @@ async function runShader(canvas: HTMLCanvasElement, url: string) {
   const start = performance.now();
   let lastDraw = -1e9;
   const frame = (now: number) => {
-    // weaker devices: 30 fps at 1× pixels; weakest: a still frame
-    const high = isAtLeast('high');
-    const still = reduceMotion || !isAtLeast('low');
-    if (!high && !still && now - lastDraw < 32) { requestAnimationFrame(frame); return; }
+    // the governor may cap this to 30 fps at 1× pixels, or a still frame, on a struggling GPU
+    const k = getKnobs();
+    const high = !k.smallFps;
+    const still = reduceMotion || k.frozen;
+    if (homeHidden()) { stopped = true; return; }
+    if (!high && !still && now - lastDraw < 1000 / k.smallFps - 2) { requestAnimationFrame(frame); return; }
     lastDraw = now;
     const dpr = high ? Math.min(window.devicePixelRatio || 1, 2) : 1;
     const w = Math.round(canvas.clientWidth * dpr);
@@ -174,8 +176,10 @@ async function runShader(canvas: HTMLCanvasElement, url: string) {
   };
   let stopped = false;
   // paused while a view covers the home page
-  window.addEventListener('viewchange', () => { if (stopped && !homeHidden() && !reduceMotion && isAtLeast('low')) { stopped = false; requestAnimationFrame(frame); } });
-  window.addEventListener('resize', () => { if (!isAtLeast('low') || reduceMotion) requestAnimationFrame(frame); });
+  const resume = () => { if (stopped && !homeHidden()) { stopped = false; requestAnimationFrame(frame); } };
+  window.addEventListener('viewchange', resume);
+  onKnobs(resume);
+  window.addEventListener('resize', () => { if (getKnobs().frozen || reduceMotion) requestAnimationFrame(frame); });
   requestAnimationFrame(frame);
 }
 

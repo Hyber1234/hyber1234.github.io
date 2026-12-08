@@ -70,7 +70,10 @@ export function initOverscroll(page: HTMLElement, label: HTMLElement) {
   let spent = false; // this gesture already showed the message
   // a view (projects, about, a project) is open: its own container scrolls — stay out of it
   const viewOpen = () => document.documentElement.classList.contains('view-open');
-  window.addEventListener('wheel', (e) => {
+  // Listeners sit on the home page element, not the window: a non-passive wheel/touchmove
+  // listener on the window makes the browser wait for the main thread before scrolling
+  // ANY scroller — the project / about views would scroll on the main thread too.
+  page.addEventListener('wheel', (e) => {
     if (viewOpen()) return;
     if (e.defaultPrevented) return; // the carousel handled it
     const now = performance.now();
@@ -95,7 +98,7 @@ export function initOverscroll(page: HTMLElement, label: HTMLElement) {
   let startY = 0;
   let touching = false;
   let ignore = false;
-  window.addEventListener('touchstart', (e) => {
+  page.addEventListener('touchstart', (e) => {
     const t = e.target as Element | null;
     // let the carousel and the logo playground keep their own gestures
     ignore = !!t?.closest('.mockups, .playground') || viewOpen();
@@ -103,7 +106,7 @@ export function initOverscroll(page: HTMLElement, label: HTMLElement) {
     touching = true;
     raw = offset * 2;
   }, { passive: true });
-  window.addEventListener('touchmove', (e) => {
+  page.addEventListener('touchmove', (e) => {
     if (!touching || ignore) return;
     const y = e.touches[0].clientY;
     const dy = startY - y; // >0 = finger moving up = scrolling down

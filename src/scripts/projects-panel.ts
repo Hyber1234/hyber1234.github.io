@@ -33,6 +33,9 @@ export function createProjectsPanel(): ProjectsPanelController | null {
 
   let open = false;
   let anims: Animation[] = [];
+  // decode the banner + card photos in idle time (otherwise the first open decodes them mid-animation)
+  const idle = (cb: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(cb, { timeout: 5000 }) : setTimeout(cb, 1500));
+  idle(() => panel.querySelectorAll<HTMLImageElement>('img').forEach((i) => { i.loading = 'eager'; i.decode().catch(() => {}); }));
   type Box = { left: number; top: number; width: number; height: number };
 
   // --banner-h is a clamp(): measure what it resolves to

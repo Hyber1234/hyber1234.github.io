@@ -10,7 +10,7 @@
  * Lighting: fill rises first, then the fire swells up. Putting out: the fire sinks
  * first, then the fill drains. A spark burst / smoke puff (DOM) marks each click.
  */
-import { isAtLeast } from './perf';
+import { getKnobs, onKnobs } from './perf';
 
 const KEY = 'heart-lit';
 const SPARKS = 12;
@@ -208,8 +208,13 @@ function startShader(canvas: HTMLCanvasElement, startLit: boolean, isLit: () => 
     const n = v + (target - v) * (1 - Math.exp(-rate * dt));
     return Math.abs(target - n) < 0.002 ? target : n;
   };
+  let lastDraw = 0;
   const frame = (now: number) => {
     const dt = Math.min((now - last) / 1000, 0.05);
+    // a struggling GPU gets the flame at 30 fps (the governor decides, per device)
+    const cap = getKnobs().smallFps;
+    if (cap && now - lastDraw < 1000 / cap - 2 && fire === 1 && fill === 1) { raf = requestAnimationFrame(frame); return; }
+    lastDraw = now;
     last = now;
     const on = isLit();
     // on: fill first, then the fire swells; off: fire sinks first, then the fill drains
@@ -218,9 +223,10 @@ function startShader(canvas: HTMLCanvasElement, startLit: boolean, isLit: () => 
     draw(now);
     const settled = !on && fire === 0 && fill === 0;
     // keep burning while lit (frozen on the weakest performance tier)
-    raf = settled || (on && fire === 1 && fill === 1 && (!isAtLeast('low') || reduce)) ? 0 : requestAnimationFrame(frame);
+    raf = settled || (on && fire === 1 && fill === 1 && (getKnobs().frozen || reduce)) ? 0 : requestAnimationFrame(frame);
   };
   const kick = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+  onKnobs(() => { if (isLit()) kick(); });
   new ResizeObserver(() => { if (!raf) draw(performance.now()); }).observe(canvas);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && isLit()) kick(); });
   draw(performance.now());

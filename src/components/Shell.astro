@@ -15,6 +15,9 @@ import logoRaw from '../logo.svg?raw';
 interface Props { project?: string }
 const { project: openProject } = Astro.props;
 const current = projects.find((p) => p.slug === openProject);
+// responsive image sources: each device downloads/decodes only the size it shows
+const uw = (url: string, w: number) => url.replace(/([?&])w=d+/, `$1w=${w}`);
+const ss = (url: string, ws = [480, 800, 1200, 1800]) => ws.map((w) => `${uw(url, w)} ${w}w`).join(', ');
 
 const logo = logoRaw.replace(/fill="#[0-9a-fA-F]+"/g, 'fill="currentColor"').replace(/\s(width|height)="[^"]*"/g, '');
 
@@ -151,7 +154,7 @@ const socials = [
          cards rise in below it (scripts/projects-panel.ts) -->
     <section id="projects" class="projects" aria-label="Projects" aria-hidden="true" inert>
       <div class="projects__banner">
-        <img src={projectsCover} alt="" />
+        <img src={projectsCover} srcset={ss(projectsCover)} sizes="100vw" alt="" decoding="async" />
         <div class="projects__banner-text">
           <p class="projects__eyebrow">Selected work · 2023 — 2025</p>
           <h2 class="projects__title">Projects</h2>
@@ -160,7 +163,7 @@ const socials = [
       <div class="projects__grid">
         {projects.map((p, i) => (
           <a class="pcard" href={`/projects/${p.slug}/`} style={`--k:${i}`} data-tilt>
-            <img class="pcard__img" data-tilt-img src={p.cover.replace('w=1600', 'w=900')} alt="" loading="lazy" />
+            <img class="pcard__img" data-tilt-img src={uw(p.cover, 800)} srcset={ss(p.cover, [400, 600, 800, 1200])} sizes="(max-width: 1099px) 50vw, 33vw" alt="" loading="lazy" decoding="async" />
             <span class="pcard__foot">
               <span class="pcard__text">
                 <span class="pcard__year">{p.year}</span>
@@ -207,7 +210,7 @@ const socials = [
           return (
             <article class="pp" data-slug={p.slug} data-title={p.title} hidden={p.slug !== openProject}>
               <section class="pp-hero pp-reveal" data-glow>
-                <img class="pp-hero__img" src={p.cover} alt="" loading={p.slug === openProject ? 'eager' : 'lazy'} />
+                <img class="pp-hero__img" src={p.cover} srcset={ss(p.cover)} sizes="min(100vw, 1440px)" alt="" loading={p.slug === openProject ? 'eager' : 'lazy'} decoding="async" fetchpriority={p.slug === openProject ? 'high' : undefined} />
                 <div class="pp-hero__shade">
                   <div class="pp-hero__text">
                     <a class="pp-back" href="/#projects"><Icon set="lucide" name="arrow-left" size={16} /> All projects</a>
@@ -234,16 +237,16 @@ const socials = [
               </section>
               <section class="pp-gallery pp-reveal" aria-label="Gallery">
                 <div class="pp-gallery__row">
-                  <div class="pp-shot pp-shot--main" data-glow data-tilt><img data-tilt-img src={main} alt="" loading="lazy" /></div>
+                  <div class="pp-shot pp-shot--main" data-glow data-tilt><img data-tilt-img src={main} srcset={ss(main)} sizes="(max-width: 639px) 100vw, min(66vw, 960px)" alt="" loading="lazy" decoding="async" /></div>
                   <div class="pp-gallery__stack">
-                    <div class="pp-shot" data-glow data-tilt><img data-tilt-img src={detail1} alt="" loading="lazy" /></div>
-                    <div class="pp-shot" data-glow data-tilt><img data-tilt-img src={detail2} alt="" loading="lazy" /></div>
+                    <div class="pp-shot" data-glow data-tilt><img data-tilt-img src={detail1} srcset={ss(detail1, [400, 600, 900])} sizes="(max-width: 639px) 50vw, min(33vw, 480px)" alt="" loading="lazy" decoding="async" /></div>
+                    <div class="pp-shot" data-glow data-tilt><img data-tilt-img src={detail2} srcset={ss(detail2, [400, 600, 900])} sizes="(max-width: 639px) 50vw, min(33vw, 480px)" alt="" loading="lazy" decoding="async" /></div>
                   </div>
                 </div>
-                <div class="pp-shot pp-shot--wide" data-glow data-tilt><img data-tilt-img src={wide} alt="" loading="lazy" /></div>
+                <div class="pp-shot pp-shot--wide" data-glow data-tilt><img data-tilt-img src={wide} srcset={ss(wide)} sizes="min(100vw, 1440px)" alt="" loading="lazy" decoding="async" /></div>
               </section>
               <a class="pp-next pp-reveal" href={`/projects/${next.slug}/`} data-glow data-tilt>
-                <img class="pp-next__img" data-tilt-img src={next.cover} alt="" loading="lazy" />
+                <img class="pp-next__img" data-tilt-img src={uw(next.cover, 1200)} srcset={ss(next.cover)} sizes="min(100vw, 1440px)" alt="" loading="lazy" decoding="async" />
                 <span class="pp-next__shade">
                   <span class="pp-next__text">
                     <span class="pp-eyebrow">Next project</span>

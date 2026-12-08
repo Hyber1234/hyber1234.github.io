@@ -7,14 +7,7 @@
  * Based on the approach popularised by Pavel Dobryakov's WebGL-Fluid-Simulation (MIT).
  */
 
-import { onQuality, quality, type Quality } from './perf';
-
-// lighter settings per performance tier ('off' freezes the last frame)
-const TIERS: Record<Quality, { SIM: number; DYE: number; ITER: number; SCALE: number }> = {
-  high: { SIM: 128, DYE: 512, ITER: 20, SCALE: 0.5 },
-  low: { SIM: 64, DYE: 256, ITER: 8, SCALE: 0.35 },
-  off: { SIM: 64, DYE: 256, ITER: 8, SCALE: 0.35 },
-};
+import { onKnobs, getKnobs, reportGpu, reportCpu } from './perf';
 
 const CONFIG = {
   PRESSURE: 0.8, // how much pressure carries over between frames
@@ -142,15 +135,10 @@ void main () {
   // Ink is treated as the height of a black, glossy liquid surface.
   // Ink is treated as the height of a black, glossy liquid surface.
   // Glass panels (header, hero) refract, blur and catch light from the liquid behind them.
-  display: `${HEAD}
-uniform sampler2D uTexture; uniform vec2 dyeTexel; uniform float aspectRatio;
-uniform vec2 uView;            // viewport in CSS px
-uniform vec4 uGlass[8];        // panel centre (x, y) + half size (w, h), CSS px, y up
-uniform float uGlassR[8];      // corner radius, px
-uniform float uGlassA[8];      // panel opacity (home panels fade out while a view is open)
-uniform vec2 uGlassClip[8];    // visible y-range (y up) — panels inside a scrolling view are cut at its edges
-uniform int uGlassCount;
-
+  // the liquid surface, shaded once per frame into a texture; the display pass and every
+  // glass blur tap read this texture (1 fetch per tap instead of re-shading: 5 fetches)
+  surface: `${HEAD}
+uniform sampler2D uTexture; uniform vec2 dyeTexel;
 vec3 shade (vec2 uv) {
   // wide, soft gradient so the surface reads as smooth rolling liquid, not fine streaks
   vec2 o = dyeTexel * 3.0;
@@ -170,6 +158,22 @@ vec3 shade (vec2 uv) {
   return col;
 }
 
+void main () { fragColor = vec4(shade(vUv), 1.0); }`,
+
+  display: `${HEAD}
+uniform float aspectRatio;
+uniform vec2 uView;            // viewport in CSS px
+uniform vec4 uGlass[8];        // panel centre (x, y) + half size (w, h), CSS px, y up
+uniform float uGlassR[8];      // corner radius, px
+uniform float uGlassA[8];      // panel opacity (home panels fade out while a view is open)
+uniform vec2 uGlassClip[8];    // visible y-range (y up) — panels inside a scrolling view are cut at its edges
+uniform int uGlassCount;
+
+uniform sampler2D uSurface;
+uniform int uFrost;            // glass blur taps: 24 (full) / 16 / 8 — set by the performance governor
+uniform float uFrostNorm;      // keeps the frost's brightness the same with fewer taps
+vec3 S (vec2 uv) { return texture(uSurface, uv).rgb; }
+
 float sdRoundBox (vec2 p, vec2 b, float r) {
   vec2 q = abs(p) - b + r;
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -177,7 +181,7 @@ float sdRoundBox (vec2 p, vec2 b, float r) {
 
 void main () {
   vec2 px = vUv * uView;
-  vec3 col = shade(vUv);
+  vec3 col = S(vUv);
 
   for (int i = 0; i < 8; i++) {
     if (i >= uGlassCount) break;
@@ -203,14 +207,15 @@ void main () {
     // frosted: heavy blur of the refracted liquid — three rings of 8 taps, jittered per
     // pixel so the frost looks grainy-soft instead of showing the tap pattern
     float jit = fract(sin(dot(px, vec2(12.9898, 78.233))) * 43758.5453);
-    vec3 glass = shade(uv2) * 0.07;
+    vec3 glass = S(uv2) * 0.07;
     for (int k = 0; k < 8; k++) {
       float a = float(k) * 0.785398 + jit * 0.785398;
       vec2 dir = vec2(cos(a), sin(a));
-      glass += shade(uv2 + dir * 12.0 / uView) * 0.045;
-      glass += shade(uv2 + dir.yx * vec2(1.0, -1.0) * 26.0 / uView) * 0.04;
-      glass += shade(uv2 - dir * 42.0 / uView) * 0.03;
+      glass += S(uv2 + dir * 12.0 / uView) * 0.045;
+      if (uFrost >= 16) glass += S(uv2 + dir.yx * vec2(1.0, -1.0) * 26.0 / uView) * 0.04;
+      if (uFrost >= 24) glass += S(uv2 - dir * 42.0 / uView) * 0.03;
     }
+    glass *= uFrostNorm;
     glass = mix(glass, vec3(dot(glass, vec3(0.33))), 0.35); // frost mutes the colour a little
     glass *= 1.25;                                 // glass gathers a little light
     glass += vec3(0.04, 0.042, 0.05);              // milky frost tint
@@ -326,9 +331,10 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     return aspect > 1 ? { w: max, h: min } : { w: min, h: max };
   };
 
-  let velocity: DoubleFBO, dye: DoubleFBO, pressure: DoubleFBO, divergence: FBO, curl: FBO;
+  let velocity: DoubleFBO, dye: DoubleFBO, pressure: DoubleFBO, divergence: FBO, curl: FBO, surface: FBO;
   const initFramebuffers = () => {
-    const s = res(tier.SIM), d = res(tier.DYE);
+    surface = createFBO(gl.drawingBufferWidth, gl.drawingBufferHeight);
+    const s = res(k.sim), d = res(k.dye);
     velocity = createDouble(s.w, s.h);
     dye = createDouble(d.w, d.h);
     pressure = createDouble(s.w, s.h);
@@ -337,10 +343,10 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   };
 
   /* ---------- Size ---------- */
-  let tier = TIERS[quality()];
+  let k = getKnobs();
   let dirty = false;
   const resize = () => {
-    const s = Math.min(window.devicePixelRatio || 1, 2) * tier.SCALE;
+    const s = Math.min(window.devicePixelRatio || 1, 2) * k.scale;
     // measure the canvas itself: on phones innerHeight and the CSS viewport can differ
     // (collapsing address bar), which would misalign the glass panels
     const w = Math.max(1, Math.round(canvas.clientWidth * s));
@@ -352,7 +358,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     initFramebuffers();
   };
   resize();
-  window.addEventListener('resize', () => { resize(); if (frozen) render(); });
+  window.addEventListener('resize', () => resize());
 
   /* ---------- Splats ---------- */
   const aspect = () => canvas.width / canvas.height;
@@ -381,19 +387,12 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
 
   /* ---------- Input ---------- */
   const pointer = { x: 0, y: 0, px: 0, py: 0, moved: false, has: false };
-  const toUv = (cx: number, cy: number) => {
-    const c = canvas.getBoundingClientRect();
-    return { x: (cx - c.left) / c.width, y: 1 - (cy - c.top) / c.height };
-  };
-  window.addEventListener('pointermove', (e) => {
-    const p = toUv(e.clientX, e.clientY);
-    if (!pointer.has) { pointer.px = p.x; pointer.py = p.y; pointer.has = true; }
-    pointer.x = p.x;
-    pointer.y = p.y;
-    pointer.moved = true;
-  }, { passive: true });
+  // raw coordinates only; converted once per frame (no layout reads inside input events)
+  let rawX = 0, rawY = 0, rawMoved = false;
+  window.addEventListener('pointermove', (e) => { rawX = e.clientX; rawY = e.clientY; rawMoved = true; }, { passive: true });
+  const rawClicks: { x: number; y: number }[] = [];
   const clicks: { x: number; y: number }[] = [];
-  window.addEventListener('pointerdown', (e) => { clicks.push(toUv(e.clientX, e.clientY)); }, { passive: true });
+  window.addEventListener('pointerdown', (e) => { rawClicks.push({ x: e.clientX, y: e.clientY }); }, { passive: true });
 
   const correctDx = (d: number) => (aspect() < 1 ? d * aspect() : d);
   const correctDy = (d: number) => (aspect() > 1 ? d / aspect() : d);
@@ -430,7 +429,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     P.pressure.use();
     gl.uniform2f(P.pressure.u.texelSize, ...velocity.texel);
     gl.uniform1i(P.pressure.u.uDivergence, divergence.attach(0));
-    for (let i = 0; i < tier.ITER; i++) {
+    for (let i = 0; i < k.iter; i++) {
       gl.uniform1i(P.pressure.u.uPressure, pressure.read.attach(1));
       blit(pressure.write);
       pressure.swap();
@@ -459,21 +458,38 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     dye.swap();
   };
 
-  // glass panels: read their on-screen boxes every frame (they move with scroll / overscroll)
-  // all candidates; each frame only the ones on screen (max 8) are drawn
+  /* ---------- Glass panels ----------
+     Boxes are read every frame (panels move with scroll, overscroll and transitions) —
+     reads only, at the start of the frame before anything writes, so no forced reflow.
+     Computed styles (opacity of fading panels, corner radii) are only read while
+     something can actually be changing them: during view changes and scrolling. */
   const glassAll = Array.from(document.querySelectorAll<HTMLElement>(GLASS_SELECTOR));
   const glassClip = new Float32Array(16);
   const glassData = new Float32Array(32);
   const glassR = new Float32Array(8);
   const glassA = new Float32Array(8);
   const homeGrid = document.querySelector<HTMLElement>('.grid');
+  const radius = new Map<HTMLElement, number>();
+  const alphaCache = new Map<HTMLElement, number>();
+  let stylesLiveUntil = performance.now() + 3000;
+  const stylesLive = (ms: number) => { stylesLiveUntil = Math.max(stylesLiveUntil, performance.now() + ms); };
+  window.addEventListener('viewchange', () => stylesLive(2600));
+  window.addEventListener('scroll', () => stylesLive(1300), { capture: true, passive: true });
+  window.addEventListener('resize', () => { radius.clear(); stylesLive(500); });
+  const frostNorm = (t: number) => 0.99 / (0.07 + 8 * (0.045 + (t >= 16 ? 0.04 : 0) + (t >= 24 ? 0.03 : 0)));
+
   const render = () => {
-    P.display.use();
     const cr = canvas.getBoundingClientRect();
     const vw = cr.width, vh = cr.height;
-    // panels on the home grid fade with it (one style read per frame)
-    const gs = homeGrid ? getComputedStyle(homeGrid) : null;
-    const gridA = gs ? (gs.visibility === 'hidden' ? 0 : parseFloat(gs.opacity)) : 1;
+    const live = performance.now() < stylesLiveUntil;
+    let gridA = 1;
+    if (homeGrid) {
+      if (live) {
+        const gs = getComputedStyle(homeGrid);
+        gridA = gs.visibility === 'hidden' ? 0 : parseFloat(gs.opacity);
+        alphaCache.set(homeGrid, gridA);
+      } else gridA = alphaCache.get(homeGrid) ?? 1;
+    }
     const glassEls = glassAll.filter((el) => !el.closest('[hidden]') && !el.closest('.pview:not(.is-active)')).slice(0, 8);
     glassEls.forEach((el, i) => {
       glassClip[i * 2] = -1e5; glassClip[i * 2 + 1] = 1e5;
@@ -482,49 +498,87 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
         const view = el.closest<HTMLElement>('.pview');
         if (view) {
           // frosted card in a project view: fades with the view / its article / its own entrance
-          const cs = getComputedStyle(el);
-          const art = el.closest<HTMLElement>('.pp')!;
-          glassA[i] = cs.visibility === 'hidden' ? 0
-            : parseFloat(cs.opacity) * parseFloat(getComputedStyle(art).opacity) * parseFloat(getComputedStyle(view).opacity);
-          const sc = view.querySelector<HTMLElement>('.pview__scroll')!.getBoundingClientRect();
+          if (live || !alphaCache.has(el)) {
+            const cs = getComputedStyle(el);
+            const art = el.closest<HTMLElement>('.pp')!;
+            alphaCache.set(el, cs.visibility === 'hidden' ? 0
+              : parseFloat(cs.opacity) * parseFloat(getComputedStyle(art).opacity) * parseFloat(getComputedStyle(view).opacity));
+          }
+          glassA[i] = alphaCache.get(el)!;
+          const sc = view.firstElementChild!.getBoundingClientRect();
           glassClip[i * 2] = cr.bottom - sc.bottom; glassClip[i * 2 + 1] = cr.bottom - sc.top;
         } else glassA[i] = 1;
       }
       const b = el.getBoundingClientRect();
       // panel centre in the canvas's own space (y up)
       glassData.set([b.left - cr.left + b.width / 2, cr.bottom - (b.top + b.height / 2), b.width / 2, b.height / 2], i * 4);
-      glassR[i] = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+      let rr = radius.get(el);
+      if (rr === undefined) { rr = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0; radius.set(el, rr); }
+      glassR[i] = rr;
     });
+
+    // 1) shade the liquid once into the surface texture
+    P.surface.use();
+    gl.uniform2f(P.surface.u.dyeTexel, ...dye.texel);
+    gl.uniform1i(P.surface.u.uTexture, dye.read.attach(0));
+    blit(surface);
+    // 2) composite: liquid + frosted glass panels, all sampled from that texture
+    P.display.use();
     gl.uniform2f(P.display.u.uView, vw, vh);
     gl.uniform4fv(P.display.u['uGlass[0]'], glassData);
     gl.uniform1fv(P.display.u['uGlassR[0]'], glassR);
     gl.uniform1fv(P.display.u['uGlassA[0]'], glassA);
     gl.uniform2fv(P.display.u['uGlassClip[0]'], glassClip);
     gl.uniform1i(P.display.u.uGlassCount, glassEls.length);
-    gl.uniform2f(P.display.u.dyeTexel, ...dye.texel);
-    gl.uniform1i(P.display.u.uTexture, dye.read.attach(0));
+    gl.uniform1i(P.display.u.uFrost, k.frost);
+    gl.uniform1f(P.display.u.uFrostNorm, frostNorm(k.frost));
+    gl.uniform1i(P.display.u.uSurface, surface.attach(0));
     blit(null);
   };
 
+  /* ---------- GPU timing (where the browser exposes it) → performance governor ---------- */
+  const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2') as null | { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number };
+  const pending: WebGLQuery[] = [];
+  let timedFrames = 0;
+  const pollTimer = () => {
+    while (timer && pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) {
+      const q = pending.shift()!;
+      const ns = gl.getQueryParameter(q, gl.QUERY_RESULT) as number;
+      if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) reportGpu(ns / 1e6);
+      gl.deleteQuery(q);
+    }
+  };
+
   /* ---------- Loop ---------- */
-  let frozen = false;
-  // pick the tier before the first frame; a later step down rebuilds the grids
+  let frozen = k.frozen;
   let first = true;
-  onQuality((q) => {
-    const next = TIERS[q];
-    if (next !== tier) { tier = next; dirty = true; resize(); if (!first) for (let i = 0; i < 6; i++) randomSplat(1.2); }
-    frozen = q === 'off';
-    first = false;
-  });
-  for (let i = 0; i < 6; i++) randomSplat(1.2);
-  let last = performance.now();
-  let ambient = 0;
   let raf = 0;
+  let last = performance.now();
+  let simAcc = 0;
+  let ambient = 0;
+  for (let i = 0; i < 6; i++) randomSplat(1.2);
+
   const frame = (now: number) => {
+    const t0 = performance.now();
     const dt = Math.min((now - last) / 1000, 1 / 30);
     last = now;
     resize();
+    const timing = !!timer && pending.length < 3 && (timedFrames++ & 3) === 0;
+    let q: WebGLQuery | null = null;
+    if (timing) { q = gl.createQuery(); gl.beginQuery(timer!.TIME_ELAPSED_EXT, q!); }
 
+    // input, converted here once per frame
+    if (rawMoved || rawClicks.length) {
+      const c = canvas.getBoundingClientRect();
+      const uv = (x: number, y: number) => ({ x: (x - c.left) / c.width, y: 1 - (y - c.top) / c.height });
+      if (rawMoved) {
+        rawMoved = false;
+        const p = uv(rawX, rawY);
+        if (!pointer.has) { pointer.px = p.x; pointer.py = p.y; pointer.has = true; }
+        pointer.x = p.x; pointer.y = p.y; pointer.moved = true;
+      }
+      while (rawClicks.length) { const r = rawClicks.shift()!; clicks.push(uv(r.x, r.y)); }
+    }
     if (pointer.moved) {
       pointer.moved = false;
       const cap = (v: number) => Math.max(-CONFIG.MAX_MOVE, Math.min(CONFIG.MAX_MOVE, v));
@@ -546,12 +600,26 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     if (!reduceMotion) {
       ambient += dt;
       if (ambient > CONFIG.AMBIENT_EVERY) { ambient = 0; randomSplat(0.6); }
-      step(dt);
+      // on struggling GPUs the simulation may run below the display rate; rendering stays per frame
+      simAcc += dt;
+      if (!k.simHz || simAcc >= 1 / k.simHz - 0.002) { step(Math.min(simAcc, 1 / 20)); simAcc = 0; }
     }
     render();
-    // 'off' tier: keep the last frame, stop the loop (resize redraws it)
+    if (q) { gl.endQuery(timer!.TIME_ELAPSED_EXT); pending.push(q); }
+    pollTimer();
+    reportCpu('fluid', performance.now() - t0);
+    // frozen: keep the last frame and stop the loop (scroll / view changes / resize redraw it)
     raf = frozen ? 0 : requestAnimationFrame(frame);
   };
+  onKnobs((next) => {
+    const rebuild = next.sim !== k.sim || next.dye !== k.dye || next.scale !== k.scale;
+    k = next;
+    if (rebuild && !first) { dirty = true; resize(); for (let i = 0; i < 6; i++) randomSplat(1.2); }
+    const wasFrozen = frozen;
+    frozen = k.frozen;
+    if (wasFrozen && !frozen && !raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    first = false;
+  });
   // frozen: keep glass panels aligned while a view scrolls
   let scrollQueued = false;
   window.addEventListener('scroll', () => {
@@ -559,16 +627,18 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     scrollQueued = true;
     requestAnimationFrame(() => { scrollQueued = false; render(); });
   }, { capture: true, passive: true });
-  // frozen (weakest tier): still redraw while a view change fades the glass panels
+  window.addEventListener('resize', () => { if (frozen) requestAnimationFrame(() => render()); });
+  // frozen: still redraw while a view change fades / moves the glass panels
   window.addEventListener('viewchange', () => {
     if (!frozen) return;
-    const until = performance.now() + 700;
-    const tick = () => { render(); if (performance.now() < until) requestAnimationFrame(tick); };
+    const until = performance.now() + 2600;
+    const tick = () => { render(); if (frozen && performance.now() < until) requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   });
   document.addEventListener('visibilitychange', () => {
     cancelAnimationFrame(raf);
-    if (!document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    raf = 0;
+    if (!document.hidden && !frozen) { last = performance.now(); raf = requestAnimationFrame(frame); }
   });
   raf = requestAnimationFrame(frame);
   canvas.classList.add('is-ready');

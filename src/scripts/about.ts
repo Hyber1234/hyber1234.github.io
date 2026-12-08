@@ -38,6 +38,7 @@ export function createAbout(onClose: () => void): ViewController | null {
   const R = () => parseFloat(getComputedStyle(bg).borderTopLeftRadius) || 22;
 
   let open = false;
+  let settleTimer = 0;
   let anims: Animation[] = [];
   let returnFocus: HTMLElement | null = null;
   type Box = { left: number; top: number; width: number; height: number };
@@ -83,6 +84,9 @@ export function createAbout(onClose: () => void): ViewController | null {
     void panel.offsetWidth; // commit the hidden state so the text transitions in
     panel.classList.add('is-open');
     const done = () => { panel.classList.remove('is-animating', 'view-fade-in'); close.focus({ preventScroll: true }); };
+    // after the text has risen in, drop its finished animations
+    clearTimeout(settleTimer);
+    settleTimer = window.setTimeout(() => { if (open) panel.classList.add('is-settled'); }, 3200);
     if (mode === 'flip') anims[0].finished.then(done).catch(() => {});
     else setTimeout(done, 520);
   };
@@ -90,7 +94,8 @@ export function createAbout(onClose: () => void): ViewController | null {
   const hide = (mode: Mode) => {
     if (!open) return;
     open = false;
-    panel.classList.remove('is-open', 'view-fade-in');
+    panel.classList.remove('is-open', 'view-fade-in', 'is-settled');
+    clearTimeout(settleTimer);
     panel.classList.add('is-animating');
     panel.setAttribute('inert', '');
     panel.setAttribute('aria-hidden', 'true');

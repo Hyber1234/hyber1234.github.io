@@ -637,9 +637,13 @@ html.revealed .hero .split-word { overflow: visible; }
    A circle of light around the cursor (position --mx/--my, strength --glow, both set by
    proximity.ts) shows only on the parts of each outline that fall inside it. The ring is
    the card's edge, cut out with a mask so only the border band is painted. */
-:is(.card, .socials__link, .socials__stripes, .pcard, [data-glow]) { position: relative; --glow: 0; --full: 0; --mx: -999px; --my: -999px; }
-:is(.card, .socials__link, .socials__stripes, .pcard, [data-glow])::after {
-  content: '';
+/* The light lives on its own leaf element (.shine, added by proximity.ts) so the per-frame
+   variable writes restyle only that element — written on the card itself, the inherited
+   custom properties would restyle every descendant (hundreds of split letters) each frame. */
+:is(.card, .socials__link, .socials__stripes, .pcard, [data-glow]) { position: relative; }
+.shine {
+  --glow: 0; --full: 0; --mx: -999px; --my: -999px;
+  display: none; /* not painted at all while unlit */
   position: absolute;
   inset: 0;
   z-index: 6;
@@ -652,9 +656,9 @@ html.revealed .hero .split-word { overflow: visible; }
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
           mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  
   pointer-events: none;
 }
+.shine.is-lit { display: block; }
 /* ---------- Text roll on hover ----------
    Each letter carries a copy of itself one line below (text-shadow). Hovering slides the
    letters up in a quick wave so the copies take their place; unhovering slides them back
@@ -846,7 +850,7 @@ html.revealed .is-rolled .split-char { transform: translateY(-1.18em); }
   transition: opacity 0.6s ease, transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
   transition-delay: calc(0.3s + var(--k) * 0.06s);
 }
-.pcard__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; will-change: transform; }
+.pcard__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pcard__foot {
   position: absolute; inset: auto 0 0 0;
   display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
@@ -886,8 +890,8 @@ html.revealed .is-rolled .split-char { transform: translateY(-1.18em); }
 /* ---------- Project view (/projects/<slug>/) ----------
    A fixed container under the header with wider side margins (the header animates its
    width to match); the project scrolls inside it, never under or over the header. */
-/* content column ~1320px wide, centred (side margins grow on wide screens) */
-:root { --pp-side: max(var(--pad), calc((100vw - 1320px) / 2)); }
+/* content column 1440px wide, centred (side margins grow on wide screens) */
+:root { --pp-side: max(var(--pad), calc((100vw - 1440px) / 2)); }
 .pview {
   position: fixed;
   top: var(--view-top, 110px);
@@ -944,10 +948,10 @@ html.revealed .is-rolled .split-char { transform: translateY(-1.18em); }
 .pp-gallery__row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--gap); height: clamp(360px, 52vw, 640px); }
 .pp-gallery__stack { display: grid; grid-template-rows: 1fr 1fr; gap: var(--gap); min-height: 0; }
 .pp-shot { position: relative; display: block; overflow: hidden; width: 100%; height: 100%; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
-.pp-shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; will-change: transform; }
+.pp-shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pp-shot--wide { height: clamp(260px, 36vw, 560px); }
 .pp-next { position: relative; display: block; overflow: hidden; height: 220px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); text-decoration: none; }
-.pp-next__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; will-change: transform; }
+.pp-next__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pp-next__shade { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 40px 32px; background: linear-gradient(90deg, rgb(10 10 10 / 0.94), rgb(10 10 10 / 0.6) 50%, rgb(10 10 10 / 0.2)); }
 .pp-next__text { display: flex; flex-direction: column; gap: 10px; }
 .pp-next__title { font-family: var(--font-display); font-size: clamp(36px, 4.5vw, 64px); line-height: 0.95; letter-spacing: -0.055em; }
@@ -1007,3 +1011,17 @@ html.view-open.skip-intro .grid { transition: none; }
 .projects.is-staging .projects__banner,
 .projects.is-staging .pcard:not(.is-target) { opacity: 0 !important; transform: none !important; transition: none !important; }
 .projects .pcard.is-target { opacity: 1 !important; transform: none !important; transition: none !important; }
+
+/* settled wave text: finished letter animations are dropped (no lingering animated layers) */
+.wave.is-settled .split-char { transform: none; animation: none; }
+.about.is-settled .split-char { transform: none !important; animation: none !important; }
+/* governor, CPU rung 2: long paragraphs rise word by word (one animation per word instead of per letter) */
+html.perf-wave-lite :is(.pp-body-copy, .pp-statement, .about__lead, .about__body) .split-char { transform: none !important; animation: none !important; }
+html.perf-wave-lite :is(.pp-body-copy, .pp-statement).wave:not(.is-waved):not(.is-settled) .split-word,
+html.perf-wave-lite .about:not(.is-open) :is(.about__lead, .about__body) .split-word { opacity: 0; transform: translateY(0.6em); }
+html.perf-wave-lite :is(.pp-body-copy, .pp-statement).wave.is-waved .split-word,
+html.perf-wave-lite .about.is-open :is(.about__lead, .about__body) .split-word {
+  animation: word-rise 0.6s cubic-bezier(0.2, 0.85, 0.25, 1) both;
+  animation-delay: calc(var(--wd, 0.3s) + var(--w, 0) * 18ms);
+}
+@keyframes word-rise { from { opacity: 0; transform: translateY(0.6em); } to { opacity: 1; transform: none; } }

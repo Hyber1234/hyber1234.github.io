@@ -123,9 +123,11 @@ export function initCarousel(box: HTMLElement) {
     }
     return best;
   };
+  let wasManual = false;
+  let wroteFlap = '';
   const updateFlap = (k: number) => {
     if (!flap) return;
-    box.classList.toggle('is-manual', manual);
+    if (manual !== wasManual) { wasManual = manual; box.classList.toggle('is-manual', manual); }
     const speed = stepPx / Math.max(k, 0.1); // px per 60fps frame
     stepPx = 0;
     // at speed, edges are "seen" from further away so the lift still shows between frames
@@ -150,7 +152,9 @@ export function initCarousel(box: HTMLElement) {
       flapVel *= Math.pow(0.55, k);
       flapAngle += flapVel * k;
     }
-    flap.style.setProperty('--flap', `${flapAngle.toFixed(2)}deg`);
+    // only restyle the pointer when its angle actually changes (it rests at 0 during the drift)
+    const v = `${flapAngle.toFixed(1)}deg`;
+    if (v !== wroteFlap) { wroteFlap = v; flap.style.setProperty('--flap', v); }
   };
 
   /* ---------- Drag / flick ----------
@@ -277,7 +281,7 @@ export function initCarousel(box: HTMLElement) {
       move(0); // flush queued clicks while held
     }
     pos = ((pos % loop) + loop) % loop;
-    track.style.transform = horizontal ? `translate3d(${-pos}px,0,0)` : `translate3d(0,${-pos}px,0)`;
+    track.style.transform = horizontal ? `translate3d(${(-pos).toFixed(2)}px,0,0)` : `translate3d(0,${(-pos).toFixed(2)}px,0)`;
     updateFlap(k);
     raf = visible && !homeHidden() ? requestAnimationFrame(frame) : 0;
   };

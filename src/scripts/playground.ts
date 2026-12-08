@@ -1,5 +1,5 @@
 import { homeHidden } from './router';
-import { isAtLeast } from './perf';
+import { getKnobs, reportCpu } from './perf';
 import Matter from 'matter-js';
 import { playHit, playBoom, playChargeFull, startChargeHum, playDeath, playNuke } from './audio';
 
@@ -402,7 +402,7 @@ export function initPlayground(box: HTMLElement) {
     WIDTH: 0.16, // trail width as a fraction of the logo width (at the head)
   };
   const drawTrails = () => {
-    if (!ctx2d || !isAtLeast('high')) return; // trails are skipped on weaker devices
+    if (!ctx2d || !getKnobs().trails) return; // the governor drops trails only where the CPU can't keep up
     ctx2d.lineCap = 'butt';
     ctx2d.lineJoin = 'round';
     logos.forEach(({ body, w, h, trail }) => {
@@ -473,7 +473,7 @@ export function initPlayground(box: HTMLElement) {
       Body.setAngularVelocity(body, body.angularVelocity + (Math.random() - 0.5) * 0.4 * (k / force) * (1 + power));
     }
     // debris thrown out by the same blast
-    const count = Math.round(EXPLOSION.PARTICLES * (1 + power * 2.2) * (isAtLeast('high') ? 1 : 0.5));
+    const count = Math.round(EXPLOSION.PARTICLES * (1 + power * 2.2) * getKnobs().particles);
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const v = (2 + Math.random() * 7) * (1 + power * 0.9);
@@ -749,6 +749,10 @@ export function initPlayground(box: HTMLElement) {
     }
   };
   const tick = (now: number) => {
+    // on a CPU-limited device the governor may run the game at 45 Hz (physics + drawing)
+    const hz = getKnobs().physicsHz;
+    if (hz && now - last < 1000 / hz - 2) { raf = visible && !homeHidden() ? requestAnimationFrame(tick) : 0; return; }
+    const t0 = performance.now();
     const dt = Math.min(now - last, 1000 / 60);
     last = now;
     if (now >= nextBlast) {
@@ -762,6 +766,7 @@ export function initPlayground(box: HTMLElement) {
     confine();
     render();
     stepFx(dt);
+    reportCpu('playground', performance.now() - t0);
     raf = visible && !homeHidden() ? requestAnimationFrame(tick) : 0;
   };
   // pause while the home page is hidden behind a view; resume when it's back
