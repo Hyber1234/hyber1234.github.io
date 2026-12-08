@@ -21,27 +21,35 @@ const flame = paths('/node_modules/@phosphor-icons/core/assets/fill/fire-simple-
 <button class="heart" type="button" aria-pressed="false" aria-label="Set the heart on fire">
   <svg class="heart__defs" width="0" height="0" aria-hidden="true">
     <defs>
-      <linearGradient id="heart-flame" x1="0" y1="1" x2="0" y2="0">
-        <stop offset="0" stop-color="#50ecff" />
-        <stop offset="0.65" stop-color="#50ecff" />
-        <stop offset="1" stop-color="#b8f7ff" stop-opacity="0.85" />
+      <!-- back flames: deep blue at the root → accent cyan at the tips -->
+      <linearGradient id="heart-flame-back" x1="0" y1="1" x2="0" y2="0">
+        <stop offset="0" stop-color="#1d4dff" />
+        <stop offset="0.55" stop-color="#2f9bff" />
+        <stop offset="1" stop-color="#50ecff" />
+      </linearGradient>
+      <!-- front flames: brighter, almost white at the tips -->
+      <linearGradient id="heart-flame-front" x1="0" y1="1" x2="0" y2="0">
+        <stop offset="0" stop-color="#2f9bff" />
+        <stop offset="0.6" stop-color="#50ecff" />
+        <stop offset="1" stop-color="#c9faff" />
       </linearGradient>
     </defs>
   </svg>
-  <span class="heart__flames" aria-hidden="true">
-    {['l', 'c', 'r'].map((k) => (
-      <span class={`heart__flame heart__flame--${k}`}>
-        <svg viewBox="0 0 256 256">
-          <g class="heart__flame-outer" set:html={flame} />
-          <g class="heart__flame-core" transform="translate(70 118) scale(0.45)" set:html={flame} />
-        </svg>
-      </span>
-    ))}
-  </span>
+  <!-- flames behind the heart: one big body + a tongue on the right (like the reference) -->
+  {['back', 'back-r'].map((k) => (
+    <span class={`heart__flame heart__flame--${k}`} aria-hidden="true">
+      <svg viewBox="0 0 256 256"><g set:html={flame} /></svg>
+    </span>
+  ))}
   <svg class="heart__icon" viewBox="0 0 256 256" aria-hidden="true">
-    <g class="heart__edge" set:html={heartFill} />
     <g class="heart__fill" set:html={heartFill} />
     <g class="heart__line" set:html={heart} />
   </svg>
+  <!-- flames in front, licking up from the bottom of the heart -->
+  {['front-l', 'front-r'].map((k) => (
+    <span class={`heart__flame heart__flame--${k}`} aria-hidden="true">
+      <svg viewBox="0 0 256 256"><g set:html={flame} /></svg>
+    </span>
+  ))}
   <span class="heart__fx" aria-hidden="true"></span>
 </button>
