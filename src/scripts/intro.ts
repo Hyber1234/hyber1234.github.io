@@ -93,6 +93,11 @@ export function runIntro(onContent: () => void) {
   window.addEventListener('pointerdown', skip);
   window.addEventListener('keydown', skip);
   window.setTimeout(() => cut(true), TIMING.MAX_VIDEO);
+  // coming back from another page of this site (e.g. a project): no logo clip, just the reveal
+  try {
+    const ref = document.referrer ? new URL(document.referrer) : null;
+    if (ref && ref.origin === location.origin && ref.pathname !== location.pathname) { cut(true); return; }
+  } catch { /* bad referrer */ }
   video.currentTime = 0;
   video.play().catch(() => cut(true)); // autoplay blocked → go straight to the reveal
 }

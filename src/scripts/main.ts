@@ -5,6 +5,7 @@ import { initPointerEffects } from './proximity';
 import { initHero } from './hero';
 import { initHeart } from './heart';
 import { initAbout } from './about';
+import { initProjectsPanel } from './projects-panel';
 import { isAtLeast, watchFrameRate } from './perf';
 
 initPointerEffects();
@@ -62,6 +63,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
 // the logo playground starts when the page is revealed, so the logos drop in on cue
 document.querySelectorAll<HTMLButtonElement>('.heart').forEach(initHeart);
 initAbout();
+initProjectsPanel();
 // hero headline: fitted before the intro so its size never jumps
 document.querySelectorAll<HTMLElement>('.hero').forEach(initHero);
 runIntro(() => {

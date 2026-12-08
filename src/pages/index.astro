@@ -3,6 +3,7 @@ import '../styles/global.css';
 import Icon from '../components/Icon.astro';
 import NavCard from '../components/NavCard.astro';
 import HeartFire from '../components/HeartFire.astro';
+import { projects } from '../data/projects';
 import logoRaw from '../logo.svg?raw';
 
 const logo = logoRaw.replace(/fill="#[0-9a-fA-F]+"/g, 'fill="currentColor"').replace(/\s(width|height)="[^"]*"/g, '');
@@ -35,6 +36,7 @@ const about = {
   skills: ['UI design', 'UX research', 'Prototyping', 'Design systems', 'Figma', 'Motion', 'HTML / CSS', 'TypeScript'],
   resume: '/resume.pdf',
 };
+const projectsCover = u('1629491697456-40512d7c8828');
 const socials = [
   { name: 'LinkedIn', icon: 'linkedin-logo', href: 'https://www.linkedin.com/' },
   { name: 'Behance', icon: 'behance-logo', href: 'https://www.behance.net/' },
@@ -89,7 +91,7 @@ const socials = [
             <p class="hero__eyebrow">Gordan Golubović</p>
             <h1 class="hero__headline"><span class="hero__accent">Web <span class="hero__amp">&amp;</span> UI/UX</span><br /> Designer</h1>
           </section>
-          <NavCard class="area-proj" title="Projects" href="#projects" image={u('1629491697456-40512d7c8828')} />
+          <NavCard class="area-proj" title="Projects" href="#projects" image={projectsCover} />
         </div>
 
         <div class="col col--right">
@@ -124,6 +126,33 @@ const socials = [
         </div>
       </main>
     </div>
+
+    <!-- Projects: the Projects card grows up into a banner under the header, the project
+         cards rise in below it (scripts/projects-panel.ts) -->
+    <section id="projects" class="projects" aria-label="Projects" aria-hidden="true" inert>
+      <div class="projects__bg"></div>
+      <div class="projects__banner">
+        <img src={projectsCover} alt="" />
+        <div class="projects__banner-text">
+          <p class="projects__eyebrow">Selected work · 2023 — 2025</p>
+          <h2 class="projects__title">Projects</h2>
+        </div>
+      </div>
+      <div class="projects__grid">
+        {projects.map((p, i) => (
+          <a class="pcard" href={`/projects/${p.slug}/`} style={`--k:${i}`}>
+            <img class="pcard__img" src={p.cover.replace('w=1600', 'w=900')} alt="" loading="lazy" />
+            <span class="pcard__foot">
+              <span class="pcard__text">
+                <span class="pcard__year">{p.year}</span>
+                <span class="pcard__title">{p.title}</span>
+              </span>
+              <span class="pcard__arrow"><Icon set="lucide" name="arrow-up-right" size={18} /></span>
+            </span>
+          </a>
+        ))}
+      </div>
+    </section>
 
     <!-- About me: expands out of the About card to fill the screen (scripts/about.ts) -->
     <section id="about" class="about" aria-label="About me" aria-hidden="true" inert>

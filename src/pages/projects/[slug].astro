@@ -1,0 +1,101 @@
+---
+import '../../styles/global.css';
+import Icon from '../../components/Icon.astro';
+import HeartFire from '../../components/HeartFire.astro';
+import { projects, type Project } from '../../data/projects';
+import logoRaw from '../../logo.svg?raw';
+
+export function getStaticPaths() {
+  return projects.map((p, i) => ({
+    params: { slug: p.slug },
+    props: { project: p, next: projects[(i + 1) % projects.length] },
+  }));
+}
+const { project: p, next } = Astro.props as { project: Project; next: Project };
+const logo = logoRaw.replace(/fill="#[0-9a-fA-F]+"/g, 'fill="currentColor"').replace(/\s(width|height)="[^"]*"/g, '');
+const [main, detail1, detail2, wide] = p.gallery;
+---
+<html lang="en" class="pp-html logo-landed revealed">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=JetBrains+Mono&family=Syne:wght@700&display=swap" rel="stylesheet" />
+    <title>{p.title} — Gordan Golubović</title>
+    <meta name="description" content={p.statement} />
+  </head>
+  <body class="pp-body">
+    <div class="pp">
+      <header class="card header pp-header">
+        <a href="/" class="header__logo" aria-label="Home" set:html={logo} />
+        <nav class="header__nav" aria-label="Sections">
+          <a href="/#projects" class="header__link is-active">Projects</a>
+          <a href="/#about" class="header__link">About</a>
+          <HeartFire />
+        </nav>
+      </header>
+
+      <section class="pp-hero pp-reveal">
+        <img class="pp-hero__img" src={p.cover} alt="" />
+        <div class="pp-hero__shade">
+          <div class="pp-hero__text">
+            <a class="pp-back" href="/#projects"><Icon set="lucide" name="arrow-left" size={16} /> All projects</a>
+            <h1 class="pp-title">{p.title}</h1>
+          </div>
+          <ul class="pp-tags">
+            {p.tags.map((t) => <li>{t}</li>)}
+            <li class="pp-tags__year">{p.year}</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="card pp-overview pp-reveal">
+        <div class="pp-overview__lead">
+          <p class="pp-eyebrow">Overview</p>
+          <p class="pp-statement">{p.statement}</p>
+          <p class="pp-body-copy">{p.body}</p>
+        </div>
+        <dl class="pp-facts">
+          <div><dt>Role</dt><dd>{p.role}</dd></div>
+          <div><dt>Services</dt><dd>{p.services}</dd></div>
+          <div><dt>Year</dt><dd>{p.year}</dd></div>
+          {p.live && <div><dt>Live site</dt><dd><a href={p.live.href} target="_blank" rel="noopener">{p.live.label} ↗</a></dd></div>}
+        </dl>
+      </section>
+
+      <section class="pp-gallery pp-reveal" aria-label="Gallery">
+        <div class="pp-gallery__row">
+          <img class="pp-shot pp-shot--main" src={main} alt="" loading="lazy" />
+          <div class="pp-gallery__stack">
+            <img class="pp-shot" src={detail1} alt="" loading="lazy" />
+            <img class="pp-shot" src={detail2} alt="" loading="lazy" />
+          </div>
+        </div>
+        <img class="pp-shot pp-shot--wide" src={wide} alt="" loading="lazy" />
+      </section>
+
+      <a class="pp-next pp-reveal" href={`/projects/${next.slug}/`}>
+        <img class="pp-next__img" src={next.cover} alt="" loading="lazy" />
+        <span class="pp-next__shade">
+          <span class="pp-next__text">
+            <span class="pp-eyebrow">Next project</span>
+            <span class="pp-next__title">{next.title}</span>
+          </span>
+          <span class="pp-next__arrow"><Icon set="lucide" name="arrow-right" size={22} /></span>
+        </span>
+      </a>
+    </div>
+
+    <script>
+      import { initHeart } from '../../scripts/heart';
+      document.querySelectorAll<HTMLButtonElement>('.heart').forEach(initHeart);
+      // sections rise in as they scroll into view
+      const io = new IntersectionObserver((entries) => {
+        for (const e of entries) if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+      }, { threshold: 0.12 });
+      document.querySelectorAll('.pp-reveal').forEach((el) => io.observe(el));
+    </script>
+  </body>
+</html>
