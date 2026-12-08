@@ -663,11 +663,14 @@ html.revealed .hero .split-word { overflow: visible; }
    Each letter carries a copy of itself one line below (text-shadow). Hovering slides the
    letters up in a quick wave so the copies take their place; unhovering slides them back
    down (the same transition reversed, from wherever they are). */
+/* Only for the card titles built for it: wave text (text.ts) has no copy underneath, so
+   rolling it would slide its letters out of view — e.g. the project Overview card's text
+   vanished on hover. */
 .split-char { text-shadow: 0 1.18em 0 currentColor; }
-html.revealed .split-char {
+html.revealed .split-char:not(.wave .split-char) {
   transition: transform 0.55s cubic-bezier(0.4, 0.25, 0.25, 1) calc(var(--i) * 22ms);
 }
-html.revealed .is-rolled .split-char { transform: translateY(-1.18em); }
+html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: translateY(-1.18em); }
 
 /* ---------- About me (expands out of the About card) ----------
    about.ts animates the photo from the card's exact spot to the left side while the panel
@@ -1042,3 +1045,6 @@ html.perf-wave-lite .wave.is-waved:not(.wave-words) .split-word {
 .about:not(.is-open):not(.is-animating),
 .projects:not(.is-open):not(.is-animating):not(.is-staging),
 .pview:not(.is-active) { content-visibility: hidden; }
+
+/* project → home hand-off: the home page waits, hidden, until the hero photo has landed */
+html.home-holding .grid { opacity: 0; visibility: hidden; transition: none; }

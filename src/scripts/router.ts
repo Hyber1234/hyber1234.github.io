@@ -25,7 +25,7 @@ const html = document.documentElement;
 const TITLE = 'Gordan Golubović — Web & UI/UX Designer';
 
 /** true while the home grid is hidden behind a view — loops on it can pause */
-export const homeHidden = () => html.classList.contains('view-open');
+export const homeHidden = () => html.classList.contains('view-open') || html.classList.contains('home-holding');
 
 export function initRouter() {
   const header = document.querySelector<HTMLElement>('.header');
@@ -100,6 +100,26 @@ export function initRouter() {
           projectsPanel.reveal(card);
           clone?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
           setTimeout(() => clone?.remove(), 200);
+        });
+        return;
+      }
+    }
+
+    // project → home: the project clears around its hero, the hero flies back into the home
+    // Projects card, and only then does the home page fade in around it — nothing of the
+    // project stays visible over the home page, and home content doesn't show early
+    if (prev.kind === 'project' && next.kind === 'home' && projectView) {
+      const card = document.querySelector<HTMLElement>('.nav-card.area-proj');
+      if (card) {
+        html.classList.add('home-holding');
+        card.style.visibility = 'hidden';
+        projectView.flyOut(card).then((clone) => {
+          card.style.visibility = '';
+          html.classList.remove('home-holding');
+          window.dispatchEvent(new CustomEvent('viewchange', { detail: current })); // home loops resume
+          // the card (a different photo) fades in under the landed hero photo
+          clone?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease', fill: 'forwards' });
+          setTimeout(() => clone?.remove(), 420);
         });
         return;
       }

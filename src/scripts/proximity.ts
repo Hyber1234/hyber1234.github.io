@@ -137,6 +137,7 @@ export function initPointerEffects() {
     card.addEventListener('pointerenter', (e) => {
       if (e.pointerType === 'touch') return;
       if (!document.documentElement.classList.contains('revealed')) return;
+      if (!card.querySelector('.split-char:not(.wave .split-char)')) return; // nothing built to roll here
       card.classList.add('is-rolled');
     });
     card.addEventListener('pointerleave', () => card.classList.remove('is-rolled'));

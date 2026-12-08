@@ -10,18 +10,23 @@
 import { onKnobs, getKnobs, reportGpu, reportCpu, needsCalibration, seedGpu, stats } from './perf';
 import { fxOff } from './fx';
 
+// A quiet, ambient background: the look (ink, shading, glass) is unchanged; the motion is
+// calm — slow swirl, motion that settles quickly, and only soft, delayed reactions to input.
 const CONFIG = {
   PRESSURE: 0.8, // how much pressure carries over between frames
-  CURL: 22, // vorticity confinement — swirliness
-  VELOCITY_DISSIPATION: 0.25,
+  CURL: 12, // vorticity confinement — swirliness (was 22: restless)
+  VELOCITY_DISSIPATION: 0.6, // motion settles faster (was 0.25)
   DENSITY_DISSIPATION: 0.35, // ink fades so the surface keeps renewing
-  SPLAT_RADIUS: 0.3, // % of screen
-  SPLAT_FORCE: 1800, // mouse push (was 5200) — gentle wake rather than a shove
-  MAX_MOVE: 0.04, // cap on per-frame mouse movement (screen fraction) so fast flicks stay soft
-  MOVE_INK: 0.1, // ink added by mouse movement
-  CLICK_INK: 0.35, // ink added by a click
-  CLICK_FORCE: 320, // outward push of a click burst
-  AMBIENT_EVERY: 1.6, // seconds between gentle automatic stirs (keeps it alive when idle)
+  SPLAT_RADIUS: 0.24, // % of screen — a smaller area reacts to the cursor (was 0.3)
+  SPLAT_FORCE: 520, // cursor push (was 1800)
+  MAX_MOVE: 0.012, // cap on per-frame cursor travel (screen fraction) — no sudden shoves (was 0.04)
+  POINTER_EASE: 2.6, // the background follows a smoothed cursor that trails the real one (1/s)
+  MOVE_INK: 0.05, // ink added by cursor movement (was 0.1)
+  CLICK_INK: 0.16, // ink added by a click (was 0.35)
+  CLICK_FORCE: 110, // outward push of a click burst (was 320)
+  TOUCH: 0.3, // touch input counts this much (fingers move fast and big; was full strength)
+  AMBIENT_EVERY: 2.6, // seconds between gentle automatic stirs (was 1.6)
+  AMBIENT_FORCE: 0.32, // how hard an ambient stir pushes (its ink stays the same → same look)
 };
 
 // Elements rendered as glass panels over the liquid.
@@ -383,20 +388,22 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     blit(dye.write);
     dye.swap();
   };
-  const randomSplat = (strength = 1) => {
+  const randomSplat = (strength = 1, force = strength) => {
     const a = Math.random() * Math.PI * 2;
-    const f = (300 + Math.random() * 500) * strength;
+    const f = (300 + Math.random() * 500) * force;
     splat(Math.random(), Math.random(), Math.cos(a) * f, Math.sin(a) * f, 0.9 * strength, 2.2);
   };
 
   /* ---------- Input ---------- */
   const pointer = { x: 0, y: 0, px: 0, py: 0, moved: false, has: false };
   // raw coordinates only; converted once per frame (no layout reads inside input events)
-  let rawX = 0, rawY = 0, rawMoved = false;
-  window.addEventListener('pointermove', (e) => { rawX = e.clientX; rawY = e.clientY; rawMoved = true; }, { passive: true });
-  const rawClicks: { x: number; y: number }[] = [];
-  const clicks: { x: number; y: number }[] = [];
-  window.addEventListener('pointerdown', (e) => { rawClicks.push({ x: e.clientX, y: e.clientY }); }, { passive: true });
+  let rawX = 0, rawY = 0, rawMoved = false, rawTouch = false;
+  window.addEventListener('pointermove', (e) => { rawX = e.clientX; rawY = e.clientY; rawMoved = true; rawTouch = e.pointerType === 'touch'; }, { passive: true });
+  const rawClicks: { x: number; y: number; s: number }[] = [];
+  const clicks: { x: number; y: number; s: number }[] = [];
+  window.addEventListener('pointerdown', (e) => { rawClicks.push({ x: e.clientX, y: e.clientY, s: e.pointerType === 'touch' ? CONFIG.TOUCH : 1 }); }, { passive: true });
+  // the smoothed cursor the liquid actually reacts to
+  const soft = { x: 0, y: 0, ready: false, touch: 1 };
 
   const correctDx = (d: number) => (aspect() < 1 ? d * aspect() : d);
   const correctDy = (d: number) => (aspect() > 1 ? d / aspect() : d);
@@ -585,7 +592,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   let last = performance.now();
   let simAcc = 0;
   let ambient = 0;
-  for (let i = 0; i < 6; i++) randomSplat(1.2);
+  for (let i = 0; i < 6; i++) randomSplat(1.2, 0.5);
 
   const frame = (now: number) => {
     if (fxOff('fluid')) { last = now; raf = requestAnimationFrame(frame); return; }
@@ -606,30 +613,38 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
         const p = uv(rawX, rawY);
         if (!pointer.has) { pointer.px = p.x; pointer.py = p.y; pointer.has = true; }
         pointer.x = p.x; pointer.y = p.y; pointer.moved = true;
+        soft.touch = rawTouch ? CONFIG.TOUCH : 1;
+        if (!soft.ready) { soft.x = p.x; soft.y = p.y; soft.ready = true; }
       }
-      while (rawClicks.length) { const r = rawClicks.shift()!; clicks.push(uv(r.x, r.y)); }
+      while (rawClicks.length) { const r = rawClicks.shift()!; clicks.push({ ...uv(r.x, r.y), s: r.s }); }
     }
-    if (pointer.moved) {
-      pointer.moved = false;
+    // the liquid follows a smoothed cursor: it trails the real one and eases in, so motion
+    // reaches the background gradually instead of as an immediate, sharp wake
+    if (soft.ready) {
+      const ease = 1 - Math.exp(-CONFIG.POINTER_EASE * dt);
       const cap = (v: number) => Math.max(-CONFIG.MAX_MOVE, Math.min(CONFIG.MAX_MOVE, v));
-      const dx = correctDx(cap(pointer.x - pointer.px));
-      const dy = correctDy(cap(pointer.y - pointer.py));
-      if (dx || dy) splat(pointer.x, pointer.y, dx * CONFIG.SPLAT_FORCE, dy * CONFIG.SPLAT_FORCE, CONFIG.MOVE_INK);
-      pointer.px = pointer.x;
-      pointer.py = pointer.y;
+      const dx = correctDx(cap((pointer.x - soft.x) * ease));
+      const dy = correctDy(cap((pointer.y - soft.y) * ease));
+      soft.x += (pointer.x - soft.x) * ease;
+      soft.y += (pointer.y - soft.y) * ease;
+      if (Math.abs(dx) + Math.abs(dy) > 0.00015) {
+        const f = CONFIG.SPLAT_FORCE * soft.touch;
+        splat(soft.x, soft.y, dx * f, dy * f, CONFIG.MOVE_INK * soft.touch);
+      }
+      pointer.moved = false;
     }
     while (clicks.length) {
       const c = clicks.shift()!;
       // a click: an outward burst in several directions + a blob of ink
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2 + Math.random() * 0.5;
-        const f = CONFIG.CLICK_FORCE;
-        splat(c.x + Math.cos(a) * 0.01, c.y + Math.sin(a) * 0.01, Math.cos(a) * f, Math.sin(a) * f, CONFIG.CLICK_INK / 6, 0.8);
+        const f = CONFIG.CLICK_FORCE * c.s;
+        splat(c.x + Math.cos(a) * 0.01, c.y + Math.sin(a) * 0.01, Math.cos(a) * f, Math.sin(a) * f, (CONFIG.CLICK_INK / 6) * c.s, 0.8);
       }
     }
     if (!reduceMotion) {
       ambient += dt;
-      if (ambient > CONFIG.AMBIENT_EVERY) { ambient = 0; randomSplat(0.6); }
+      if (ambient > CONFIG.AMBIENT_EVERY) { ambient = 0; randomSplat(0.95, 0.6 * CONFIG.AMBIENT_FORCE); } // less often, same ink per second
       // on struggling GPUs the simulation may run below the display rate; rendering stays per frame
       simAcc += dt;
       if ((!k.simHz || simAcc >= 1 / k.simHz - 0.002) && !fxOff('sim')) { const qs = pBegin('sim'); step(Math.min(simAcc, 1 / 20)); pEnd(qs); simAcc = 0; }
@@ -645,7 +660,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   onKnobs((next) => {
     const rebuild = next.sim !== k.sim || next.dye !== k.dye || next.scale !== k.scale;
     k = next;
-    if (rebuild && !first) { dirty = true; resize(); for (let i = 0; i < 6; i++) randomSplat(1.2); }
+    if (rebuild && !first) { dirty = true; resize(); for (let i = 0; i < 6; i++) randomSplat(1.2, 0.5); }
     const wasFrozen = frozen;
     frozen = k.frozen;
     if (wasFrozen && !frozen && !raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); }
