@@ -13,8 +13,8 @@ const FIT = {
 };
 const SCATTER = {
   RADIUS: 46, // px — reach of the cursor
-  FORCE: 0.55, // share of the cursor's speed passed to a letter it sweeps through
-  MAX_KICK: 26, // px/frame cap on a single push
+  FORCE: 0.28, // share of the cursor's speed passed to a letter it sweeps through
+  MAX_KICK: 14, // px/frame cap on a single push
   SPIN: 0.9, // degrees of rotation per px/frame of sideways push
   SPRING: 0.06, // pull back home per frame
   HOLD: 200, // ms a knocked letter drifts to a stop before the spring pulls it home
