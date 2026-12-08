@@ -503,6 +503,7 @@ html.revealed .hero .split-word { overflow: visible; }
 
 /* ---------- Email ---------- */
 .email {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -523,7 +524,11 @@ html.revealed .hero .split-word { overflow: visible; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* the whole box opens the mail app (link stretched over it); the copy button sits on top */
+.email__address::before { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .email__copy {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   width: 36px;
@@ -540,6 +545,11 @@ html.revealed .hero .split-word { overflow: visible; }
 .email__icon--done { opacity: 0; transform: scale(0.6); color: var(--accent); }
 .email__copy.is-copied .email__icon--copy { opacity: 0; transform: scale(0.6); }
 .email__copy.is-copied .email__icon--done { opacity: 1; transform: none; }
+
+/* mini-game on phones / touch screens: no score, no sound, so no mute button */
+@media (max-width: 639px), (pointer: coarse) {
+  .playground__score, .playground__mute, .playground__plus { display: none !important; }
+}
 
 /* ---------- Socials ---------- */
 .socials { display: flex; gap: 8px; height: 52px; flex: none; }

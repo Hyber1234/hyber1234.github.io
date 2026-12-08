@@ -69,6 +69,9 @@ const MUTE_KEY = 'playground-muted';
 let gameMuted = (() => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } })();
 const muteListeners = new Set<(m: boolean) => void>();
 export const isGameMuted = () => gameMuted;
+// the mini-game is silent on phones / touch screens (no mute button or score there either)
+const MOBILE = window.matchMedia('(max-width: 639px), (pointer: coarse)');
+const gameSilent = () => gameMuted || MOBILE.matches;
 export function setGameMuted(m: boolean) {
   gameMuted = m;
   try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch { /* private mode */ }
@@ -127,7 +130,7 @@ export function playTick(delay = 0) {
 
 /** Soft knock for logos hitting each other or the walls. strength 0..1, size 0..1 (bigger = lower). */
 export function playHit(strength: number, size = 0.5) {
-  if (gameMuted) return;
+  if (gameSilent()) return;
   const c = ready();
   if (!c || !master || !noise) return;
   voice(0.25);
@@ -193,7 +196,7 @@ const softClip = (c: AudioContext, amount: number) => {
  */
 export function startChargeHum() {
   const silent = { update: (_p: number, _full: boolean) => {}, stop: () => {} };
-  if (gameMuted) return silent;
+  if (gameSilent()) return silent;
   const c = wake();
   if (!c || !master || !longNoise) return silent;
   const t = c.currentTime;
@@ -244,7 +247,7 @@ export function startChargeHum() {
   return {
     update(p: number, full: boolean) {
       if (stopped) return;
-      if (gameMuted) { this.stop(); return; }
+      if (gameSilent()) { this.stop(); return; }
       const now = c.currentTime;
       const shake = 1 + (Math.random() - 0.5) * 0.06 * (0.3 + p * 2); // pitch jitter grows with charge
       const f = (70 + p * 110) * shake * (full ? 1.08 : 1);
@@ -269,7 +272,7 @@ export function startChargeHum() {
 
 /** Bright rising "ready" chime when the charge is full. */
 export function playChargeFull() {
-  if (gameMuted) return;
+  if (gameSilent()) return;
   const c = wake();
   if (!c || !master) return;
   voice(0.6);
@@ -294,7 +297,7 @@ export function playChargeFull() {
  * 3: full charge — deep boom + energetic electric zap and sparkle tail.
  */
 export function playBoom(tier: 0 | 1 | 2 | 3 | number) {
-  if (gameMuted) return;
+  if (gameSilent()) return;
   const c = wake();
   if (!c || !master || !longNoise) return;
   voice(1.4);
@@ -398,7 +401,7 @@ export function playBoom(tier: 0 | 1 | 2 | 3 | number) {
  * gritty noise burst. Smaller logos sound higher. `delay` (s) staggers mass kills.
  */
 export function playDeath(size = 0.5, delay = 0) {
-  if (gameMuted) return;
+  if (gameSilent()) return;
   const c = wake();
   if (!c || !master || !longNoise) return;
   voice(0.7, delay);
@@ -442,7 +445,7 @@ export function playDeath(size = 0.5, delay = 0) {
  * echoing tail. Still routed through the master limiter so it never clips.
  */
 export function playNuke() {
-  if (gameMuted) return;
+  if (gameSilent()) return;
   const c = wake();
   if (!c || !master || !longNoise) return;
   voice(3);
