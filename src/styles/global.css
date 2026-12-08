@@ -23,8 +23,8 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; overscroll-behavior: none; background: var(--bg); color: var(--text); font-family: var(--font-ui); -webkit-font-smoothing: antialiased; }
-/* touch screens: allow pull-to-refresh (vertical overscroll on the page itself) */
-@media (pointer: coarse) { html, body { overscroll-behavior-y: auto; } }
+/* phones/tablets only (touch, no mouse): allow pull-to-refresh (vertical overscroll on the page itself) */
+@media (pointer: coarse) and (hover: none) { html, body { overscroll-behavior-y: auto; } }
 img { display: block; }
 a, button { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
