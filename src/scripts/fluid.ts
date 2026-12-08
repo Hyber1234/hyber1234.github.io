@@ -31,7 +31,7 @@ const CONFIG = {
 };
 
 // Elements rendered as glass panels over the liquid.
-const GLASS_SELECTOR = '.header, .hero, .socials__link';
+const GLASS_SELECTOR = '.header, .hero, .socials__link, .socials__stripes';
 
 const VERT = `#version 300 es
 precision highp float;

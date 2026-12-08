@@ -40,9 +40,11 @@ const socials = [
     <div class="intro-overlay" aria-hidden="true">
       <video class="intro-overlay__video" src="/intro.mp4" muted playsinline preload="auto"></video>
     </div>
-    <canvas class="liquid-bg" aria-hidden="true"></canvas>
     <p class="overscroll-msg" aria-hidden="true">Nothing down here :P</p>
     <div class="page">
+      <!-- inside the page so the glass panels it draws move with the cards (overscroll
+           bounce / stretch on phones moves the page, not a fixed layer) -->
+      <canvas class="liquid-bg" aria-hidden="true"></canvas>
       <header id="header" class="card header">
         <a href="/" class="header__logo" aria-label="Home" set:html={logo} />
         <div class="header__deco" aria-hidden="true">

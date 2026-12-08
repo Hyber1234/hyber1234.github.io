@@ -39,11 +39,11 @@ a, button { -webkit-tap-highlight-color: transparent; }
 
 /* ---------- Liquid background ---------- */
 .liquid-bg {
-  position: fixed;
+  position: absolute; /* lives inside .page: same box, moves with it */
   inset: 0;
+  z-index: -1;
   width: 100%;
-  height: 100vh;
-  height: 100dvh; /* same box as the page on phones, so the glass lines up */
+  height: 100%;
   display: block;
   pointer-events: none;
   opacity: 0;
@@ -444,7 +444,7 @@ html.revealing :is(
   border: 1px solid var(--border);
   border-radius: 16px;
   display: block;
-  background: var(--card); /* solid behind the moving stripes */
+  background: transparent; /* glass from the fluid background shows behind the stripes */
 }
 
 /* ---------- Tablet ---------- */

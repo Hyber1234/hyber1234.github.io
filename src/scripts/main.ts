@@ -99,7 +99,7 @@ const shaderSettings: Record<string, Uniforms> = {
   '/diagonal-stripes.glsl': {
     u_spacing: 18.56,
     u_thickness: 0.0925,
-    u_speed: 7,
+    u_speed: 16,
     u_line: hexToVec4('#2C2C31'),
     u_bg: [0, 0, 0, 0], // transparent so the liquid background shows through
   },
