@@ -105,10 +105,8 @@ export function initOverscroll(page: HTMLElement, label: HTMLElement) {
     const y = e.touches[0].clientY;
     const dy = startY - y; // >0 = finger moving up = scrolling down
     startY = y;
-    // only a pull UP is taken over (bottom rubber band); pulling down is left to the
-    // browser so pull-to-refresh works
     if ((dy > 0 && atBottom()) || offset > 0) {
-      if (e.cancelable) e.preventDefault();
+      e.preventDefault();
       pull(dy * 1.4);
     }
   }, { passive: false });

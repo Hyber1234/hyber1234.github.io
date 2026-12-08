@@ -22,10 +22,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html, body { margin: 0; overscroll-behavior-x: none; overscroll-behavior-y: auto; background: var(--bg); color: var(--text); font-family: var(--font-ui); -webkit-font-smoothing: antialiased; }
-/* vertical overscroll stays on so phones get pull-to-refresh (desktop browsers have none;
-   the page never scrolls, so there's no desktop rubber band either). Media queries like
-   (hover: none) aren't reliable on Android (some phones report hover), so no gating. */
+html, body { margin: 0; overscroll-behavior: none; background: var(--bg); color: var(--text); font-family: var(--font-ui); -webkit-font-smoothing: antialiased; }
 img { display: block; }
 a, button { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
