@@ -2,11 +2,12 @@
 import '../styles/global.css';
 import Icon from '../components/Icon.astro';
 import NavCard from '../components/NavCard.astro';
+import HeartFire from '../components/HeartFire.astro';
 import logoRaw from '../logo.svg?raw';
 
 const logo = logoRaw.replace(/fill="#[0-9a-fA-F]+"/g, 'fill="currentColor"').replace(/\s(width|height)="[^"]*"/g, '');
 
-const email = 'hello@alexrowan.design';
+const email = 'gordangolubovic007@gmail.com';
 const u = (id: string, w = 900) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=80`;
 // Mockups render at their true pixel size (object-fit: none), so serve a fixed width + a 2x version.
 const MOCKUP_W = 600;
@@ -53,6 +54,11 @@ const socials = [
           <Icon set="lucide" name="x" size={15} class="muted" />
           <Icon set="lucide" name="triangle" size={13} class="accent flip" />
         </div>
+        <nav class="header__nav" aria-label="Sections">
+          <a href="#projects" class="header__link">Work</a>
+          <a href="#about" class="header__link">About</a>
+          <HeartFire />
+        </nav>
       </header>
 
       <main id="bento-grid" class="grid">

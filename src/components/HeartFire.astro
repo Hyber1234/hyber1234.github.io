@@ -1,0 +1,47 @@
+---
+/**
+ * Heart toggle in the header. Click → it fills with cyan from the bottom up and bursts
+ * into cyan flames (with a spark burst); click again → flames die down in a puff of smoke
+ * and the heart drains back to an outline. Behaviour lives in scripts/heart.ts.
+ */
+const raw = import.meta.glob(
+  [
+    '/node_modules/@phosphor-icons/core/assets/regular/heart.svg',
+    '/node_modules/@phosphor-icons/core/assets/fill/heart-fill.svg',
+    '/node_modules/@phosphor-icons/core/assets/fill/fire-simple-fill.svg',
+  ],
+  { query: '?raw', import: 'default', eager: true },
+) as Record<string, string>;
+// keep only the <path>s so they can be placed in one shared SVG
+const paths = (file: string) => (raw[file].match(/<path[^>]*\/>/g) ?? []).join('');
+const heart = paths('/node_modules/@phosphor-icons/core/assets/regular/heart.svg');
+const heartFill = paths('/node_modules/@phosphor-icons/core/assets/fill/heart-fill.svg');
+const flame = paths('/node_modules/@phosphor-icons/core/assets/fill/fire-simple-fill.svg');
+---
+<button class="heart" type="button" aria-pressed="false" aria-label="Set the heart on fire">
+  <svg class="heart__defs" width="0" height="0" aria-hidden="true">
+    <defs>
+      <linearGradient id="heart-flame" x1="0" y1="1" x2="0" y2="0">
+        <stop offset="0" stop-color="#50ecff" />
+        <stop offset="0.65" stop-color="#50ecff" />
+        <stop offset="1" stop-color="#b8f7ff" stop-opacity="0.85" />
+      </linearGradient>
+    </defs>
+  </svg>
+  <span class="heart__flames" aria-hidden="true">
+    {['l', 'c', 'r'].map((k) => (
+      <span class={`heart__flame heart__flame--${k}`}>
+        <svg viewBox="0 0 256 256">
+          <g class="heart__flame-outer" set:html={flame} />
+          <g class="heart__flame-core" transform="translate(70 118) scale(0.45)" set:html={flame} />
+        </svg>
+      </span>
+    ))}
+  </span>
+  <svg class="heart__icon" viewBox="0 0 256 256" aria-hidden="true">
+    <g class="heart__edge" set:html={heartFill} />
+    <g class="heart__fill" set:html={heartFill} />
+    <g class="heart__line" set:html={heart} />
+  </svg>
+  <span class="heart__fx" aria-hidden="true"></span>
+</button>

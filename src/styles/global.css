@@ -96,7 +96,7 @@ html:not(.revealed) :is(.card, .socials__link, .socials__stripes) { transition: 
 
 /* content waits, hidden, until the borders are done */
 html:is(.intro, .drawing) :is(
-  .header__deco, .nav-card__cover, .nav-card__footer, .mockups__item,
+  .header__deco, .header__nav, .nav-card__cover, .nav-card__footer, .mockups__item,
   .playground__score, .playground__mute, .email, .socials__link > *, .socials__stripes
 ) { opacity: 0; }
 html:is(.intro, .drawing) .split-char { transform: translateY(115%); }
@@ -124,7 +124,7 @@ html.revealing .nav-card__footer { animation: fade-in 0.6s ease-out both; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 
 html.revealing :is(
-  .header__deco, .nav-card__cover, .mockups__item,
+  .header__deco, .header__nav, .nav-card__cover, .mockups__item,
   .playground__score, .playground__mute, .email, .socials__link > *, .socials__stripes
 ) {
   animation: content-in var(--reveal-content, 800ms) ease-out both;
@@ -182,6 +182,126 @@ html.revealing :is(
 .header__logo.is-animating .header__logo-anim { opacity: 1; }
 .header__logo.is-animating svg { opacity: 0; }
 .header__deco { display: flex; align-items: center; gap: 10px; }
+
+/* ---------- Header nav: Work / About + heart ---------- */
+.header__nav { display: flex; align-items: center; gap: 22px; }
+.header__link {
+  position: relative;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+.header__link::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: -3px;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 0.35s cubic-bezier(0.65, 0, 0.25, 1);
+}
+.header__link:hover { color: var(--text); }
+.header__link:hover::after { transform: scaleX(1); transform-origin: left; }
+
+/* ---------- Heart on fire ----------
+   off → on: the cyan fill rises from the bottom, then the flames grow out of it with a
+   springy overshoot and keep flickering; scripts/heart.ts adds the spark burst.
+   on → off: flames sink back first, then the fill drains (smoke puff from heart.ts). */
+.heart {
+  --ease: cubic-bezier(0.65, 0, 0.25, 1);
+  position: relative;
+  width: 34px;
+  height: 34px;
+  margin: -4px -6px -4px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.heart__icon { width: 24px; height: 24px; position: relative; z-index: 2; overflow: visible; transition: filter 0.5s ease; }
+.heart__line { fill: currentColor; transition: fill 0.4s ease; }
+.heart__fill {
+  fill: var(--accent);
+  clip-path: inset(100% 0 0 0);
+  transition: clip-path 0.45s var(--ease) 0.2s; /* off: drains after the flames sink */
+}
+.heart.is-lit .heart__fill { clip-path: inset(0 0 0 0); transition-delay: 0s; }
+.heart.is-lit .heart__line { fill: var(--accent); }
+.heart.is-lit .heart__icon { filter: drop-shadow(0 0 6px rgb(80 236 255 / 0.55)); }
+.heart:hover:not(.is-lit) .heart__icon { transform: scale(1.08); }
+.heart__icon { transition: filter 0.5s ease, transform 0.25s var(--ease); }
+.heart.is-pop .heart__icon { animation: heart-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes heart-pop { 0% { transform: scale(1); } 30% { transform: scale(0.8); } 100% { transform: scale(1); } }
+
+.heart__flames { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.heart__flame {
+  position: absolute;
+  bottom: 50%;
+  transform-origin: 50% 100%;
+  transform: translateX(-50%) scale(0);
+  transition: transform 0.25s var(--ease); /* off: sink quickly */
+}
+.heart__flame svg { display: block; width: 100%; height: 100%; overflow: visible; animation: flicker 0.9s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+.heart__defs { position: absolute; }
+.heart__flame-outer { fill: url(#heart-flame); }
+.heart__flame-core { fill: #e8fdff; }
+.heart__flame--l { left: 32%; width: 16px; height: 18px; margin-bottom: 1px; }
+.heart__flame--c { left: 50%; width: 22px; height: 28px; margin-bottom: -3px; }
+.heart__flame--r { left: 68%; width: 16px; height: 18px; margin-bottom: 1px; }
+/* a dark rim between the heart and the flames behind it, so both read clearly */
+.heart__edge { fill: none; stroke: #0b0d0f; stroke-width: 0; transition: stroke-width 0.3s ease; paint-order: stroke; }
+.heart.is-lit .heart__edge { stroke-width: 14; }
+.heart__fill { position: relative; }
+.heart__flame--l svg { animation-duration: 0.7s; animation-delay: -0.3s; }
+.heart__flame--r svg { animation-duration: 0.8s; animation-delay: -0.5s; }
+.heart.is-lit .heart__flame { transform: translateX(-50%) scale(1); transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 0.28s; }
+.heart.is-lit .heart__flame--l { transition-delay: 0.36s; }
+.heart.is-lit .heart__flame--r { transition-delay: 0.42s; }
+@keyframes flicker {
+  0% { transform: scale(1, 1) skewX(0deg); }
+  33% { transform: scale(0.94, 1.1) skewX(-4deg); }
+  66% { transform: scale(1.05, 0.93) skewX(3deg); }
+  100% { transform: scale(0.97, 1.06) skewX(-2deg); }
+}
+
+/* burst particles (spawned by heart.ts) */
+.heart__fx { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.heart__spark, .heart__ring, .heart__smoke { position: absolute; left: 50%; top: 50%; pointer-events: none; }
+.heart__spark {
+  width: 4px; height: 4px; margin: -2px; border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+  animation: spark var(--dur, 0.6s) cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+@keyframes spark {
+  from { transform: translate(0, 0) scale(1); opacity: 1; }
+  to { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; }
+}
+.heart__ring {
+  width: 34px; height: 34px; margin: -17px; border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  animation: ring 0.55s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+@keyframes ring { from { transform: scale(0.4); opacity: 0.9; } to { transform: scale(1.6); opacity: 0; } }
+.heart__smoke {
+  width: 9px; height: 9px; margin: -4.5px; border-radius: 50%;
+  background: rgb(200 210 215 / 0.35);
+  filter: blur(2px);
+  animation: smoke 0.9s ease-out forwards;
+}
+@keyframes smoke {
+  from { transform: translate(0, -4px) scale(0.6); opacity: 0.8; }
+  to { transform: translate(var(--dx), -26px) scale(1.8); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .heart__flame svg { animation: none; }
+}
 
 /* ---------- Grid (desktop) ---------- */
 .grid {
@@ -503,6 +623,8 @@ html.revealed .hero .split-word { overflow: visible; }
   }
   .header { padding: 10px 16px; }
   .header__logo { width: 36px; height: 35px; }
+  .header__deco { display: none; } /* room for Work / About / heart */
+  .header__nav { gap: 18px; }
   .hero { --hero-pad: 16px; --hero-gap: 8px; }
   .hero__eyebrow { font-size: 10px; }
 }
