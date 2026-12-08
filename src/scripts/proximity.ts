@@ -94,7 +94,7 @@ export function initPointerEffects() {
 
   /* ---------- Text roll on hover (rolls back on leave) ---------- */
   if (reduceMotion) return;
-  document.querySelectorAll<HTMLElement>('.card').forEach((card) => {
+  document.querySelectorAll<HTMLElement>('.card:not(.hero)').forEach((card) => {
     card.addEventListener('pointerenter', (e) => {
       if (e.pointerType === 'touch') return;
       if (!document.documentElement.classList.contains('revealed')) return;
