@@ -7,7 +7,8 @@
  * Based on the approach popularised by Pavel Dobryakov's WebGL-Fluid-Simulation (MIT).
  */
 
-import { onKnobs, getKnobs, reportGpu, reportCpu } from './perf';
+import { onKnobs, getKnobs, reportGpu, reportCpu, needsCalibration, seedGpu, stats } from './perf';
+import { fxOff } from './fx';
 
 const CONFIG = {
   PRESSURE: 0.8, // how much pressure carries over between frames
@@ -334,7 +335,10 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   let velocity: DoubleFBO, dye: DoubleFBO, pressure: DoubleFBO, divergence: FBO, curl: FBO, surface: FBO;
   const initFramebuffers = () => {
     surface = createFBO(gl.drawingBufferWidth, gl.drawingBufferHeight);
-    const s = res(k.sim), d = res(k.dye);
+    // the dye (ink) grid never needs more texels than the canvas has pixels: on phones
+    // (canvas ≈ 390 px wide) a 512 dye grid was 1.7× the screen's pixels in every dye pass
+    const short = Math.min(gl.drawingBufferWidth, gl.drawingBufferHeight);
+    const s = res(Math.min(k.sim, short)), d = res(Math.min(k.dye, short));
     velocity = createDouble(s.w, s.h);
     dye = createDouble(d.w, d.h);
     pressure = createDouble(s.w, s.h);
@@ -478,7 +482,8 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   window.addEventListener('resize', () => { radius.clear(); stylesLive(500); });
   const frostNorm = (t: number) => 0.99 / (0.07 + 8 * (0.045 + (t >= 16 ? 0.04 : 0) + (t >= 24 ? 0.03 : 0)));
 
-  const render = () => {
+  let lastGlass = '';
+  const render = (still = false) => {
     const cr = canvas.getBoundingClientRect();
     const vw = cr.width, vh = cr.height;
     const live = performance.now() < stylesLiveUntil;
@@ -517,11 +522,22 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
       glassR[i] = rr;
     });
 
-    // 1) shade the liquid once into the surface texture
+    // frozen redraws: the liquid hasn't moved, so if no glass panel moved either, skip it
+    if (still) {
+      const key = glassData.join(',') + glassA.join(',') + glassClip.join(',');
+      if (key === lastGlass) return;
+      lastGlass = key;
+    }
+    // 1) shade the liquid once into the surface texture (unchanged while frozen)
+    const q1 = still ? null : pBegin('surface');
+    if (!still) {
     P.surface.use();
     gl.uniform2f(P.surface.u.dyeTexel, ...dye.texel);
     gl.uniform1i(P.surface.u.uTexture, dye.read.attach(0));
     blit(surface);
+    }
+    pEnd(q1);
+    const q2 = pBegin('display');
     // 2) composite: liquid + frosted glass panels, all sampled from that texture
     P.display.use();
     gl.uniform2f(P.display.u.uView, vw, vh);
@@ -529,11 +545,24 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     gl.uniform1fv(P.display.u['uGlassR[0]'], glassR);
     gl.uniform1fv(P.display.u['uGlassA[0]'], glassA);
     gl.uniform2fv(P.display.u['uGlassClip[0]'], glassClip);
-    gl.uniform1i(P.display.u.uGlassCount, glassEls.length);
+    gl.uniform1i(P.display.u.uGlassCount, fxOff('glass') ? 0 : glassEls.length);
     gl.uniform1i(P.display.u.uFrost, k.frost);
     gl.uniform1f(P.display.u.uFrostNorm, frostNorm(k.frost));
     gl.uniform1i(P.display.u.uSurface, surface.attach(0));
     blit(null);
+    pEnd(q2);
+  };
+
+  /* ---------- per-pass GPU profile (diagnostics: window.__fx.profile = true) ---------- */
+  const prof: Record<string, { q: WebGLQuery[]; ms: number; n: number }> = {};
+  const profOn = () => !!(window as unknown as { __fx?: { profile?: boolean } }).__fx?.profile && !!timer;
+  const pBegin = (name: string) => { if (!profOn()) return null; const q = gl.createQuery()!; gl.beginQuery(timer!.TIME_ELAPSED_EXT, q); (prof[name] ??= { q: [], ms: 0, n: 0 }).q.push(q); return q; };
+  const pEnd = (q: WebGLQuery | null) => { if (q) gl.endQuery(timer!.TIME_ELAPSED_EXT); };
+  const pPoll = () => {
+    for (const p of Object.values(prof)) while (p.q.length && gl.getQueryParameter(p.q[0], gl.QUERY_RESULT_AVAILABLE)) {
+      const q = p.q.shift()!; p.ms += (gl.getQueryParameter(q, gl.QUERY_RESULT) as number) / 1e6; p.n++; gl.deleteQuery(q);
+    }
+    (window as unknown as { __fxProfile: unknown }).__fxProfile = Object.fromEntries(Object.entries(prof).map(([k, v]) => [k, +(v.ms / Math.max(1, v.n)).toFixed(2)]));
   };
 
   /* ---------- GPU timing (where the browser exposes it) → performance governor ---------- */
@@ -559,11 +588,12 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   for (let i = 0; i < 6; i++) randomSplat(1.2);
 
   const frame = (now: number) => {
+    if (fxOff('fluid')) { last = now; raf = requestAnimationFrame(frame); return; }
     const t0 = performance.now();
     const dt = Math.min((now - last) / 1000, 1 / 30);
     last = now;
     resize();
-    const timing = !!timer && pending.length < 3 && (timedFrames++ & 3) === 0;
+    const timing = !!timer && !profOn() && pending.length < 3 && (timedFrames++ & 3) === 0;
     let q: WebGLQuery | null = null;
     if (timing) { q = gl.createQuery(); gl.beginQuery(timer!.TIME_ELAPSED_EXT, q!); }
 
@@ -602,11 +632,12 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
       if (ambient > CONFIG.AMBIENT_EVERY) { ambient = 0; randomSplat(0.6); }
       // on struggling GPUs the simulation may run below the display rate; rendering stays per frame
       simAcc += dt;
-      if (!k.simHz || simAcc >= 1 / k.simHz - 0.002) { step(Math.min(simAcc, 1 / 20)); simAcc = 0; }
+      if ((!k.simHz || simAcc >= 1 / k.simHz - 0.002) && !fxOff('sim')) { const qs = pBegin('sim'); step(Math.min(simAcc, 1 / 20)); pEnd(qs); simAcc = 0; }
     }
     render();
     if (q) { gl.endQuery(timer!.TIME_ELAPSED_EXT); pending.push(q); }
     pollTimer();
+    if (profOn()) pPoll();
     reportCpu('fluid', performance.now() - t0);
     // frozen: keep the last frame and stop the loop (scroll / view changes / resize redraw it)
     raf = frozen ? 0 : requestAnimationFrame(frame);
@@ -625,14 +656,14 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   window.addEventListener('scroll', () => {
     if (!frozen || scrollQueued) return;
     scrollQueued = true;
-    requestAnimationFrame(() => { scrollQueued = false; render(); });
+    requestAnimationFrame(() => { scrollQueued = false; render(true); });
   }, { capture: true, passive: true });
-  window.addEventListener('resize', () => { if (frozen) requestAnimationFrame(() => render()); });
+  window.addEventListener('resize', () => { if (frozen) requestAnimationFrame(() => { lastGlass = ''; render(); }); });
   // frozen: still redraw while a view change fades / moves the glass panels
   window.addEventListener('viewchange', () => {
     if (!frozen) return;
     const until = performance.now() + 2600;
-    const tick = () => { render(); if (frozen && performance.now() < until) requestAnimationFrame(tick); };
+    const tick = () => { render(true); if (frozen && performance.now() < until) requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   });
   document.addEventListener('visibilitychange', () => {
@@ -640,7 +671,37 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     raf = 0;
     if (!document.hidden && !frozen) { last = performance.now(); raf = requestAnimationFrame(frame); }
   });
-  raf = requestAnimationFrame(frame);
+  /* ---------- First visit: measure this GPU before choosing the starting level ----------
+     A few real frames are rendered and timed (synchronised with a 1-pixel read), at full
+     quality first. Only if they cost more than half a 60 fps frame does the starting level
+     drop — proportionally, then re-checked once. Devices that handle it keep everything. */
+  if (needsCalibration() && !reduceMotion) {
+    const px = new Uint8Array(4);
+    const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const time = (n: number) => { sync(); const t = performance.now(); for (let i = 0; i < n; i++) { step(1 / 60); render(); } sync(); return (performance.now() - t) / n; };
+    const BUDGET = 8; // ms of GPU work per frame we allow the background at 60 fps
+    time(1); // warm-up (shader compile, first texture uploads)
+    const ms0 = time(3);
+    let g = 0, msG = ms0;
+    if (ms0 > BUDGET) {
+      const ratio = ms0 / BUDGET;
+      g = ratio < 1.4 ? 1 : ratio < 2 ? 2 : ratio < 2.8 ? 3 : ratio < 4.5 ? 4 : 5;
+      seedGpu(g);
+      if (g < 5) { msG = time(3); if (msG > BUDGET * 1.3) { g = Math.min(5, g + 1); seedGpu(g); } }
+    } else seedGpu(0);
+    stats.calibration = `full ${ms0.toFixed(1)} ms → rung ${g}${g ? ` (${msG.toFixed(1)} ms)` : ''}`;
+  }
+  // the canvas is invisible until the intro reveals the page: don't simulate/draw before that
+  const html = document.documentElement;
+  const start = () => { if (!raf && !frozen) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+  if (html.classList.contains('revealed') || html.classList.contains('drawing') || html.classList.contains('revealing')) start();
+  else {
+    render(); // one frame ready for the fade-in
+    const mo = new MutationObserver(() => {
+      if (html.classList.contains('revealed') || html.classList.contains('revealing')) { mo.disconnect(); start(); }
+    });
+    mo.observe(html, { attributes: true, attributeFilter: ['class'] });
+  }
   canvas.classList.add('is-ready');
   return true;
 }

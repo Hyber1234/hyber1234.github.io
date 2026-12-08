@@ -6,6 +6,8 @@ import { initHero } from './hero';
 import { initHeart } from './heart';
 import { initRouter, homeHidden } from './router';
 import { initWaves } from './text';
+import { fxOff } from './fx';
+import { initPerfOverlay } from './perf-overlay';
 import { getKnobs, onKnobs, startGovernor } from './perf';
 
 initPointerEffects();
@@ -62,6 +64,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
 /* ---------- Logo playground (rigid-body physics) ---------- */
 // the logo playground starts when the page is revealed, so the logos drop in on cue
 document.querySelectorAll<HTMLButtonElement>('.heart').forEach(initHeart);
+initPerfOverlay();
 initWaves(); // global wave text entrance (text.ts) — before the views start
 initRouter();
 // hero headline: fitted before the intro so its size never jumps
@@ -162,6 +165,7 @@ async function runShader(canvas: HTMLCanvasElement, url: string) {
     const high = !k.smallFps;
     const still = reduceMotion || k.frozen;
     if (homeHidden()) { stopped = true; return; }
+    if (fxOff('stripes')) { requestAnimationFrame(frame); return; }
     if (!high && !still && now - lastDraw < 1000 / k.smallFps - 2) { requestAnimationFrame(frame); return; }
     lastDraw = now;
     const dpr = high ? Math.min(window.devicePixelRatio || 1, 2) : 1;

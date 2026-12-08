@@ -1000,7 +1000,7 @@ html.view-open.skip-intro .grid { transition: none; }
 .pp-body-copy { --stagger: 4ms; }
 .pp-facts, .pp-tags { --stagger: 14ms; }
 @media (prefers-reduced-motion: reduce) {
-  .wave .split-char, .wave.is-waved .split-char { transform: none; animation: none; }
+  .wave .split-char, .wave.is-waved .split-char, .wave .split-inner, .about .split-inner { transform: none; animation: none; }
 }
 
 /* ---------- Card hand-off staging ----------
@@ -1015,13 +1015,30 @@ html.view-open.skip-intro .grid { transition: none; }
 /* settled wave text: finished letter animations are dropped (no lingering animated layers) */
 .wave.is-settled .split-char { transform: none; animation: none; }
 .about.is-settled .split-char { transform: none !important; animation: none !important; }
-/* governor, CPU rung 2: long paragraphs rise word by word (one animation per word instead of per letter) */
-html.perf-wave-lite :is(.pp-body-copy, .pp-statement, .about__lead, .about__body) .split-char { transform: none !important; animation: none !important; }
-html.perf-wave-lite :is(.pp-body-copy, .pp-statement).wave:not(.is-waved):not(.is-settled) .split-word,
-html.perf-wave-lite .about:not(.is-open) :is(.about__lead, .about__body) .split-word { opacity: 0; transform: translateY(0.6em); }
-html.perf-wave-lite :is(.pp-body-copy, .pp-statement).wave.is-waved .split-word,
-html.perf-wave-lite .about.is-open :is(.about__lead, .about__body) .split-word {
+/* word-mode paragraphs (text.ts WORD_SELECTOR): the word's inner span rises in its window */
+.split-inner { display: inline-block; }
+.wave .split-inner, .about .split-inner { transform: translateY(115%); }
+.wave.is-waved .split-inner {
+  animation: letter-rise 650ms cubic-bezier(0.2, 0.85, 0.25, 1) both;
+  animation-delay: calc(var(--wd, 0s) + var(--wi) * var(--stagger, 22ms));
+}
+.about.is-open .split-inner {
+  animation: letter-rise 650ms cubic-bezier(0.2, 0.85, 0.25, 1) both;
+  animation-delay: calc(0.3s + var(--n, 0) * 0.09s + var(--wi) * var(--stagger, 22ms));
+}
+.wave.is-settled .split-inner, .about.is-settled .split-inner, .about.is-animating:not(.is-open) .split-inner { transform: none; animation: none; }
+/* governor, CPU rung 2: remaining letter-by-letter text rises word by word instead */
+html.perf-wave-lite .wave:not(.wave-words) .split-char { transform: none !important; animation: none !important; }
+html.perf-wave-lite .wave:not(.wave-words):not(.is-waved):not(.is-settled) .split-word { opacity: 0; transform: translateY(0.6em); }
+html.perf-wave-lite .wave.is-waved:not(.wave-words) .split-word {
   animation: word-rise 0.6s cubic-bezier(0.2, 0.85, 0.25, 1) both;
-  animation-delay: calc(var(--wd, 0.3s) + var(--w, 0) * 18ms);
+  animation-delay: calc(var(--wd, 0s) + var(--w, 0) * 18ms);
 }
 @keyframes word-rise { from { opacity: 0; transform: translateY(0.6em); } to { opacity: 1; transform: none; } }
+
+/* Closed views aren't rendered at all — not just invisible. Their hundreds of split-letter
+   spans otherwise get restyled on every page-level class change (each navigation), which
+   measured as 50–150 ms forced style recalcs per transition on a mobile-class CPU. */
+.about:not(.is-open):not(.is-animating),
+.projects:not(.is-open):not(.is-animating):not(.is-staging),
+.pview:not(.is-active) { content-visibility: hidden; }

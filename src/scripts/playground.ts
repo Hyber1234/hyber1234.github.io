@@ -1,5 +1,6 @@
 import { homeHidden } from './router';
 import { getKnobs, reportCpu } from './perf';
+import { fxOff } from './fx';
 import Matter from 'matter-js';
 import { playHit, playBoom, playChargeFull, startChargeHum, playDeath, playNuke } from './audio';
 
@@ -402,7 +403,8 @@ export function initPlayground(box: HTMLElement) {
     WIDTH: 0.16, // trail width as a fraction of the logo width (at the head)
   };
   const drawTrails = () => {
-    if (!ctx2d || !getKnobs().trails) return; // the governor drops trails only where the CPU can't keep up
+    let drew = false;
+    if (!ctx2d || !getKnobs().trails) return drew; // the governor drops trails only where the CPU can't keep up
     ctx2d.lineCap = 'butt';
     ctx2d.lineJoin = 'round';
     logos.forEach(({ body, w, h, trail }) => {
@@ -432,8 +434,10 @@ export function initPlayground(box: HTMLElement) {
         ctx2d.moveTo(a.x, a.y);
         ctx2d.lineTo(b.x, b.y);
         ctx2d.stroke();
+        drew = true;
       }
     });
+    return drew;
   };
 
   let nextBlast = performance.now() + 2500 + Math.random() * 3000;
@@ -631,6 +635,7 @@ export function initPlayground(box: HTMLElement) {
     }
   };
 
+  let fxDrawn = true;
   const stepFx = (dt: number) => {
     if (!ctx2d || !fx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -639,10 +644,15 @@ export function initPlayground(box: HTMLElement) {
       fx.height = Math.round(height * dpr);
     }
     ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx2d.clearRect(0, 0, width, height);
+    // Only touch the canvas when there is (or was) something on it: clearing an empty
+    // canvas every frame still re-commits it to the compositor — a full-size texture
+    // upload per frame on phones, for nothing.
+    if (fxDrawn) ctx2d.clearRect(0, 0, width, height);
     const k = dt / 16.67;
-    drawTrails();
+    const trails = drawTrails();
+    const charging = !!charge;
     drawCharge(k);
+    fxDrawn = trails || charging || particles.length > 0 || rings.length > 0;
     if (!particles.length && !rings.length) return;
 
     // shockwave rings + flash
@@ -743,13 +753,17 @@ export function initPlayground(box: HTMLElement) {
   let visible = true;
   let raf = 0;
   let last = performance.now();
+  // resting logos don't change: skip their style writes (each write restyles the logo and its SVG)
+  const lastTf = new WeakMap<HTMLElement, string>();
   const render = () => {
     for (const { el, body, w, h } of logos) {
-      el.style.transform = `translate(${body.position.x - w / 2}px, ${body.position.y - h / 2}px) rotate(${body.angle}rad)`;
+      const t = `translate(${(body.position.x - w / 2).toFixed(1)}px, ${(body.position.y - h / 2).toFixed(1)}px) rotate(${body.angle.toFixed(3)}rad)`;
+      if (lastTf.get(el) !== t) { lastTf.set(el, t); el.style.transform = t; }
     }
   };
   const tick = (now: number) => {
     // on a CPU-limited device the governor may run the game at 45 Hz (physics + drawing)
+    if (fxOff('game')) { last = now; raf = visible && !homeHidden() ? requestAnimationFrame(tick) : 0; return; }
     const hz = getKnobs().physicsHz;
     if (hz && now - last < 1000 / hz - 2) { raf = visible && !homeHidden() ? requestAnimationFrame(tick) : 0; return; }
     const t0 = performance.now();

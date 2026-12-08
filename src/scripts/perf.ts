@@ -68,11 +68,12 @@ const override = (() => {
   return q === 'high' ? [0, 0] : q === 'low' ? [3, 1] : q === 'off' ? [5, 2] : null;
 })();
 let gpu = 0, cpu = 0;
+let seeded = false; // a remembered level or an override exists — no startup calibration needed
 (() => {
-  if (override) { [gpu, cpu] = override; try { localStorage.removeItem(KEY); } catch {} return; }
+  if (override) { [gpu, cpu] = override; seeded = true; try { localStorage.removeItem(KEY); } catch {} return; }
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (saved && typeof saved.g === 'number') { gpu = Math.min(GPU_MAX, saved.g); cpu = Math.min(CPU_MAX, saved.c); }
+    if (saved && typeof saved.g === 'number') { gpu = Math.min(GPU_MAX, saved.g); cpu = Math.min(CPU_MAX, saved.c); seeded = true; }
   } catch { /* none */ }
   if (isSoftwareGL()) gpu = Math.max(gpu, 4);
 })();
@@ -106,6 +107,11 @@ function set(g: number, c: number) {
 }
 
 export const getKnobs = () => knobs;
+/** first visit only: fluid.ts measured this GPU's real frame cost before showing anything */
+export const needsCalibration = () => !seeded;
+export function seedGpu(g: number) { seeded = true; set(g, cpu); }
+/** live numbers for the on-device diagnostics overlay (?perf) */
+export const stats = { fps: 0, p50: 0, slowPct: 0, target: 16.7, refresh: 16.7, calibration: '' as string };
 /** called now and on every change */
 export function onKnobs(fn: (k: Knobs) => void) { listeners.add(fn); fn(knobs); return () => listeners.delete(fn); }
 
@@ -118,7 +124,7 @@ export function reportCpu(name: string, ms: number) { cpuAcc.set(name, (cpuAcc.g
 
 /* ---------- the governor ---------- */
 const W = {
-  WINDOW: 2000, // ms
+  WINDOW: 2000, // ms (1000 during the first 12 s, so a struggling device is helped quickly)
   GAP: 250, // longer gaps = throttled/hidden tab, ignored
   BAD_P50: 1.35, // × refresh interval → frames are late
   SEVERE_P50: 2.2,
@@ -134,9 +140,10 @@ export function startGovernor() {
   let probe: null | { g: number; c: number; until: number } = null;
   const banned = new Set<string>(); // rungs that failed a probe this visit
   let refresh = 1000 / 60;
+  const startedAt = performance.now();
 
   const decide = (now: number) => {
-    if (ivs.length < 20) return;
+    if (ivs.length < 12) return;
     const s = ivs.slice().sort((a, b) => a - b);
     // the display's own frame interval ≈ the fastest steady frames
     refresh = Math.min(refresh * 0.9 + s[Math.floor(s.length * 0.1)] * 0.1, s[Math.floor(s.length * 0.1)]);
@@ -149,6 +156,7 @@ export function startGovernor() {
     const cpuPerFrame = [...cpuAcc.values()].reduce((a, b) => a + b, 0) / Math.max(1, frames);
     cpuMs = cpuMs * 0.5 + cpuPerFrame * 0.5;
     cpuAcc.clear();
+    stats.fps = Math.round(ivs.length / ((now - windowStart) / 1000)); stats.p50 = +p50.toFixed(1); stats.slowPct = Math.round(slow * 100); stats.target = +target.toFixed(1); stats.refresh = +refresh.toFixed(1);
     const isBad = p50 > target * W.BAD_P50 || slow > W.BAD_SLOW;
     const severe = p50 > target * W.SEVERE_P50;
 
@@ -188,7 +196,7 @@ export function startGovernor() {
       if (dt < W.GAP && !document.hidden) { ivs.push(dt); frames++; }
     }
     prev = now;
-    if (now - windowStart >= W.WINDOW) {
+    if (now - windowStart >= (now - startedAt < 12000 ? 1000 : W.WINDOW)) {
       decide(now);
       ivs = []; frames = 0; windowStart = now;
     }

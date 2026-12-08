@@ -19,10 +19,17 @@ export const WAVE_SELECTOR = [
 ].join(', ');
 
 /** Split one container's wave text (idempotent). */
+// long paragraphs animate word by word (same timing as their letters would have)
+export const WORD_SELECTOR = '.pp-statement, .pp-body-copy, .about__lead, .about__body';
+const split = (el: HTMLElement) => {
+  const words = el.matches(WORD_SELECTOR);
+  splitLetters(el, words);
+  if (words) el.classList.add('wave-words');
+};
 export function ensureWaves(root: ParentNode) {
   root.querySelectorAll<HTMLElement>(WAVE_SELECTOR).forEach((el) => {
     if (el.classList.contains('wave')) return;
-    splitLetters(el);
+    split(el);
     el.classList.add('wave');
   });
 }
@@ -33,7 +40,7 @@ export function ensureWaves(root: ParentNode) {
 export function initWaves() {
   document.querySelectorAll<HTMLElement>(WAVE_SELECTOR).forEach((el) => {
     if (el.closest('.pp[hidden]')) return;
-    splitLetters(el);
+    split(el);
     el.classList.add('wave');
   });
   const pending = Array.from(document.querySelectorAll<HTMLElement>('.pp[hidden]'));
@@ -62,7 +69,7 @@ export function playWave(root: Element, base = 0, step = 0.07) {
     el.classList.add('is-waved');
     // once every letter has landed, drop the finished animations (they'd otherwise stay
     // "filled" and keep hundreds of tiny animated layers alive)
-    const letters = el.querySelectorAll('.split-char').length;
+    const letters = el.querySelectorAll('.split-char').length + (el.textContent?.length ?? 0) * (el.classList.contains('wave-words') ? 1 : 0);
     const ms = (base + i * step) * 1000 + letters * staggerOf(el) + 700;
     clearTimeout(settleTimers.get(el));
     settleTimers.set(el, window.setTimeout(() => {

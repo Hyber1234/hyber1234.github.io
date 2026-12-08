@@ -63,9 +63,9 @@ export function createProjectsPanel(): ProjectsPanelController | null {
     open = true;
     settle();
     panel.classList.remove('view-fade-out');
+    panel.classList.add('is-animating'); // rendered again (content-visibility) before measuring
     const g = geometry();
     Object.assign(banner.style, px(g.to));
-    panel.classList.add('is-animating');
     panel.removeAttribute('inert');
     panel.setAttribute('aria-hidden', 'false');
     if (mode === 'flip') {
@@ -118,8 +118,8 @@ export function createProjectsPanel(): ProjectsPanelController | null {
     open = true;
     settle();
     panel.classList.remove('view-fade-out', 'view-fade-in');
-    Object.assign(banner.style, px(geometry().to));
     panel.classList.add('is-staging', 'is-open');
+    Object.assign(banner.style, px(geometry().to));
     panel.removeAttribute('inert');
     panel.setAttribute('aria-hidden', 'false');
   };

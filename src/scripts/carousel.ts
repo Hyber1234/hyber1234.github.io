@@ -1,5 +1,6 @@
 import { playTick } from './audio';
 import { homeHidden } from './router';
+import { fxOff } from './fx';
 
 /**
  * Infinite mockups carousel: drifts on its own, and can be dragged, flicked
@@ -267,6 +268,7 @@ export function initCarousel(box: HTMLElement) {
   let raf = 0;
   let last = performance.now();
   const frame = (now: number) => {
+    if (fxOff('carousel')) { last = now; raf = visible && !homeHidden() ? requestAnimationFrame(frame) : 0; return; }
     frameMs = now - last;
     const k = Math.min(frameMs / 16.67, 3);
     last = now;

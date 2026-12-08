@@ -164,7 +164,10 @@ function flyToHeader(overlay: HTMLElement, video: HTMLVideoElement) {
  * Split text into letters inside word "windows" (overflow hidden) so each letter can
  * rise up from below its own line. Keeps <br>s, and an aria-label with the real text.
  */
-export function splitLetters(el: HTMLElement) {
+export function splitLetters(el: HTMLElement, words = false) {
+  // words = true (long paragraphs): each word rises as one piece, delayed exactly as its
+  // first letter would be — at a 4–8 ms letter stagger this looks the same as letters, with
+  // one animated element per word instead of one per letter (5–6× fewer on mobile)
   if (el.dataset.split) return;
   el.dataset.split = '1';
   const copy = el.cloneNode(true) as HTMLElement;
@@ -182,6 +185,16 @@ export function splitLetters(el: HTMLElement) {
           word.className = 'split-word';
           word.setAttribute('aria-hidden', 'true');
           word.style.setProperty('--w', String(w++));
+          if (words) {
+            const inner = document.createElement('span');
+            inner.className = 'split-inner';
+            inner.textContent = part;
+            inner.style.setProperty('--wi', String(i));
+            i += part.length;
+            word.append(inner);
+            frag.append(word);
+            continue;
+          }
           for (const ch of part) {
             const c = document.createElement('span');
             c.className = 'split-char';
@@ -244,7 +257,7 @@ function drawBorders() {
 
 function reveal(onContent: () => void) {
   const root = document.documentElement;
-  document.querySelectorAll<HTMLElement>(SPLIT).forEach(splitLetters);
+  document.querySelectorAll<HTMLElement>(SPLIT).forEach((el) => splitLetters(el));
   root.style.setProperty('--reveal-borders', `${TIMING.BORDERS}ms`);
   root.style.setProperty('--reveal-content', `${TIMING.CONTENT}ms`);
   root.style.setProperty('--reveal-bg', `${TIMING.BG_FADE}ms`);

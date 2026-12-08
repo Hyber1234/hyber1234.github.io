@@ -11,6 +11,7 @@
  * first, then the fill drains. A spark burst / smoke puff (DOM) marks each click.
  */
 import { getKnobs, onKnobs } from './perf';
+import { fxOff } from './fx';
 
 const KEY = 'heart-lit';
 const SPARKS = 12;
@@ -212,6 +213,7 @@ function startShader(canvas: HTMLCanvasElement, startLit: boolean, isLit: () => 
   const frame = (now: number) => {
     const dt = Math.min((now - last) / 1000, 0.05);
     // a struggling GPU gets the flame at 30 fps (the governor decides, per device)
+    if (fxOff('heart')) { raf = requestAnimationFrame(frame); return; }
     const cap = getKnobs().smallFps;
     if (cap && now - lastDraw < 1000 / cap - 2 && fire === 1 && fill === 1) { raf = requestAnimationFrame(frame); return; }
     lastDraw = now;
