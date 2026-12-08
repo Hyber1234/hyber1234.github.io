@@ -1,8 +1,8 @@
 /**
  * Pointer-driven card effects (mouse / pen only):
  *  - Border spotlight: a circle of light around the cursor lights up only the parts of
- *    card outlines that fall inside it. Inside a card, that card's whole border glows and
- *    the spotlight is off for every card.
+ *    card outlines that fall inside it. The spotlight always works on every card;
+ *    hovering a link card (About me / Projects) also lights its whole border.
  *  - Tilt: the About me / Projects photos tilt in 3D towards the cursor.
  *  - Text roll: hovering a card rolls its letters up in a wave, each replaced by the
  *    same letter rising from below.
@@ -33,7 +33,7 @@ export function initPointerEffects() {
   const frame = () => {
     let busy = false;
 
-    // which card (if any) the cursor is in — it glows fully and the spotlight switches off
+    // which card (if any) the cursor is in — link cards (About me / Projects) glow fully
     let host: HTMLElement | null = null;
     const rects = cards.map((c) => c.el.getBoundingClientRect());
     rects.forEach((b, i) => {
@@ -48,8 +48,8 @@ export function initPointerEffects() {
       const dx = Math.max(b.left - mx, 0, mx - b.right);
       const dy = Math.max(b.top - my, 0, my - b.bottom);
       const touching = Math.hypot(dx, dy) < GLOW.RADIUS;
-      const target = !host && touching ? 1 : 0;
-      const full = c.el === host ? 1 : 0;
+      const target = touching ? 1 : 0;
+      const full = c.el === host && c.el.matches('.nav-card') ? 1 : 0;
       c.g += (target - c.g) * GLOW.EASE;
       c.f += (full - c.f) * GLOW.EASE;
       if (Math.abs(target - c.g) > 0.003) busy = true; else c.g = target;
