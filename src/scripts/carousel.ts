@@ -8,6 +8,7 @@ import { playTick } from './audio';
  * the centre line, so the rhythm follows how many images go by.
  */
 const AUTO_SPEED = 0.6; // px per frame (60fps) when left alone
+const HOVER_DRIFT = 0.35; // share of the drift speed kept while the mouse is over it
 const FRICTION = 0.955; // momentum decay per frame (closer to 1 = longer spin)
 const TOUCH_FRICTION = 0.972; // touch flings glide longer, like native scrolling
 const TOUCH_GAIN = 1.5; // touch release speed reads low (uneven events, finger slows at lift-off)
@@ -28,8 +29,8 @@ export function initCarousel(box: HTMLElement) {
   if (!track) return;
   const items = Array.from(track.children) as HTMLElement[];
   const half = items.length / 2; // track holds the list twice for a seamless loop
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const auto = reduceMotion ? 0 : AUTO_SPEED;
+  // the drift always runs — on every device, quality tier and motion setting
+  const auto = AUTO_SPEED;
 
   let horizontal = false;
   let loop = 1;
@@ -244,6 +245,9 @@ export function initCarousel(box: HTMLElement) {
 
   box.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hovering = true; });
   box.addEventListener('pointerleave', () => { hovering = false; });
+  // the mouse can leave the window without a pointerleave on the box
+  window.addEventListener('blur', () => { hovering = false; });
+  document.documentElement.addEventListener('pointerleave', () => { hovering = false; });
 
   /* ---------- Loop ---------- */
   let visible = true;
@@ -254,7 +258,7 @@ export function initCarousel(box: HTMLElement) {
     const k = Math.min(frameMs / 16.67, 3);
     last = now;
     if (!dragging) {
-      const target = hovering ? 0 : auto;
+      const target = hovering ? auto * HOVER_DRIFT : auto; // slows under the mouse, never stops
       // momentum fades out, then eases back into the gentle drift
       vel = target + (vel - target) * Math.pow(touch ? TOUCH_FRICTION : FRICTION, k);
       if (Math.abs(vel - target) < 2) vel += (target - vel) * RETURN * k;
