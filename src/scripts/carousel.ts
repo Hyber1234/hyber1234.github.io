@@ -10,8 +10,8 @@ import { playTick } from './audio';
 const AUTO_SPEED = 0.6; // px per frame (60fps) when left alone
 const HOVER_DRIFT = 0.35; // share of the drift speed kept while the mouse is over it
 const FRICTION = 0.955; // momentum decay per frame (closer to 1 = longer spin)
-const TOUCH_FRICTION = 0.972; // touch flings glide longer, like native scrolling
-const TOUCH_GAIN = 1.5; // touch release speed reads low (uneven events, finger slows at lift-off)
+const TOUCH_FRICTION = 0.965; // touch flings glide longer, like native scrolling
+const TOUCH_GAIN = 1.0; // touch release speed reads low (uneven events, finger slows at lift-off)
 const RETURN = 0.03; // how fast velocity eases back to the auto drift
 const WHEEL = 0.1; // wheel delta → velocity
 const BOOST = 22; // lower = fast flicks get amplified more (non-linear)
