@@ -1,55 +1,25 @@
 ---
 /**
- * Heart toggle in the header. Click → it fills with cyan from the bottom up and bursts
- * into cyan flames (with a spark burst); click again → flames die down in a puff of smoke
- * and the heart drains back to an outline. Behaviour lives in scripts/heart.ts.
+ * Heart toggle in the header. The heart and its fire are drawn live by a small shader
+ * (scripts/heart.ts): turbulent noise stretches the heart's outline up into flame tongues
+ * that constantly morph. The SVG heart below is only the fallback when WebGL is missing.
  */
 const raw = import.meta.glob(
   [
     '/node_modules/@phosphor-icons/core/assets/regular/heart.svg',
     '/node_modules/@phosphor-icons/core/assets/fill/heart-fill.svg',
-    '/node_modules/@phosphor-icons/core/assets/fill/fire-simple-fill.svg',
   ],
   { query: '?raw', import: 'default', eager: true },
 ) as Record<string, string>;
-// keep only the <path>s so they can be placed in one shared SVG
 const paths = (file: string) => (raw[file].match(/<path[^>]*\/>/g) ?? []).join('');
 const heart = paths('/node_modules/@phosphor-icons/core/assets/regular/heart.svg');
 const heartFill = paths('/node_modules/@phosphor-icons/core/assets/fill/heart-fill.svg');
-const flame = paths('/node_modules/@phosphor-icons/core/assets/fill/fire-simple-fill.svg');
 ---
 <button class="heart" type="button" aria-pressed="false" aria-label="Set the heart on fire">
-  <svg class="heart__defs" width="0" height="0" aria-hidden="true">
-    <defs>
-      <!-- back flames: deep blue at the root → accent cyan at the tips -->
-      <linearGradient id="heart-flame-back" x1="0" y1="1" x2="0" y2="0">
-        <stop offset="0" stop-color="#1d4dff" />
-        <stop offset="0.55" stop-color="#2f9bff" />
-        <stop offset="1" stop-color="#50ecff" />
-      </linearGradient>
-      <!-- front flames: brighter, almost white at the tips -->
-      <linearGradient id="heart-flame-front" x1="0" y1="1" x2="0" y2="0">
-        <stop offset="0" stop-color="#2f9bff" />
-        <stop offset="0.6" stop-color="#50ecff" />
-        <stop offset="1" stop-color="#c9faff" />
-      </linearGradient>
-    </defs>
-  </svg>
-  <!-- flames behind the heart: one big body + a tongue on the right (like the reference) -->
-  {['back', 'back-r'].map((k) => (
-    <span class={`heart__flame heart__flame--${k}`} aria-hidden="true">
-      <svg viewBox="0 0 256 256"><g set:html={flame} /></svg>
-    </span>
-  ))}
+  <canvas class="heart__gl" aria-hidden="true"></canvas>
   <svg class="heart__icon" viewBox="0 0 256 256" aria-hidden="true">
     <g class="heart__fill" set:html={heartFill} />
     <g class="heart__line" set:html={heart} />
   </svg>
-  <!-- flames in front, licking up from the bottom of the heart -->
-  {['front-l', 'front-r'].map((k) => (
-    <span class={`heart__flame heart__flame--${k}`} aria-hidden="true">
-      <svg viewBox="0 0 256 256"><g set:html={flame} /></svg>
-    </span>
-  ))}
   <span class="heart__fx" aria-hidden="true"></span>
 </button>

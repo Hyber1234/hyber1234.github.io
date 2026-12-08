@@ -243,44 +243,22 @@ html.revealing :is(
 .heart.is-pop .heart__icon { animation: heart-pop 0.5s var(--spring); }
 @keyframes heart-pop { 0% { transform: scale(1); } 30% { transform: scale(0.82); } 100% { transform: scale(1); } }
 
-/* flames: each grows from its own root (bottom centre) */
-.heart__flame {
+/* live shader heart + fire (scripts/heart.ts); the SVG heart is only a fallback */
+.heart__gl {
   position: absolute;
+  left: -50%;
+  bottom: -47%;
+  width: 200%;
+  height: 200%;
   pointer-events: none;
-  transform-origin: 50% 100%;
-  transform: scale(0);
-  transition: transform 0.25s var(--ease); /* off: sink quickly */
+  z-index: 1;
+  transform-origin: 50% 54%; /* centre of the heart */
 }
-.heart__flame svg {
-  display: block; width: 100%; height: 100%; overflow: visible;
-  transform-origin: 50% 100%;
-  animation: flicker 0.9s ease-in-out infinite alternate;
-}
-.heart__flame--back, .heart__flame--back-r { z-index: 1; }
-.heart__flame--front-l, .heart__flame--front-r { z-index: 3; }
-.heart__flame--back g, .heart__flame--back-r g { fill: url(#heart-flame-back); }
-.heart__flame--front-l g, .heart__flame--front-r g { fill: url(#heart-flame-front); }
-/* big body wrapping the heart, rooted just below it */
-.heart__flame--back { left: -8%; bottom: 2%; width: 116%; height: 118%; }
-/* tongue rising on the right */
-.heart__flame--back-r { right: -14%; bottom: 20%; width: 50%; height: 70%; --tilt: 14deg; }
-.heart__flame--back-r svg { animation-duration: 0.75s; animation-delay: -0.4s; }
-/* small flames in front, licking up over the heart's lower edge */
-.heart__flame--front-l { left: 18%; bottom: 0; width: 32%; height: 66%; --tilt: -10deg; }
-.heart__flame--front-r { left: 56%; bottom: 4%; width: 24%; height: 46%; --tilt: 12deg; }
-.heart__flame--front-l svg { animation-duration: 0.65s; animation-delay: -0.2s; }
-.heart__flame--front-r svg { animation-duration: 0.7s; animation-delay: -0.5s; }
-.heart.is-lit .heart__flame { transform: rotate(var(--tilt, 0deg)) scale(1); transition: transform 0.6s var(--spring) 0.25s; }
-.heart.is-lit .heart__flame--back-r { transition-delay: 0.33s; }
-.heart.is-lit .heart__flame--front-l { transition-delay: 0.4s; }
-.heart.is-lit .heart__flame--front-r { transition-delay: 0.46s; }
-.heart.is-lit { filter: drop-shadow(0 0 8px rgb(47 155 255 / 0.45)); }
-@keyframes flicker {
-  0% { transform: scale(1, 1) skewX(0deg); }
-  33% { transform: scale(0.95, 1.07) skewX(-3deg); }
-  66% { transform: scale(1.04, 0.95) skewX(2.5deg); }
-  100% { transform: scale(0.97, 1.04) skewX(-1.5deg); }
-}
+.heart--gl .heart__icon { display: none; }
+.heart:not(.heart--gl) .heart__gl { display: none; }
+.heart--gl:hover:not(.is-lit) .heart__gl { transform: scale(1.06); }
+.heart__gl { transition: transform 0.25s var(--ease); }
+.heart.is-pop .heart__gl { animation: heart-pop 0.5s var(--spring); }
 
 /* burst particles (spawned by heart.ts) */
 .heart__fx { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
@@ -312,7 +290,6 @@ html.revealing :is(
   to { transform: translate(var(--dx), -26px) scale(1.8); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .heart__flame svg { animation: none; }
 }
 
 /* ---------- Grid (desktop) ---------- */
