@@ -63,12 +63,28 @@ export function initHero(hero: HTMLElement) {
     box = { l: hb.left + SCATTER.EDGE, t: hb.top + SCATTER.EDGE, r: hb.right - SCATTER.EDGE, b: hb.bottom - SCATTER.EDGE };
     const chars = Array.from(head.querySelectorAll<HTMLElement>('.split-char'));
     const old = new Map(letters.map((l) => [l.el, l]));
+    // home positions come from layout offsets, which ignore transforms — measuring the
+    // painted position mid-intro (letters still rising) would shift every home and clamp
+    // the letters out of place
+    const layoutPos = (el: HTMLElement) => {
+      let x = 0, y = 0;
+      let n: HTMLElement | null = el;
+      while (n && n !== hero) {
+        x += n.offsetLeft; y += n.offsetTop;
+        n = n.offsetParent as HTMLElement | null;
+        if (n && !hero.contains(n) && n !== hero) { // offsetParent above the hero: re-base
+          const hb2 = hero.getBoundingClientRect(), pb = n.getBoundingClientRect();
+          x -= hb2.left - pb.left; y -= hb2.top - pb.top;
+          break;
+        }
+      }
+      return { x: hb.left + hero.clientLeft + x, y: hb.top + hero.clientTop + y };
+    };
     letters = chars.map((el) => {
       const o = old.get(el);
-      const b = el.getBoundingClientRect();
-      // home position = current position minus the current displacement
+      const home = layoutPos(el);
       const x = o?.x ?? 0, y = o?.y ?? 0;
-      return { el, bx: b.left - x, by: b.top - y, w: b.width, h: b.height, x, y, vx: o?.vx ?? 0, vy: o?.vy ?? 0, r: o?.r ?? 0, vr: o?.vr ?? 0, hit: o?.hit ?? 0 };
+      return { el, bx: home.x, by: home.y, w: el.offsetWidth, h: el.offsetHeight, x, y, vx: o?.vx ?? 0, vy: o?.vy ?? 0, r: o?.r ?? 0, vr: o?.vr ?? 0, hit: o?.hit ?? 0 };
     });
   };
 

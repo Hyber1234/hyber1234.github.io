@@ -58,8 +58,8 @@ float tongue(vec2 p, vec2 base, float r, float h, float tilt, float ph, float t)
 }
 
 void main() {
-  float scale = uRes.y * 0.288; // heart ≈ 0.8× the logo
-  vec2 p = (gl_FragCoord.xy - uRes * vec2(0.5, 0.30)) / scale; // same centre as before
+  float scale = uRes.y * 0.26; // heart a bit smaller than the logo
+  vec2 p = (gl_FragCoord.xy - uRes * vec2(0.5, 0.314)) / scale; // keeps the heart's centre in place
   float px = 1.2 / scale; // ~1px edges: crisp flat cartoon fills
   float t = uTime;
 
