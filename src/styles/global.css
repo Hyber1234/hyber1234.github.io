@@ -537,6 +537,6 @@ html.revealing :is(
    down (the same transition reversed, from wherever they are). */
 .split-char { text-shadow: 0 1.18em 0 currentColor; }
 html.revealed .split-char {
-  transition: transform 0.42s cubic-bezier(0.25, 0.9, 0.3, 1) calc(var(--i) * 16ms);
+  transition: transform 0.55s cubic-bezier(0.4, 0.25, 0.25, 1) calc(var(--i) * 22ms);
 }
 html.revealed .is-rolled .split-char { transform: translateY(-1.18em); }
