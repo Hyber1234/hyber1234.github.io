@@ -16,11 +16,23 @@ function ensure() {
   ctx = new AC();
   master = ctx.createGain();
   master.gain.value = MASTER;
-  // gentle limiter so overlapping hits never spike
+  // loudness control, so piles of overlapping sounds never get loud:
+  // 1) master gain ducks with the number of sounds playing (voice())
+  // 2) a compressor evens out the mix
+  // 3) a fast brick-wall limiter catches any peak that still gets through
   const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -18;
-  comp.ratio.value = 8;
-  master.connect(comp).connect(ctx.destination);
+  comp.threshold.value = -24;
+  comp.knee.value = 12;
+  comp.ratio.value = 6;
+  comp.attack.value = 0.003;
+  comp.release.value = 0.25;
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -10;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.001;
+  limiter.release.value = 0.1;
+  master.connect(comp).connect(limiter).connect(ctx.destination);
   noise = ctx.createBuffer(1, ctx.sampleRate * 0.1, ctx.sampleRate);
   const d = noise.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -31,7 +43,24 @@ const unlock = () => {
   const c = ensure();
   if (c && c.state === 'suspended') c.resume();
 };
-['pointerdown', 'keydown', 'touchstart'].forEach((t) => window.addEventListener(t, unlock, { passive: true }));
+['pointerdown', 'keydown', 'touchstart'].forEach((t) => window.addEventListener(t, unlock, { passive: true, capture: true }));
+
+/* ---------- Voice ducking: more sounds at once → each one quieter ---------- */
+let voices = 0;
+const duck = () => {
+  if (!ctx || !master) return;
+  // equal-power-ish: n sounds together are about as loud as ~1.5 sounds
+  const g = MASTER / Math.sqrt(Math.max(1, voices));
+  master.gain.setTargetAtTime(g, ctx.currentTime, 0.015);
+};
+/** Count a sound as playing for `dur` seconds (from `delay`). */
+function voice(dur: number, delay = 0) {
+  setTimeout(() => {
+    voices++;
+    duck();
+    setTimeout(() => { voices = Math.max(0, voices - 1); duck(); }, dur * 1000);
+  }, delay * 1000);
+}
 
 const ready = () => (ctx && ctx.state === 'running' && master ? ctx : null);
 
@@ -54,6 +83,7 @@ export const onGameMuteChange = (fn: (m: boolean) => void) => { muteListeners.ad
 export function playTick(delay = 0) {
   const c = ready();
   if (!c || !master || !noise) return;
+  voice(0.08, delay);
   const t = c.currentTime + delay;
   const detune = 0.96 + Math.random() * 0.08; // tiny variation so repeats don't sound robotic
 
@@ -100,6 +130,7 @@ export function playHit(strength: number, size = 0.5) {
   if (gameMuted) return;
   const c = ready();
   if (!c || !master || !noise) return;
+  voice(0.25);
   const s = Math.max(0, Math.min(1, strength));
   if (s < 0.02) return;
   const t = c.currentTime;
@@ -241,6 +272,7 @@ export function playChargeFull() {
   if (gameMuted) return;
   const c = wake();
   if (!c || !master) return;
+  voice(0.6);
   const t = c.currentTime;
   [880, 1320, 1760].forEach((f, i) => {
     const o = c.createOscillator();
@@ -265,6 +297,7 @@ export function playBoom(tier: 0 | 1 | 2 | 3 | number) {
   if (gameMuted) return;
   const c = wake();
   if (!c || !master || !longNoise) return;
+  voice(1.4);
   const t = c.currentTime;
   const T = Math.max(0, Math.min(3, Math.round(tier)));
   const bus = c.createGain();
@@ -368,6 +401,7 @@ export function playDeath(size = 0.5, delay = 0) {
   if (gameMuted) return;
   const c = wake();
   if (!c || !master || !longNoise) return;
+  voice(0.7, delay);
   const t = c.currentTime + delay;
   const s = Math.max(0, Math.min(1, size));
   const pitch = (1 + (1 - s) * 0.6) * (0.94 + Math.random() * 0.12);
@@ -411,6 +445,7 @@ export function playNuke() {
   if (gameMuted) return;
   const c = wake();
   if (!c || !master || !longNoise) return;
+  voice(3);
   const t = c.currentTime + 0.02;
 
   const bus = c.createGain();

@@ -16,7 +16,8 @@ const SCATTER = {
   FORCE: 0.28, // share of the cursor's speed passed to a letter it sweeps through
   MAX_KICK: 14, // px/frame cap on a single push
   SPIN: 0.9, // degrees of rotation per px/frame of sideways push
-  SPRING: 0.06, // pull back home per frame
+  SPRING: 0.022, // gentle pull back home per frame
+  RETURN_DAMP: 0.7, // velocity kept per frame on the way home (overdamped: eases in, no overshoot)
   HOLD: 200, // ms a knocked letter drifts to a stop before the spring pulls it home
   DAMP: 0.84, // velocity kept per frame
   EDGE: 4, // px — letters stop this far inside the card's border
@@ -81,12 +82,14 @@ export function initHero(hero: HTMLElement) {
     const now = performance.now();
     for (const l of letters) {
       // just knocked: let it glide to a stop first, then spring back home
-      if (now - l.hit > SCATTER.HOLD) {
+      const home = now - l.hit > SCATTER.HOLD;
+      if (home) {
         l.vx += -l.x * SCATTER.SPRING;
         l.vy += -l.y * SCATTER.SPRING;
         l.vr += -l.r * SCATTER.SPRING;
       }
-      l.vx *= SCATTER.DAMP; l.vy *= SCATTER.DAMP; l.vr *= SCATTER.DAMP;
+      const damp = home ? SCATTER.RETURN_DAMP : SCATTER.DAMP;
+      l.vx *= damp; l.vy *= damp; l.vr *= damp;
       l.x += l.vx; l.y += l.vy; l.r += l.vr;
       // stay inside the card: bounce softly off its edges
       const minX = box.l - l.bx, maxX = box.r - (l.bx + l.w);

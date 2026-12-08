@@ -17,8 +17,12 @@ document.querySelectorAll<HTMLButtonElement>('.playground__mute').forEach((btn) 
   };
   show(isGameMuted());
   onGameMuteChange(show);
-  // don't let a press on the button start a charge / grab in the game underneath
-  btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  // don't let a press on the button start a charge / grab in the game underneath. The
+  // physics mouse (matter-js) calls preventDefault on touchstart, which on phones cancels
+  // the tap's click — so touch/mouse down events must not reach it either.
+  for (const type of ['pointerdown', 'mousedown', 'touchstart'] as const) {
+    btn.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
+  }
   btn.addEventListener('click', () => setGameMuted(!isGameMuted()));
 });
 import { initCarousel } from './carousel';
