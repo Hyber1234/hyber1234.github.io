@@ -547,3 +547,31 @@ export function playNuke() {
     lfo.stop(at + 1.5);
   });
 }
+
+/**
+ * 8-bit blip for the About skill tags: a square-wave note that climbs one step of a major
+ * scale on every hover (C5 → C6), then starts over from the bottom.
+ */
+const SCALE = [0, 2, 4, 5, 7, 9, 11, 12]; // semitones above C5
+let blipStep = 0;
+export function playBlip() {
+  const c = ready();
+  if (!c || !master) return;
+  voice(0.18);
+  const f = 523.25 * Math.pow(2, SCALE[blipStep] / 12);
+  blipStep = (blipStep + 1) % SCALE.length;
+  const t = c.currentTime;
+  const o = c.createOscillator();
+  o.type = 'square';
+  o.frequency.setValueAtTime(f, t);
+  o.frequency.setValueAtTime(f * 2, t + 0.012); // tiny octave chirp at the start, chiptune-style
+  o.frequency.setValueAtTime(f, t + 0.03);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.12, t + 0.005);
+  g.gain.setValueAtTime(0.12, t + 0.07);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+  o.connect(g).connect(master);
+  o.start(t);
+  o.stop(t + 0.18);
+}

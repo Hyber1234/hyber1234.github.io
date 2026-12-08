@@ -22,7 +22,8 @@ const mockups = [
 ];
 // About panel — placeholder copy, replace with real details
 const about = {
-  intro: "Hi, I'm Gordan.",
+  intro: "Hi, I'm",
+  name: 'Gordan',
   lead: 'A web and UI/UX designer who likes interfaces that feel alive — clear structure first, then motion and small details that make people want to click around.',
   body: 'I design websites, product screens and design systems, and I build the interactive parts myself, so what you see in the mockup is what ships. Currently open to freelance projects and full-time roles.',
   facts: [
@@ -130,7 +131,7 @@ const socials = [
       <div class="about__photo"><img src="/about.webp" alt="Gordan Golubović" /></div>
       <div class="about__content">
         <p class="about__eyebrow about__in">About me</p>
-        <h2 class="about__title about__in">{about.intro}</h2>
+        <h2 class="about__title about__in">{about.intro} <span class="accent">{about.name}</span>.</h2>
         <p class="about__lead about__in">{about.lead}</p>
         <p class="about__body about__in">{about.body}</p>
         <dl class="about__facts about__in">
