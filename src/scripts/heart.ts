@@ -7,6 +7,7 @@
  *   - back fire: wraps the whole heart, deep blue at the roots → cyan at the tips
  *   - heart: white outline when off; on ignite it fills with white from the bottom up
  *   - front fire: brighter tongues licking up over the heart's lower edge
+ * Cartoon style: smooth two-octave noise and flat colour bands with crisp edges.
  * Lighting: fill rises first, then the fire swells up. Putting out: the fire sinks
  * first, then the fill drains. A spark burst / smoke puff (DOM) marks each click.
  */
@@ -14,7 +15,7 @@ import { isAtLeast } from './perf';
 
 const KEY = 'heart-lit';
 const SPARKS = 12;
-const RATE = { FILL: 5, FIRE: 3.2 }; // easing speeds (per second)
+const RATE = { FILL: 5, FIRE: 4.5 }; // easing speeds (per second)
 
 const VERT = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const FRAG = `
@@ -29,73 +30,75 @@ float sdHeart(vec2 p) {
   if (p.y + p.x > 1.0) return sqrt(dot2(p - vec2(0.25, 0.75))) - sqrt(2.0) / 4.0;
   return sqrt(min(dot2(p - vec2(0.0, 1.0)), dot2(p - 0.5 * max(p.x + p.y, 0.0)))) * sign(p.x - p.y);
 }
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+// teardrop: round base of radius r1 tapering to a point (r2) at height h (Inigo Quilez)
+float sdTear(vec2 p, float r1, float r2, float h) {
+  p.x = abs(p.x);
+  float b = (r1 - r2) / h, a = sqrt(1.0 - b * b), k = dot(p, vec2(-b, a));
+  if (k < 0.0) return length(p) - r1;
+  if (k > a * h) return length(p - vec2(0.0, h)) - r2;
+  return dot(p, vec2(a, b)) - r1;
 }
-float fbm(vec2 p) {
-  float v = 0.0, a = 0.5;
-  for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
-  return v;
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
 }
-
-// one layer of fire around the heart; returns (heat, alpha)
-vec2 fire(vec2 p, float t, float seed, float spread, float lift) {
-  float h = max(p.y, 0.0);
-  float n1 = fbm(vec2(p.x * 2.6 + seed, p.y * 2.0 - t * 2.3));
-  float n2 = fbm(vec2(p.x * 5.2 + seed * 2.0, p.y * 3.6 - t * 3.7));
-  // sideways wobble grows with height, so tongues sway and split
-  vec2 s = p + vec2((n1 - 0.5) * (0.18 + h * 0.55), 0.0);
-  // sample further below the higher we are: the outline is dragged up into tongues
-  s.y -= (n2 * lift + 0.04) * smoothstep(-0.3, 1.3, p.y) * uFire;
-  float d = sdHeart(s);
-  float reach = (spread + 0.26 * n1) * uFire;
-  float a = 1.0 - smoothstep(reach * 0.55, reach + 0.015, d); // solid body, crisp-ish edge
-  a *= 1.0 - smoothstep(1.35, 2.2, p.y + n1 * 0.5); // tips burn out
-  float heat = clamp(1.0 - d / (reach + 0.015), 0.0, 1.0) * (1.0 - 0.35 * smoothstep(0.6, 1.8, p.y));
-  return vec2(heat, a * step(0.001, uFire));
+// one cartoon tongue: rooted at 'base', leaning 'tilt' radians, height pulsing and its
+// body wiggling more toward the tip, so it sways and stretches like a drawn flame
+float tongue(vec2 p, vec2 base, float r, float h, float tilt, float ph, float t) {
+  vec2 q = p - base;
+  float c = cos(tilt), s = sin(tilt);
+  q = vec2(c * q.x + s * q.y, -s * q.x + c * q.y);
+  float pulse = 1.0 + 0.16 * sin(t * 5.3 + ph) + 0.08 * sin(t * 8.7 + ph * 1.7);
+  float hh = h * pulse * uFire;
+  float rr = r * 1.2 * (0.35 + 0.65 * uFire);
+  q.x -= sin(q.y * 7.0 - t * 7.0 + ph) * 0.06 * clamp(q.y / max(hh, 0.01), 0.0, 1.0);
+  return sdTear(q, rr, 0.006, max(hh, 0.02));
 }
 
 void main() {
   float scale = uRes.y * 0.36;
   vec2 p = (gl_FragCoord.xy - uRes * vec2(0.5, 0.26)) / scale;
-  float px = 1.0 / scale; // one pixel, for antialiasing
+  float px = 1.2 / scale; // ~1px edges: crisp flat cartoon fills
   float t = uTime;
 
-  vec3 deep = vec3(0.11, 0.30, 1.0), mid = vec3(0.18, 0.61, 1.0), cyan = vec3(0.31, 0.93, 1.0), hot = vec3(0.85, 0.98, 1.0);
-  vec4 col = vec4(0.0);
+  vec3 c1 = vec3(0.10, 0.30, 1.0), c2 = vec3(0.18, 0.60, 1.0), c3 = vec3(0.36, 0.92, 1.0), c4 = vec3(0.86, 0.98, 1.0);
+  float hd = sdHeart(p);
 
-  // back fire
-  vec2 b = fire(p, t, 0.0, 0.15, 1.3);
-  vec3 bc = mix(deep, mid, smoothstep(0.0, 0.35, b.x));
-  bc = mix(bc, cyan, smoothstep(0.3, 0.75, b.x));
-  bc = mix(bc, hot, smoothstep(0.85, 1.0, b.x) * 0.5);
-  col = vec4(bc * b.y, b.y);
+  // back fire: a ring of tongues around the heart, merged into one body
+  float k = 0.13;
+  float d = hd - 0.07 * uFire;
+  d = smin(d, tongue(p, vec2( 0.00, 0.72), 0.30, 1.10,  0.00, 0.0, t), k);
+  d = smin(d, tongue(p, vec2(-0.36, 0.80), 0.23, 0.78, -0.28, 1.3, t), k);
+  d = smin(d, tongue(p, vec2( 0.38, 0.78), 0.22, 0.88,  0.30, 2.6, t), k);
+  d = smin(d, tongue(p, vec2(-0.56, 0.46), 0.16, 0.56, -0.55, 3.9, t), k);
+  d = smin(d, tongue(p, vec2( 0.58, 0.50), 0.17, 0.62,  0.50, 5.1, t), k);
+  d = smin(d, tongue(p, vec2(-0.30, 0.16), 0.13, 0.46, -0.70, 0.7, t), k);
+  d = smin(d, tongue(p, vec2( 0.32, 0.20), 0.13, 0.50,  0.65, 4.4, t), k);
+  // fire only outside the heart (+ a sliver under its edge): nothing shows through
+  // while the heart is empty or draining
+  float outside = smoothstep(-0.04, -0.01, hd);
+  float on = smoothstep(0.0, 0.12, uFire);
+  float l1 = 1.0 - smoothstep(-px, px, d);
+  float l2 = 1.0 - smoothstep(-px, px, d + 0.055);
+  float l3 = 1.0 - smoothstep(-px, px, d + 0.11);
+  vec3 bc = mix(mix(c1, c2, l2), c3, l3);
+  vec4 col = vec4(bc, 1.0) * l1 * outside * on;
 
   // heart: outline when empty, white fill rising from the tip
-  float hd = sdHeart(p);
   float inside = 1.0 - smoothstep(-px, px, hd);
   float rim = 1.0 - smoothstep(0.04 - px, 0.04 + px, abs(hd + 0.02));
-  float level = uFill * 1.16; // fill height in heart units
+  float level = uFill * 1.16;
   float filled = inside * (1.0 - smoothstep(level - px, level + px, p.y));
-  float heart = max(rim, filled);
-  col = mix(col, vec4(1.0), heart);
+  col = mix(col, vec4(1.0), max(rim, filled));
 
-  // front fire: brighter tongues over the lower part of the heart
-  vec2 f = fire(p * vec2(1.0, 1.0) + vec2(0.0, 0.05), t * 1.15, 7.3, 0.0, 0.75);
-  float tongues = smoothstep(0.5, 0.62, fbm(vec2(p.x * 6.0 + 11.0, p.y * 1.8 - t * 3.2)) + 0.3 - p.y * 0.5);
-  // only around the lower half of the heart, on or just outside it
-  // a band hugging the heart's edge (a little inside, a little outside), so the tongues
-  // lick over the outline instead of tinting the whole bottom
-  float band = smoothstep(-0.07, -0.02, hd) * (1.0 - smoothstep(0.03, 0.16, hd));
-  float fa = tongues * (1.0 - smoothstep(0.1, 0.6, p.y)) * band * uFire;
-  fa = clamp(fa, 0.0, 1.0) * 0.95;
-  vec3 fc = mix(mid, mix(cyan, hot, 0.35), smoothstep(0.2, 0.9, f.x + tongues * 0.3));
-  col = mix(col, vec4(fc, 1.0), fa);
+  // front fire: two small tongues licking up over the heart's lower edge
+  float f = tongue(p, vec2(-0.24, 0.02), 0.11, 0.44, -0.18, 2.1, t * 1.1);
+  f = smin(f, tongue(p, vec2(0.22, 0.10), 0.09, 0.34, 0.22, 3.4, t * 1.1), 0.06);
+  float f1 = 1.0 - smoothstep(-px, px, f);
+  float f2 = 1.0 - smoothstep(-px, px, f + 0.05);
+  col = mix(col, vec4(mix(c3, c4, f2), 1.0), f1 * on);
 
-  gl_FragColor = vec4(col.rgb * (col.a > 0.0 ? 1.0 : 0.0), col.a);
+  gl_FragColor = col;
 }`;
 
 export function initHeart(btn: HTMLButtonElement) {
@@ -207,7 +210,7 @@ function startShader(canvas: HTMLCanvasElement, startLit: boolean, isLit: () => 
     last = now;
     const on = isLit();
     // on: fill first, then the fire swells; off: fire sinks first, then the fill drains
-    fill = ease(fill, on ? 1 : fire < 0.35 ? 0 : fill, RATE.FILL, dt);
+    fill = ease(fill, on ? 1 : fire < 0.05 ? 0 : fill, RATE.FILL, dt);
     fire = ease(fire, on ? (fill > 0.55 ? 1 : 0) : 0, RATE.FIRE, dt);
     draw(now);
     const settled = !on && fire === 0 && fill === 0;
