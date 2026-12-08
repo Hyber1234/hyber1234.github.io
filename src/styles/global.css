@@ -499,7 +499,7 @@ html.revealed .hero .split-word { overflow: visible; }
       'dvd dvd'
       'email email'
       'social social';
-    grid-template-rows: minmax(0, 0.9fr) minmax(0, 1.6fr) minmax(0, 0.95fr) minmax(0, 0.75fr) auto 48px;
+    grid-template-rows: minmax(0, 1.15fr) minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.7fr) auto 48px; /* taller hero row: readable headline */
   }
   .header { padding: 10px 16px; }
   .header__logo { width: 36px; height: 35px; }

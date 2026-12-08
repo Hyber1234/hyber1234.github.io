@@ -8,7 +8,7 @@
  */
 const FIT = {
   MAX: 61, // px — largest headline
-  MIN: 24, // px — smallest two-line size; below this it goes to one line
+  MIN: 42, // px — two lines smaller than this switch to one line (if one line is bigger)
   LINE: 1.08, // height of one line, in em (line-height 1 + a little for descenders)
 };
 const SCATTER = {
