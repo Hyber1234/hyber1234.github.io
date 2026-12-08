@@ -9,7 +9,7 @@ import { isAtLeast } from './perf';
  *    same letter rising from below.
  */
 const GLOW = {
-  SELECTOR: '.card, .socials__link, .socials__stripes',
+  SELECTOR: '.card:not(.mockups), .socials__link, .socials__stripes', // mockups have no border
   RADIUS: 240, // px — size of the light circle around the cursor
   EASE: 0.25, // smoothing per frame
 };

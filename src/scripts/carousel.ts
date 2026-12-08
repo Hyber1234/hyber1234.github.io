@@ -9,6 +9,8 @@ import { playTick } from './audio';
  */
 const AUTO_SPEED = 0.6; // px per frame (60fps) when left alone
 const FRICTION = 0.955; // momentum decay per frame (closer to 1 = longer spin)
+const TOUCH_FRICTION = 0.972; // touch flings glide longer, like native scrolling
+const TOUCH_GAIN = 1.5; // touch release speed reads low (uneven events, finger slows at lift-off)
 const RETURN = 0.03; // how fast velocity eases back to the auto drift
 const WHEEL = 0.1; // wheel delta → velocity
 const BOOST = 22; // lower = fast flicks get amplified more (non-linear)
@@ -151,17 +153,35 @@ export function initCarousel(box: HTMLElement) {
 
   /* ---------- Drag / flick ---------- */
   let lastP = 0, lastT = 0, pointerId = -1, moved = 0, rawVel = 0;
+  let touch = false; // last drag was a finger (glides longer)
   // recent finger/mouse samples — release speed is measured over the last ~100ms, which is
   // reliable for touch (whose events arrive in uneven bursts) as well as the mouse
   let samples: { p: number; t: number }[] = [];
   const releaseVelocity = () => {
     const now = performance.now();
-    const recent = samples.filter((q) => now - q.t <= 100);
+    const recent = samples.filter((q) => now - q.t <= 120);
     if (recent.length < 2) return 0;
-    const a = recent[0], b = recent[recent.length - 1];
-    const dt = b.t - a.t;
-    if (dt < 8 || now - b.t > 90) return 0; // too little data, or held still before letting go
-    return ((a.p - b.p) / dt) * 16.67; // px per 60fps frame (finger moving left/up = forward)
+    const b = recent[recent.length - 1];
+    if (now - b.t > (touch ? 140 : 90)) return 0; // held still before letting go
+    // fastest ~50ms stretch of the last moments — a finger eases off right before lifting,
+    // so averaging the whole window would undersell the flick
+    let best = 0;
+    for (let i = 0; i < recent.length - 1; i++) {
+      const a = recent[i];
+      for (let j = i + 1; j < recent.length; j++) {
+        const dt = recent[j].t - a.t;
+        if (dt < 30) continue;
+        const v = ((a.p - recent[j].p) / dt) * 16.67; // px per 60fps frame (left/up = forward)
+        if (Math.abs(v) > Math.abs(best)) best = v;
+        break;
+      }
+    }
+    if (!best) {
+      const a = recent[0], dt = b.t - a.t;
+      if (dt < 8) return 0;
+      best = ((a.p - b.p) / dt) * 16.67;
+    }
+    return touch ? best * TOUCH_GAIN : best;
   };
   const coord = (e: PointerEvent) => (horizontal ? e.clientX : e.clientY);
 
@@ -169,16 +189,21 @@ export function initCarousel(box: HTMLElement) {
     if (e.button !== 0) return;
     dragging = true;
     manual = true;
+    touch = e.pointerType !== 'mouse';
     pointerId = e.pointerId;
     lastP = coord(e);
     lastT = performance.now();
     moved = 0;
     vel = rawVel = 0;
-    samples = [{ p: lastP, t: lastT }];
+    samples = [{ p: lastP, t: e.timeStamp || lastT }];
     box.classList.add('is-dragging');
   });
   box.addEventListener('pointermove', (e) => {
     if (!dragging || e.pointerId !== pointerId) return;
+    // touch events arrive in bursts — record every coalesced sample for a true release speed
+    const evs = e.getCoalescedEvents?.() ?? [];
+    for (const ce of evs.length ? evs : [e]) samples.push({ p: coord(ce), t: ce.timeStamp || performance.now() });
+    while (samples.length > 48) samples.shift();
     const p = coord(e);
     const now = performance.now();
     const d = lastP - p;
@@ -190,8 +215,6 @@ export function initCarousel(box: HTMLElement) {
     // velocity in px/frame, smoothed so a flick carries its speed
     rawVel = rawVel * 0.5 + (d / dt) * 16.67 * 0.5;
     vel = rawVel;
-    samples.push({ p, t: now });
-    if (samples.length > 24) samples.shift();
     move(d);
     lastP = p;
     lastT = now;
@@ -214,6 +237,7 @@ export function initCarousel(box: HTMLElement) {
     if (!d) return; // let vertical wheel scroll the page on the horizontal layout
     e.preventDefault();
     manual = true;
+    touch = false;
     const px = e.deltaMode === 1 ? d * 16 : d;
     vel = clamp(vel + boost(px * WHEEL));
   }, { passive: false });
@@ -232,7 +256,7 @@ export function initCarousel(box: HTMLElement) {
     if (!dragging) {
       const target = hovering ? 0 : auto;
       // momentum fades out, then eases back into the gentle drift
-      vel = target + (vel - target) * Math.pow(FRICTION, k);
+      vel = target + (vel - target) * Math.pow(touch ? TOUCH_FRICTION : FRICTION, k);
       if (Math.abs(vel - target) < 2) vel += (target - vel) * RETURN * k;
       if (manual && Math.abs(vel - target) < 1.2) manual = false; // coast over → silent drift
       move(vel * k);

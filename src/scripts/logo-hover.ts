@@ -72,12 +72,13 @@ export async function initLogoHover(link: HTMLElement, src = '/intro.mp4') {
     // morph progress: 0 = logo, 1 = facing you. The eye runs ahead of the body.
     const p = (CLIP.LOGO - t) / (CLIP.LOGO - CLIP.FACE);
     const te = CLIP.TURNED - (CLIP.TURNED - CLIP.FACE) * span(p, SPEED.EYE);
-    const tb = CLIP.LOGO - (CLIP.LOGO - CLIP.TURNED) * span(p, SPEED.BODY);
+    const tb = CLIP.LOGO - (CLIP.LOGO - CLIP.FACE) * span(p, SPEED.BODY);
     const body = frameAt(tb), eyeFrame = frameAt(te);
-    if (tb <= CLIP.TURNED + 1e-3 || body === eyeFrame) { ctx.drawImage(eyeFrame, 0, 0); return; }
+    if (body === eyeFrame) { ctx.drawImage(eyeFrame, 0, 0); return; }
     ctx.drawImage(body, 0, 0);
     const from = eyeOf(eyeFrame), to = eyeOf(body);
     if (!from || !to) return;
+    // (the body runs through the whole clip, so it ends on the exact face frame — no snap)
     // close the body's own eye, then cut the leading eye into its crossbar
     ctx.fillStyle = '#fff';
     ctx.fillRect(to.x0 - 1, to.y0, to.x1 - to.x0 + 3, to.y1 - to.y0 + 1);

@@ -339,20 +339,17 @@ html.revealing :is(
   overflow: hidden;
   background: var(--bg); /* solid, same as the page */
   min-height: 0;
-  --fade: linear-gradient(to bottom, transparent 0, #000 22%, #000 78%, transparent 100%);
+  border: none; /* images run edge to edge, clipped by the rounded corners */
 }
 .mockups__viewport {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  -webkit-mask-image: var(--fade);
-          mask-image: var(--fade);
 }
 .mockups__track {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 0 10px;
   will-change: transform;
 }
 .mockups { touch-action: none; cursor: grab; user-select: none; }
@@ -385,7 +382,6 @@ html.revealing :is(
   height: auto; /* keep original proportions */
   flex: none;
   border-radius: 12px;
-  border: 1px solid var(--border-soft);
 }
 
 /* ---------- Email ---------- */
@@ -474,7 +470,7 @@ html.revealing :is(
   .area-email { grid-area: email; }
   .area-social { grid-area: social; height: auto; }
 
-  .mockups { --fade: linear-gradient(to right, transparent 0, #000 15%, #000 85%, transparent 100%); touch-action: pan-y; }
+  .mockups { touch-action: pan-y; }
   /* horizontal strip: pointer hangs from the top centre, pointing down */
   .mockups__pointer { --base: -90deg; top: 4px; right: auto; left: 50%; margin-top: 0; margin-left: -27px; transform-origin: 27px 12px; }
   .mockups__item { width: auto; height: 100%; } /* fill the strip height, keep proportions */
@@ -482,7 +478,6 @@ html.revealing :is(
     flex-direction: row;
     height: 100%;
     width: max-content;
-    padding: 10px 0;
   }
 }
 
