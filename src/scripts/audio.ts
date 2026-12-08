@@ -549,29 +549,33 @@ export function playNuke() {
 }
 
 /**
- * 8-bit blip for the About skill tags: a square-wave note that climbs one step of a major
- * scale on every hover (C5 → C6), then starts over from the bottom.
+ * Soft xylophone note for the About skill tags: climbs one step of a major scale on every
+ * hover (C5 → C6), then starts over from the bottom. A wooden bar = a sine fundamental
+ * plus a quick, quieter inharmonic overtone (≈3.9×) and a tiny mallet click; kept quiet.
  */
 const SCALE = [0, 2, 4, 5, 7, 9, 11, 12]; // semitones above C5
+const XYLO_VOL = 0.05;
 let blipStep = 0;
 export function playBlip() {
   const c = ready();
   if (!c || !master) return;
-  voice(0.18);
+  voice(0.5);
   const f = 523.25 * Math.pow(2, SCALE[blipStep] / 12);
   blipStep = (blipStep + 1) % SCALE.length;
   const t = c.currentTime;
-  const o = c.createOscillator();
-  o.type = 'square';
-  o.frequency.setValueAtTime(f, t);
-  o.frequency.setValueAtTime(f * 2, t + 0.012); // tiny octave chirp at the start, chiptune-style
-  o.frequency.setValueAtTime(f, t + 0.03);
-  const g = c.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.12, t + 0.005);
-  g.gain.setValueAtTime(0.12, t + 0.07);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-  o.connect(g).connect(master);
-  o.start(t);
-  o.stop(t + 0.18);
+  const partial = (freq: number, vol: number, decay: number) => {
+    const o = c.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = freq;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+    o.connect(g).connect(master!);
+    o.start(t);
+    o.stop(t + decay + 0.02);
+  };
+  partial(f, XYLO_VOL, 0.55); // the bar's ring
+  partial(f * 3.93, XYLO_VOL * 0.25, 0.09); // bright overtone, gone almost at once
+  partial(f * 9.2, XYLO_VOL * 0.08, 0.025); // mallet click
 }

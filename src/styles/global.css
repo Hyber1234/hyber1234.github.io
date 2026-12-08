@@ -752,7 +752,8 @@ html.revealed .is-rolled .split-char { transform: translateY(-1.18em); }
    Closing: everything just fades out quickly. */
 .about__in { transition: opacity 0.25s ease; }
 .about:not(.is-open) .about__in { opacity: 0; }
-.about .split-char { transform: translateY(115%); }
+/* no roll copy (text-shadow) here: tall paragraph lines would show it under each word */
+.about .split-char { transform: translateY(115%); text-shadow: none; }
 .about.is-animating:not(.is-open) .split-char { transform: none; } /* closing: just fade */
 .about.is-open .split-char {
   animation: letter-rise 650ms cubic-bezier(0.2, 0.85, 0.25, 1) both;
