@@ -20,6 +20,20 @@ const mockups = [
   '1638560928018-6b242cd81292',
   '1727157540259-51c72b9ac315',
 ];
+// About panel — placeholder copy, replace with real details
+const about = {
+  intro: "Hi, I'm Gordan.",
+  lead: 'A web and UI/UX designer who likes interfaces that feel alive — clear structure first, then motion and small details that make people want to click around.',
+  body: 'I design websites, product screens and design systems, and I build the interactive parts myself, so what you see in the mockup is what ships. Currently open to freelance projects and full-time roles.',
+  facts: [
+    { label: 'Based in', value: 'Serbia · Remote' },
+    { label: 'Experience', value: '5+ years' },
+    { label: 'Focus', value: 'Web & UI/UX' },
+    { label: 'Status', value: 'Available' },
+  ],
+  skills: ['UI design', 'UX research', 'Prototyping', 'Design systems', 'Figma', 'Motion', 'HTML / CSS', 'TypeScript'],
+  resume: '/resume.pdf',
+};
 const socials = [
   { name: 'LinkedIn', icon: 'linkedin-logo', href: 'https://www.linkedin.com/' },
   { name: 'Behance', icon: 'behance-logo', href: 'https://www.behance.net/' },
@@ -109,6 +123,30 @@ const socials = [
         </div>
       </main>
     </div>
+
+    <!-- About me: expands out of the About card to fill the screen (scripts/about.ts) -->
+    <section id="about" class="about" aria-label="About me" aria-hidden="true" inert>
+      <div class="about__bg"></div>
+      <div class="about__photo"><img src="/about.webp" alt="Gordan Golubović" /></div>
+      <div class="about__content">
+        <p class="about__eyebrow about__in">About me</p>
+        <h2 class="about__title about__in">{about.intro}</h2>
+        <p class="about__lead about__in">{about.lead}</p>
+        <p class="about__body about__in">{about.body}</p>
+        <dl class="about__facts about__in">
+          {about.facts.map((f) => (<div><dt>{f.label}</dt><dd>{f.value}</dd></div>))}
+        </dl>
+        <ul class="about__skills about__in">{about.skills.map((s) => <li>{s}</li>)}</ul>
+        <div class="about__actions about__in">
+          <a class="about__resume" href={about.resume} download="Gordan-Golubovic-Resume.pdf">
+            <Icon name="download-simple" size={18} />
+            <span>Download resume</span>
+          </a>
+          <a class="about__mail" href={`mailto:${email}`}>Get in touch</a>
+        </div>
+      </div>
+      <button class="about__close" type="button" aria-label="Close About me"><Icon name="x" size={20} /></button>
+    </section>
 
     <script src="../scripts/main.ts"></script>
   </body>

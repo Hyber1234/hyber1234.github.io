@@ -664,3 +664,107 @@ html.revealed .split-char {
   transition: transform 0.55s cubic-bezier(0.4, 0.25, 0.25, 1) calc(var(--i) * 22ms);
 }
 html.revealed .is-rolled .split-char { transform: translateY(-1.18em); }
+
+/* ---------- About me (expands out of the About card) ----------
+   about.ts animates the photo from the card's exact spot to the left side while the panel
+   grows from the card's outline to fill the screen; then the text slides in from the right. */
+.about {
+  position: fixed;
+  inset: var(--pad);
+  z-index: 50;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  pointer-events: none;
+  visibility: hidden;
+}
+.about.is-open, .about.is-animating { visibility: visible; }
+.about.is-open { pointer-events: auto; }
+.about__bg {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.about__photo {
+  position: absolute; /* placed by about.ts (left column when open) */
+  overflow: hidden;
+  border-radius: var(--radius);
+  z-index: 1;
+}
+.about__photo img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; display: block; }
+.about__content {
+  grid-column: 2;
+  position: relative;
+  z-index: 1;
+  align-self: center;
+  padding: clamp(24px, 4vw, 72px);
+  max-width: 680px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.about__eyebrow { margin: 0; font-family: var(--font-mono); font-size: 12px; color: var(--faint); }
+.about__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(34px, 4.2vw, 72px);
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.about__lead { margin: 0; font-size: clamp(17px, 1.35vw, 24px); line-height: 1.4; color: var(--text); }
+.about__body { margin: 0; font-size: 15px; line-height: 1.6; color: var(--muted); max-width: 56ch; }
+.about__facts { margin: 6px 0 0; display: grid; grid-template-columns: repeat(4, auto); gap: 14px 28px; justify-content: start; }
+.about__facts dt { font-family: var(--font-mono); font-size: 11px; color: var(--faint); margin-bottom: 4px; }
+.about__facts dd { margin: 0; font-size: 15px; font-weight: 600; }
+.about__skills { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.about__skills li { padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; color: var(--muted); }
+.about__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 8px; }
+.about__resume {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 14px 22px;
+  border-radius: 999px;
+  background: #fff; color: #0a0a0a;
+  font-weight: 600; font-size: 15px;
+  text-decoration: none;
+  transition: transform 0.2s, background 0.2s;
+}
+.about__resume:hover { background: var(--accent); }
+.about__resume:active { transform: scale(0.96); }
+.about__mail { color: var(--text); font-size: 15px; font-weight: 500; text-decoration: none; border-bottom: 1px solid var(--border); padding-bottom: 2px; transition: border-color 0.2s; }
+.about__mail:hover { border-color: var(--text); }
+.about__close {
+  position: absolute; top: 16px; right: 16px; z-index: 2;
+  width: 44px; height: 44px; border-radius: 50%;
+  display: grid; place-items: center;
+  border: 1px solid var(--border); background: transparent; color: var(--text);
+  cursor: pointer; transition: background 0.2s, color 0.2s, opacity 0.3s;
+  opacity: 0;
+}
+.about.is-open .about__close { opacity: 1; }
+.about__close:hover { background: var(--text); color: var(--bg); }
+/* text comes in from the right, one block after another (and leaves to the right) */
+.about__in {
+  opacity: 0;
+  transform: translateX(48px);
+  transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.65, 0, 0.25, 1);
+}
+.about.is-open .about__in {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.6s ease, transform 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: calc(0.32s + var(--n, 0) * 0.06s);
+}
+.about__in:nth-child(2) { --n: 1; } .about__in:nth-child(3) { --n: 2; } .about__in:nth-child(4) { --n: 3; }
+.about__in:nth-child(5) { --n: 4; } .about__in:nth-child(6) { --n: 5; } .about__in:nth-child(7) { --n: 6; }
+
+/* phones / narrow: photo on top, text below (scrolls inside the panel if needed) */
+@media (max-width: 899px) {
+  .about { grid-template-columns: 1fr; grid-template-rows: minmax(0, 0.42fr) minmax(0, 0.58fr); }
+  .about__content { grid-column: 1; grid-row: 2; align-self: stretch; overflow-y: auto; padding: 22px 20px 28px; gap: 14px; }
+  .about__facts { grid-template-columns: repeat(2, auto); }
+  .about__close { background: rgb(10 10 10 / 0.6); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .about__in, .about.is-open .about__in { transition: opacity 0.2s; transform: none; }
+}
