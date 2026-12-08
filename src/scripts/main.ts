@@ -32,7 +32,6 @@ document.querySelectorAll<HTMLButtonElement>('.playground__mute').forEach((btn) 
 });
 import { initCarousel } from './carousel';
 import { initOverscroll } from './overscroll';
-import { initLiquid } from './liquid';
 import { initFluid } from './fluid';
 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -91,7 +90,7 @@ document.querySelectorAll<HTMLElement>('.mockups').forEach(initCarousel);
   if (bg && !initFluid(bg)) {
     const fresh = bg.cloneNode() as HTMLCanvasElement; // a canvas can't switch context type
     bg.replaceWith(fresh);
-    initLiquid(fresh);
+    runShader(fresh, '/grain-gradient.glsl'); // WebGL1 fallback: the same grain gradient, without glass
   }
 }
 
@@ -112,6 +111,11 @@ const hexToVec4 = (hex: string) => {
 };
 
 const shaderSettings: Record<string, Uniforms> = {
+  '/grain-gradient.glsl': {
+    u_speed: 1.41, u_grain: 0.045, u_grainSize: 1, u_grainSpeed: 1.54, u_opacity: 0.3, u_halftone: 1, u_dotSpacing: 6.64,
+    u_c0: hexToVec4('#071414').slice(0, 3), u_c1: hexToVec4('#0C3B42').slice(0, 3), u_c2: hexToVec4('#2CB4D2').slice(0, 3),
+    u_c3: hexToVec4('#A6D6F3').slice(0, 3), u_c4: hexToVec4('#C4E1F2').slice(0, 3),
+  },
   '/diagonal-stripes.glsl': {
     u_spacing: 18.56,
     u_thickness: 0.0925,

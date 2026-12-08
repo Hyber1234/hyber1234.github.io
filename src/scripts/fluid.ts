@@ -12,6 +12,14 @@ import { fxOff } from './fx';
 
 // A quiet, ambient background: the look (ink, shading, glass) is unchanged; the motion is
 // calm — slow swirl, motion that settles quickly, and only soft, delayed reactions to input.
+// Grain gradient settings, as tuned on the canvas (bento-portfolio.pen → "Grain Gradient Background")
+const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+const BG: Record<string, number | number[]> = {
+  u_speed: 1.41, u_grain: 0.045, u_grainSize: 1, u_grainSpeed: 1.54, u_opacity: 0.3,
+  u_halftone: 1, u_dotSpacing: 6.64,
+  u_c0: hex('#071414'), u_c1: hex('#0C3B42'), u_c2: hex('#2CB4D2'), u_c3: hex('#A6D6F3'), u_c4: hex('#C4E1F2'),
+};
+
 const CONFIG = {
   PRESSURE: 0.8, // how much pressure carries over between frames
   CURL: 12, // vorticity confinement — swirliness (was 22: restless)
@@ -54,117 +62,96 @@ out vec4 fragColor;
 `;
 
 const FRAG = {
-  clear: `${HEAD}
-uniform sampler2D uTexture; uniform float value;
-void main () { fragColor = value * texture(uTexture, vUv); }`,
-
-  splat: `${HEAD}
-uniform sampler2D uTarget; uniform float aspectRatio; uniform vec3 color; uniform vec2 point; uniform float radius;
-void main () {
-  vec2 p = vUv - point.xy;
-  p.x *= aspectRatio;
-  vec3 splat = exp(-dot(p, p) / radius) * color;
-  fragColor = vec4(texture(uTarget, vUv).xyz + splat, 1.0);
-}`,
-
-  advection: `${HEAD}
-uniform sampler2D uVelocity, uSource; uniform vec2 texelSize; uniform float dt, dissipation;
-void main () {
-  vec2 coord = vUv - dt * texture(uVelocity, vUv).xy * texelSize;
-  vec4 result = texture(uSource, coord);
-  fragColor = result / (1.0 + dissipation * dt);
-}`,
-
-  divergence: `${HEAD}
-uniform sampler2D uVelocity;
-void main () {
-  float L = texture(uVelocity, vL).x;
-  float R = texture(uVelocity, vR).x;
-  float T = texture(uVelocity, vT).y;
-  float B = texture(uVelocity, vB).y;
-  vec2 C = texture(uVelocity, vUv).xy;
-  if (vL.x < 0.0) L = -C.x;
-  if (vR.x > 1.0) R = -C.x;
-  if (vT.y > 1.0) T = -C.y;
-  if (vB.y < 0.0) B = -C.y;
-  fragColor = vec4(0.5 * (R - L + T - B), 0.0, 0.0, 1.0);
-}`,
-
-  curl: `${HEAD}
-uniform sampler2D uVelocity;
-void main () {
-  float L = texture(uVelocity, vL).y;
-  float R = texture(uVelocity, vR).y;
-  float T = texture(uVelocity, vT).x;
-  float B = texture(uVelocity, vB).x;
-  fragColor = vec4(0.5 * (R - L - T + B), 0.0, 0.0, 1.0);
-}`,
-
-  vorticity: `${HEAD}
-uniform sampler2D uVelocity, uCurl; uniform float curl, dt;
-void main () {
-  float L = texture(uCurl, vL).x;
-  float R = texture(uCurl, vR).x;
-  float T = texture(uCurl, vT).x;
-  float B = texture(uCurl, vB).x;
-  float C = texture(uCurl, vUv).x;
-  vec2 force = 0.5 * vec2(abs(T) - abs(B), abs(R) - abs(L));
-  force /= length(force) + 0.0001;
-  force *= curl * C;
-  force.y *= -1.0;
-  vec2 v = texture(uVelocity, vUv).xy + force * dt;
-  fragColor = vec4(clamp(v, -1000.0, 1000.0), 0.0, 1.0);
-}`,
-
-  pressure: `${HEAD}
-uniform sampler2D uPressure, uDivergence;
-void main () {
-  float L = texture(uPressure, vL).x;
-  float R = texture(uPressure, vR).x;
-  float T = texture(uPressure, vT).x;
-  float B = texture(uPressure, vB).x;
-  float div = texture(uDivergence, vUv).x;
-  fragColor = vec4((L + R + B + T - div) * 0.25, 0.0, 0.0, 1.0);
-}`,
-
-  gradientSubtract: `${HEAD}
-uniform sampler2D uPressure, uVelocity;
-void main () {
-  float L = texture(uPressure, vL).x;
-  float R = texture(uPressure, vR).x;
-  float T = texture(uPressure, vT).x;
-  float B = texture(uPressure, vB).x;
-  vec2 v = texture(uVelocity, vUv).xy - vec2(R - L, T - B);
-  fragColor = vec4(v, 0.0, 1.0);
-}`,
-
-  // Ink is treated as the height of a black, glossy liquid surface.
-  // Ink is treated as the height of a black, glossy liquid surface.
-  // Glass panels (header, hero) refract, blur and catch light from the liquid behind them.
-  // the liquid surface, shaded once per frame into a texture; the display pass and every
-  // glass blur tap read this texture (1 fetch per tap instead of re-shading: 5 fetches)
+  // the background itself, drawn once per frame into the surface texture (the display pass
+  // composites it and every frosted-glass tap samples it)
   surface: `${HEAD}
-uniform sampler2D uTexture; uniform vec2 dyeTexel;
-vec3 shade (vec2 uv) {
-  // wide, soft gradient so the surface reads as smooth rolling liquid, not fine streaks
-  vec2 o = dyeTexel * 3.0;
-  float c = texture(uTexture, uv).r;
-  float l = texture(uTexture, uv - vec2(o.x, 0.0)).r;
-  float r = texture(uTexture, uv + vec2(o.x, 0.0)).r;
-  float t = texture(uTexture, uv + vec2(0.0, o.y)).r;
-  float b = texture(uTexture, uv - vec2(0.0, o.y)).r;
-  vec3 n = normalize(vec3((l - r) * 2.2, (b - t) * 2.2, 1.0));
-  vec3 L = normalize(vec3(-0.4, 0.55, 0.75));
-  float spec = pow(max(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 0.0), 10.0);
-  float rim = pow(1.0 - n.z, 1.2);
-  vec3 col = vec3(0.016, 0.016, 0.02);
-  col += smoothstep(0.0, 1.2, c) * 0.06;   // ink body: lifted just off black
-  col += spec * 0.42 * vec3(0.93, 0.96, 1.0);
-  col += rim * 0.16;
-  return col;
-}
+// Grain gradient (designed in bento-portfolio.pen → shaders/grain-gradient.glsl): slow
+// soft lobes in a swirling medium, coloured through a teal heatmap, a 45° halftone screen
+// and temporally coherent film grain. Sizes (dots, grain) are in CSS px via uPx.
+uniform vec2 u_resolution; uniform float u_time; uniform float uPx;
+uniform float u_speed, u_grain, u_grainSpeed, u_halftone, u_dotSpacing, u_opacity, u_grainSize;
+uniform vec3 u_c0, u_c1, u_c2, u_c3, u_c4;
 
-void main () { fragColor = vec4(shade(vUv), 1.0); }`,
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float hq(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+}
+vec3 heat(float v){
+  v = max(v, 0.0);
+  vec3 c = mix(u_c0, u_c1, smoothstep(0.04, 0.30, v));
+  c = mix(c, u_c2, smoothstep(0.24, 0.75, v));
+  c = mix(c, u_c3, smoothstep(0.7, 1.35, v));
+  c = mix(c, u_c4, smoothstep(1.25, 2.1, v));
+  return c;
+}
+float lobe(vec2 p, vec2 c, float r, float seed, float t){
+  vec2 d = p - c;
+  float len = length(d) + 1e-4;
+  vec2 dir = d / len;
+  float wob = vnoise(dir * 1.4 + vec2(seed * 7.3 + t * 0.9, seed * 3.1 - t * 0.7)) - 0.5;
+  wob += 0.3 * (vnoise(dir * 2.2 + vec2(seed * 2.9 - t * 1.3, t * 1.1)) - 0.5);
+  float re = r * (1.0 + 0.42 * wob);
+  return exp(-(len * len) / (re * re));
+}
+float grainVal(vec2 g, float i){
+  i = mod(i, 997.0);
+  return hq(g + i * vec2(17.13, 31.71)) + hq(g + vec2(57.31, 113.97) + i * vec2(23.91, 11.37)) - 1.0;
+}
+void main(){
+  vec2 css = gl_FragCoord.xy / uPx; // this pixel in CSS px
+  float asp = u_resolution.x / u_resolution.y;
+  vec2 uv = gl_FragCoord.xy / u_resolution;
+  uv.y = 1.0 - uv.y;
+  vec2 p = vec2(uv.x * asp, uv.y);
+  float t = u_time * 0.035 * u_speed;
+
+  vec2 q = p * 1.2;
+  vec2 w1 = vec2(vnoise(q + vec2(0.0, t * 0.7)), vnoise(q + vec2(4.1 - t * 0.6, 3.3)));
+  vec2 w2 = vec2(vnoise(q * 2.0 + w1 * 1.6 + t * 0.4), vnoise(q * 2.0 + w1 * 1.6 + 7.7 - t * 0.35));
+  vec2 wp = p + (w1 - 0.5) * 0.42 + (w2 - 0.5) * 0.12;
+
+  float D = 0.0;
+  for (int i = 0; i < 6; i++){
+    float fi = float(i);
+    float h = hash(vec2(fi, 3.7));
+    vec2 c = vec2(asp * (0.5 + 0.46 * sin(t * (0.55 + 0.2 * h) + fi * 2.4)),
+                  0.5 + 0.44 * cos(t * (0.45 + 0.15 * hash(vec2(fi, 9.2))) + fi * 1.7));
+    float a = fi * 1.9 + t * (0.6 + 0.3 * h);
+    float reach = (0.05 + 0.13 * (0.5 + 0.5 * sin(t * (0.8 + 0.3 * h) + fi * 2.2)));
+    vec2 o = vec2(cos(a), sin(a)) * reach;
+    float r = (0.17 + 0.08 * h) * (1.0 + 0.15 * sin(t * 1.1 + fi * 1.3));
+    D += lobe(wp, c + o, r, fi, t);
+    D += lobe(wp, c - o, r * (0.75 + 0.2 * h), fi + 11.0, t);
+  }
+  D += (vnoise(wp * 3.0 + vec2(t, -t)) - 0.5) * 0.12 * smoothstep(0.05, 0.5, D);
+  vec3 colr = heat(D);
+
+  float cell = max(u_dotSpacing, 2.0);
+  vec2 hp = mat2(0.7071, -0.7071, 0.7071, 0.7071) * css / cell;
+  float dist = length(fract(hp) - 0.5);
+  float lum = dot(colr, vec3(0.299, 0.587, 0.114));
+  float rad = sqrt(clamp(lum, 0.0, 1.0)) * 0.72;
+  float aa = 0.75 / (cell * uPx);
+  float dotm = 1.0 - smoothstep(rad - aa, rad + aa, dist);
+  vec3 base = mix(u_c0, colr, 0.3);
+  vec3 ht = mix(base, min(colr * 1.12, vec3(1.0)), dotm);
+  colr = mix(colr, ht, u_halftone);
+
+  vec2 g = floor(css / max(u_grainSize, 1.0));
+  float ph = hq(g + 9.1) + vnoise(css * 0.004 + u_time * 0.03) * 1.5;
+  float tt = u_time * u_grainSpeed + ph;
+  float i0 = floor(tt);
+  float f = smoothstep(0.0, 1.0, fract(tt));
+  float n = mix(grainVal(g, i0), grainVal(g, i0 + 1.0), f) / sqrt((1.0 - f) * (1.0 - f) + f * f);
+
+  colr = clamp(colr + n * u_grain, 0.0, 1.0);
+  vec3 bg = clamp(u_c0 + n * u_grain, 0.0, 1.0);
+  fragColor = vec4(mix(bg, colr, u_opacity), 1.0);
+}
+`,
 
   display: `${HEAD}
 uniform float aspectRatio;
@@ -236,8 +223,6 @@ void main () {
     col = mix(col, glass, aa * alpha);
   }
 
-  vec2 sc = vUv - 0.5;
-  col *= 1.0 - dot(sc, sc) * 0.9;        // vignette
   fragColor = vec4(col, 1.0);
 }`,
 };
@@ -337,18 +322,10 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     return aspect > 1 ? { w: max, h: min } : { w: min, h: max };
   };
 
-  let velocity: DoubleFBO, dye: DoubleFBO, pressure: DoubleFBO, divergence: FBO, curl: FBO, surface: FBO;
+  let surface: FBO;
   const initFramebuffers = () => {
+    // only the background texture is needed now (the fluid simulation's grids are gone)
     surface = createFBO(gl.drawingBufferWidth, gl.drawingBufferHeight);
-    // the dye (ink) grid never needs more texels than the canvas has pixels: on phones
-    // (canvas ≈ 390 px wide) a 512 dye grid was 1.7× the screen's pixels in every dye pass
-    const short = Math.min(gl.drawingBufferWidth, gl.drawingBufferHeight);
-    const s = res(Math.min(k.sim, short)), d = res(Math.min(k.dye, short));
-    velocity = createDouble(s.w, s.h);
-    dye = createDouble(d.w, d.h);
-    pressure = createDouble(s.w, s.h);
-    divergence = createFBO(s.w, s.h);
-    curl = createFBO(s.w, s.h);
   };
 
   /* ---------- Size ---------- */
@@ -360,7 +337,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     // (collapsing address bar), which would misalign the glass panels
     const w = Math.max(1, Math.round(canvas.clientWidth * s));
     const h = Math.max(1, Math.round(canvas.clientHeight * s));
-    if (canvas.width === w && canvas.height === h && velocity && !dirty) return;
+    if (canvas.width === w && canvas.height === h && surface && !dirty) return;
     dirty = false;
     canvas.width = w;
     canvas.height = h;
@@ -368,106 +345,6 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   };
   resize();
   window.addEventListener('resize', () => resize());
-
-  /* ---------- Splats ---------- */
-  const aspect = () => canvas.width / canvas.height;
-  const splat = (x: number, y: number, dx: number, dy: number, ink: number, radiusScale = 1) => {
-    P.splat.use();
-    gl.uniform1i(P.splat.u.uTarget, velocity.read.attach(0));
-    gl.uniform1f(P.splat.u.aspectRatio, aspect());
-    gl.uniform2f(P.splat.u.point, x, y);
-    gl.uniform3f(P.splat.u.color, dx, dy, 0);
-    let r = (CONFIG.SPLAT_RADIUS / 100) * radiusScale;
-    if (aspect() > 1) r *= aspect();
-    gl.uniform1f(P.splat.u.radius, r);
-    blit(velocity.write);
-    velocity.swap();
-
-    gl.uniform1i(P.splat.u.uTarget, dye.read.attach(0));
-    gl.uniform3f(P.splat.u.color, ink, ink, ink);
-    blit(dye.write);
-    dye.swap();
-  };
-  const randomSplat = (strength = 1, force = strength) => {
-    const a = Math.random() * Math.PI * 2;
-    const f = (300 + Math.random() * 500) * force;
-    splat(Math.random(), Math.random(), Math.cos(a) * f, Math.sin(a) * f, 0.9 * strength, 2.2);
-  };
-
-  /* ---------- Input ---------- */
-  const pointer = { x: 0, y: 0, px: 0, py: 0, moved: false, has: false };
-  // raw coordinates only; converted once per frame (no layout reads inside input events)
-  let rawX = 0, rawY = 0, rawMoved = false, rawTouch = false;
-  window.addEventListener('pointermove', (e) => { rawX = e.clientX; rawY = e.clientY; rawMoved = true; rawTouch = e.pointerType === 'touch'; }, { passive: true });
-  const rawClicks: { x: number; y: number; s: number }[] = [];
-  const clicks: { x: number; y: number; s: number }[] = [];
-  window.addEventListener('pointerdown', (e) => { rawClicks.push({ x: e.clientX, y: e.clientY, s: e.pointerType === 'touch' ? CONFIG.TOUCH : 1 }); }, { passive: true });
-  // the smoothed cursor the liquid actually reacts to
-  const soft = { x: 0, y: 0, ready: false, touch: 1 };
-
-  const correctDx = (d: number) => (aspect() < 1 ? d * aspect() : d);
-  const correctDy = (d: number) => (aspect() > 1 ? d / aspect() : d);
-
-  /* ---------- Simulation step ---------- */
-  const step = (dt: number) => {
-    gl.disable(gl.BLEND);
-
-    P.curl.use();
-    gl.uniform2f(P.curl.u.texelSize, ...velocity.texel);
-    gl.uniform1i(P.curl.u.uVelocity, velocity.read.attach(0));
-    blit(curl);
-
-    P.vorticity.use();
-    gl.uniform2f(P.vorticity.u.texelSize, ...velocity.texel);
-    gl.uniform1i(P.vorticity.u.uVelocity, velocity.read.attach(0));
-    gl.uniform1i(P.vorticity.u.uCurl, curl.attach(1));
-    gl.uniform1f(P.vorticity.u.curl, CONFIG.CURL);
-    gl.uniform1f(P.vorticity.u.dt, dt);
-    blit(velocity.write);
-    velocity.swap();
-
-    P.divergence.use();
-    gl.uniform2f(P.divergence.u.texelSize, ...velocity.texel);
-    gl.uniform1i(P.divergence.u.uVelocity, velocity.read.attach(0));
-    blit(divergence);
-
-    P.clear.use();
-    gl.uniform1i(P.clear.u.uTexture, pressure.read.attach(0));
-    gl.uniform1f(P.clear.u.value, CONFIG.PRESSURE);
-    blit(pressure.write);
-    pressure.swap();
-
-    P.pressure.use();
-    gl.uniform2f(P.pressure.u.texelSize, ...velocity.texel);
-    gl.uniform1i(P.pressure.u.uDivergence, divergence.attach(0));
-    for (let i = 0; i < k.iter; i++) {
-      gl.uniform1i(P.pressure.u.uPressure, pressure.read.attach(1));
-      blit(pressure.write);
-      pressure.swap();
-    }
-
-    P.gradientSubtract.use();
-    gl.uniform2f(P.gradientSubtract.u.texelSize, ...velocity.texel);
-    gl.uniform1i(P.gradientSubtract.u.uPressure, pressure.read.attach(0));
-    gl.uniform1i(P.gradientSubtract.u.uVelocity, velocity.read.attach(1));
-    blit(velocity.write);
-    velocity.swap();
-
-    P.advection.use();
-    gl.uniform2f(P.advection.u.texelSize, ...velocity.texel);
-    gl.uniform1i(P.advection.u.uVelocity, velocity.read.attach(0));
-    gl.uniform1i(P.advection.u.uSource, velocity.read.attach(0));
-    gl.uniform1f(P.advection.u.dt, dt);
-    gl.uniform1f(P.advection.u.dissipation, CONFIG.VELOCITY_DISSIPATION);
-    blit(velocity.write);
-    velocity.swap();
-
-    gl.uniform1i(P.advection.u.uVelocity, velocity.read.attach(0));
-    gl.uniform1i(P.advection.u.uSource, dye.read.attach(1));
-    gl.uniform1f(P.advection.u.dissipation, CONFIG.DENSITY_DISSIPATION);
-    blit(dye.write);
-    dye.swap();
-  };
 
   /* ---------- Glass panels ----------
      Boxes are read every frame (panels move with scroll, overscroll and transitions) —
@@ -539,8 +416,13 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     const q1 = still ? null : pBegin('surface');
     if (!still) {
     P.surface.use();
-    gl.uniform2f(P.surface.u.dyeTexel, ...dye.texel);
-    gl.uniform1i(P.surface.u.uTexture, dye.read.attach(0));
+    gl.uniform2f(P.surface.u.u_resolution, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.uniform1f(P.surface.u.uPx, gl.drawingBufferWidth / Math.max(1, vw));
+    gl.uniform1f(P.surface.u.u_time, bgTime);
+    for (const [name, v] of Object.entries(BG)) {
+      const loc = P.surface.u[name];
+      if (loc) Array.isArray(v) ? gl.uniform3fv(loc, v) : gl.uniform1f(loc, v);
+    }
     blit(surface);
     }
     pEnd(q1);
@@ -590,9 +472,8 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   let first = true;
   let raf = 0;
   let last = performance.now();
-  let simAcc = 0;
-  let ambient = 0;
-  for (let i = 0; i < 6; i++) randomSplat(1.2, 0.5);
+  // clock starts at a random point so each visit opens on a different arrangement
+  let bgTime = 40 + Math.random() * 400;
 
   const frame = (now: number) => {
     if (fxOff('fluid')) { last = now; raf = requestAnimationFrame(frame); return; }
@@ -604,51 +485,8 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     let q: WebGLQuery | null = null;
     if (timing) { q = gl.createQuery(); gl.beginQuery(timer!.TIME_ELAPSED_EXT, q!); }
 
-    // input, converted here once per frame
-    if (rawMoved || rawClicks.length) {
-      const c = canvas.getBoundingClientRect();
-      const uv = (x: number, y: number) => ({ x: (x - c.left) / c.width, y: 1 - (y - c.top) / c.height });
-      if (rawMoved) {
-        rawMoved = false;
-        const p = uv(rawX, rawY);
-        if (!pointer.has) { pointer.px = p.x; pointer.py = p.y; pointer.has = true; }
-        pointer.x = p.x; pointer.y = p.y; pointer.moved = true;
-        soft.touch = rawTouch ? CONFIG.TOUCH : 1;
-        if (!soft.ready) { soft.x = p.x; soft.y = p.y; soft.ready = true; }
-      }
-      while (rawClicks.length) { const r = rawClicks.shift()!; clicks.push({ ...uv(r.x, r.y), s: r.s }); }
-    }
-    // the liquid follows a smoothed cursor: it trails the real one and eases in, so motion
-    // reaches the background gradually instead of as an immediate, sharp wake
-    if (soft.ready) {
-      const ease = 1 - Math.exp(-CONFIG.POINTER_EASE * dt);
-      const cap = (v: number) => Math.max(-CONFIG.MAX_MOVE, Math.min(CONFIG.MAX_MOVE, v));
-      const dx = correctDx(cap((pointer.x - soft.x) * ease));
-      const dy = correctDy(cap((pointer.y - soft.y) * ease));
-      soft.x += (pointer.x - soft.x) * ease;
-      soft.y += (pointer.y - soft.y) * ease;
-      if (Math.abs(dx) + Math.abs(dy) > 0.00015) {
-        const f = CONFIG.SPLAT_FORCE * soft.touch;
-        splat(soft.x, soft.y, dx * f, dy * f, CONFIG.MOVE_INK * soft.touch);
-      }
-      pointer.moved = false;
-    }
-    while (clicks.length) {
-      const c = clicks.shift()!;
-      // a click: an outward burst in several directions + a blob of ink
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + Math.random() * 0.5;
-        const f = CONFIG.CLICK_FORCE * c.s;
-        splat(c.x + Math.cos(a) * 0.01, c.y + Math.sin(a) * 0.01, Math.cos(a) * f, Math.sin(a) * f, (CONFIG.CLICK_INK / 6) * c.s, 0.8);
-      }
-    }
-    if (!reduceMotion) {
-      ambient += dt;
-      if (ambient > CONFIG.AMBIENT_EVERY) { ambient = 0; randomSplat(0.95, 0.6 * CONFIG.AMBIENT_FORCE); } // less often, same ink per second
-      // on struggling GPUs the simulation may run below the display rate; rendering stays per frame
-      simAcc += dt;
-      if ((!k.simHz || simAcc >= 1 / k.simHz - 0.002) && !fxOff('sim')) { const qs = pBegin('sim'); step(Math.min(simAcc, 1 / 20)); pEnd(qs); simAcc = 0; }
-    }
+    // the background drifts on its own clock (stopped while frozen / reduced motion)
+    if (!reduceMotion && !fxOff('sim')) bgTime += dt;
     render();
     if (q) { gl.endQuery(timer!.TIME_ELAPSED_EXT); pending.push(q); }
     pollTimer();
@@ -658,9 +496,9 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     raf = frozen ? 0 : requestAnimationFrame(frame);
   };
   onKnobs((next) => {
-    const rebuild = next.sim !== k.sim || next.dye !== k.dye || next.scale !== k.scale;
+    const rebuild = next.scale !== k.scale;
     k = next;
-    if (rebuild && !first) { dirty = true; resize(); for (let i = 0; i < 6; i++) randomSplat(1.2, 0.5); }
+    if (rebuild && !first) { dirty = true; resize(); }
     const wasFrozen = frozen;
     frozen = k.frozen;
     if (wasFrozen && !frozen && !raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); }
@@ -693,7 +531,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   if (needsCalibration() && !reduceMotion) {
     const px = new Uint8Array(4);
     const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    const time = (n: number) => { sync(); const t = performance.now(); for (let i = 0; i < n; i++) { step(1 / 60); render(); } sync(); return (performance.now() - t) / n; };
+    const time = (n: number) => { sync(); const t = performance.now(); for (let i = 0; i < n; i++) { bgTime += 1 / 60; render(); } sync(); return (performance.now() - t) / n; };
     const BUDGET = 8; // ms of GPU work per frame we allow the background at 60 fps
     time(1); // warm-up (shader compile, first texture uploads)
     const ms0 = time(3);

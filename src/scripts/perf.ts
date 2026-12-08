@@ -48,7 +48,7 @@ export function knobsFor(gpu: number, cpu: number): Knobs {
     sim: gpu >= 4 ? 64 : gpu >= 3 ? 96 : 128,
     dye: gpu >= 4 ? 256 : gpu >= 3 ? 384 : 512,
     iter: gpu >= 4 ? 8 : gpu >= 2 ? 10 : gpu >= 1 ? 14 : 20,
-    scale: gpu >= 4 ? 0.3 : gpu >= 3 ? 0.35 : gpu >= 2 ? 0.4 : 0.5,
+    scale: gpu >= 4 ? 0.4 : gpu >= 3 ? 0.5 : gpu >= 2 ? 0.6 : 0.75, // background render density (× min(dpr, 2)); grain needs ~1 px
     frost: gpu >= 3 ? 8 : gpu >= 1 ? 16 : 24,
     simHz: gpu >= 4 ? 30 : 0,
     frozen: gpu >= 5,
