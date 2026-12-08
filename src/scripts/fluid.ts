@@ -372,6 +372,8 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   let stylesLiveUntil = performance.now() + 3000;
   const stylesLive = (ms: number) => { stylesLiveUntil = Math.max(stylesLiveUntil, performance.now() + ms); };
   window.addEventListener('viewchange', () => stylesLive(2600));
+  // page-level class changes (intro → reveal phases, view classes) can change what's visible
+  new MutationObserver(() => stylesLive(2600)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('scroll', () => stylesLive(1300), { capture: true, passive: true });
   window.addEventListener('resize', () => { radius.clear(); stylesLive(500); });
   const frostNorm = (t: number) => 1 / (0.1 + 8 * (0.045 + (t >= 16 ? 0.04 : 0) + (t >= 24 ? 0.0275 : 0)));

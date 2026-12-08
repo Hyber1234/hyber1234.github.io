@@ -225,7 +225,7 @@ function drawBorders() {
     const cs = getComputedStyle(el);
     const radius = parseFloat(cs.borderTopLeftRadius) || 0;
     // real borders are transparent until the draw-in finishes, so use the theme's border colour
-    const color = getComputedStyle(document.documentElement).getPropertyValue('--border').trim() || '#ffffff40';
+    const color = getComputedStyle(document.documentElement).getPropertyValue('--intro-stroke').trim() || '#ffffff40';
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('class', 'reveal-border');
@@ -270,8 +270,9 @@ function reveal(onContent: () => void) {
   const layer = drawBorders();
 
   window.setTimeout(() => {
-    // 2) images + text (real borders come back exactly as the drawn ones complete)
-    layer.remove();
+    // 2) images + text; the drawn outlines fade away (the site has no strokes)
+    layer.classList.add('is-leaving');
+    window.setTimeout(() => layer.remove(), 650);
     root.classList.remove('drawing');
     root.classList.add('revealing');
     onContent();

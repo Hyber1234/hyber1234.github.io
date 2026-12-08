@@ -2,9 +2,11 @@
   --bg: #0a0a0a;
   --card: #111114;
   --inset: #18181c;
-  --border: #ffffff40;
-  --border-hover: #ffffffb3;
-  --border-soft: #ffffff14;
+  /* no strokes anywhere: every outline uses these, so they're simply transparent */
+  --border: transparent;
+  --border-hover: transparent;
+  --border-soft: transparent;
+  --intro-stroke: #ffffff40; /* the intro's drawn outlines (they fade away afterwards) */
   --text: #f2f2f0;
   --muted: #ffffff80;
   --faint: #ffffff4d;
@@ -454,7 +456,7 @@ html.revealed .hero .split-word { overflow: visible; }
 .mockups {
   position: relative;
   overflow: hidden;
-  background: var(--bg); /* solid, same as the page */
+  background: transparent; /* no container colour: the images sit straight on the background */
   min-height: 0;
   border: none; /* images run edge to edge, clipped by the rounded corners */
 }
@@ -1048,3 +1050,8 @@ html.perf-wave-lite .wave.is-waved:not(.wave-words) .split-word {
 
 /* project → home hand-off: the home page waits, hidden, until the hero photo has landed */
 html.home-holding .grid { opacity: 0; visibility: hidden; transition: none; }
+
+/* Projects → home: the banner's text leaves at once, so the shrinking banner carries no text */
+.projects:not(.is-open) .projects__banner-text { opacity: 0; transition: opacity 0.12s ease; }
+/* intro outlines: drawn in, then fade away (there are no real borders to hand over to) */
+.reveal-layer.is-leaving { opacity: 0; transition: opacity 0.6s ease; }
