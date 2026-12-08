@@ -1,0 +1,263 @@
+---
+/**
+ * The whole site is one shell: the bento home, and on top of it the Projects panel, the
+ * About panel and the project views. index.astro and every /projects/<slug>/ page render
+ * this same shell (a project page simply starts with that project open), and
+ * scripts/router.ts moves between views in place — no reloads, the shader keeps running.
+ */
+import '../styles/global.css';
+import Icon from './Icon.astro';
+import NavCard from './NavCard.astro';
+import HeartFire from './HeartFire.astro';
+import { projects } from '../data/projects';
+import logoRaw from '../logo.svg?raw';
+
+interface Props { project?: string }
+const { project: openProject } = Astro.props;
+const current = projects.find((p) => p.slug === openProject);
+
+const logo = logoRaw.replace(/fill="#[0-9a-fA-F]+"/g, 'fill="currentColor"').replace(/\s(width|height)="[^"]*"/g, '');
+
+const email = 'gordangolubovic007@gmail.com';
+const u = (id: string, w = 900) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=80`;
+// Mockups render at their true pixel size (object-fit: none), so serve a fixed width + a 2x version.
+const MOCKUP_W = 600;
+const mockups = [
+  '1740591834802-9926770cd1c2',
+  '1502882705085-fd1fd2ecefd0',
+  '1707209598587-e290ed839139',
+  '1727488962280-9475bc6d43f9',
+  '1663153204592-24da1124205f',
+  '1638560928018-6b242cd81292',
+  '1727157540259-51c72b9ac315',
+];
+// About panel — placeholder copy, replace with real details
+const about = {
+  intro: "Hi, I'm",
+  name: 'Gordan',
+  lead: 'A web and UI/UX designer who likes interfaces that feel alive — clear structure first, then motion and small details that make people want to click around.',
+  body: 'I design websites, product screens and design systems, and I build the interactive parts myself, so what you see in the mockup is what ships. Currently open to freelance projects and full-time roles.',
+  facts: [
+    { label: 'Based in', value: 'Serbia · Remote' },
+    { label: 'Experience', value: '5+ years' },
+    { label: 'Focus', value: 'Web & UI/UX' },
+    { label: 'Status', value: 'Available' },
+  ],
+  skills: ['UI design', 'UX research', 'Prototyping', 'Design systems', 'Figma', 'Motion', 'HTML / CSS', 'TypeScript'],
+  resume: '/resume.pdf',
+};
+const projectsCover = u('1629491697456-40512d7c8828');
+const socials = [
+  { name: 'LinkedIn', icon: 'linkedin-logo', href: 'https://www.linkedin.com/' },
+  { name: 'Behance', icon: 'behance-logo', href: 'https://www.behance.net/' },
+  { name: 'Instagram', icon: 'instagram-logo', href: 'https://www.instagram.com/' },
+];
+---
+<html lang="en" class={current ? 'view-open view-project skip-intro revealed logo-landed' : 'intro'}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=JetBrains+Mono&family=Press+Start+2P&family=Syne:wght@700&display=swap" rel="stylesheet" />
+    <title>{current ? `${current.title} — Gordan Golubović` : 'Gordan Golubović — Web & UI/UX Designer'}</title>
+    <!-- arriving on /#about or /#projects: open that view straight away, no intro or home first -->
+    <script is:inline>
+      (function () {
+        var h = location.hash, c = document.documentElement.classList;
+        if ((h === '#about' || h === '#projects') && location.pathname === '/') {
+          c.remove('intro');
+          c.add('view-open', 'view-' + h.slice(1), 'skip-intro', 'revealed', 'logo-landed');
+        }
+      })();
+    </script>
+    <meta name="description" content="Portfolio of Gordan Golubović, web and UI/UX designer." />
+  </head>
+  <body>
+    <div class="intro-overlay" aria-hidden="true">
+      <video class="intro-overlay__video" src="/intro.mp4" muted playsinline preload="auto"></video>
+    </div>
+    <p class="overscroll-msg" aria-hidden="true">Nothing down here :P</p>
+    <div class="page">
+      <!-- inside the page so the glass panels it draws move with the cards (overscroll
+           bounce / stretch on phones moves the page, not a fixed layer) -->
+      <canvas class="liquid-bg" aria-hidden="true"></canvas>
+      <header id="header" class="card header">
+        <a href="/" class="header__logo" aria-label="Home" set:html={logo} />
+        <nav class="header__nav" aria-label="Sections">
+          <a href="/#projects" class="header__link" data-view="projects">Projects</a>
+          <a href="/#about" class="header__link" data-view="about">About</a>
+          <HeartFire />
+        </nav>
+      </header>
+
+      <main id="bento-grid" class="grid">
+        <div class="col col--left">
+          <NavCard class="area-about" title="About me" href="/#about" image="/about.webp" position="center bottom" />
+          <section id="playground" class="card playground area-dvd" aria-label="Logo playground: drag and throw the logos">
+            <canvas class="playground__fx" aria-hidden="true"></canvas>
+            <span class="playground__score" aria-live="polite">000</span>
+            <button class="playground__mute" type="button" aria-label="Mute game sounds" aria-pressed="false">
+              <span class="playground__mute-on"><Icon name="speaker-high" size={16} /></span>
+              <span class="playground__mute-off"><Icon name="speaker-slash" size={16} /></span>
+            </button>
+            {Array.from({ length: 15 }, () => <span class="playground__logo" set:html={logo} />)}
+          </section>
+        </div>
+
+        <div class="col col--middle">
+          <section id="hero" class="card hero area-hero">
+            <p class="hero__eyebrow">Gordan Golubović</p>
+            <h1 class="hero__headline"><span class="hero__accent">Web <span class="hero__amp">&amp;</span> UI/UX</span><br /> Designer</h1>
+          </section>
+          <NavCard class="area-proj" title="Projects" href="/#projects" image={projectsCover} />
+        </div>
+
+        <div class="col col--right">
+          <section id="mockups" class="card mockups area-mock" aria-label="Mockups">
+            <div class="mockups__viewport"><div class="mockups__track">
+              {[...mockups, ...mockups].map((src, i) => (
+                <img class="mockups__item" src={u(src, MOCKUP_W)} srcset={`${u(src, MOCKUP_W)} 1x, ${u(src, MOCKUP_W * 2)} 2x`} alt="" draggable="false" aria-hidden={i >= mockups.length ? 'true' : undefined} />
+              ))}
+            </div></div>
+            <span class="mockups__pointer" aria-hidden="true">
+              <svg viewBox="0 0 36 24" width="36" height="24"><path d="M2.5 12c0-1.5 1-2.6 2.3-3.1L27 1.4C30.9.1 34 2.9 34 6.6v10.8c0 3.7-3.1 6.5-7 5.2L4.8 15.1C3.5 14.6 2.5 13.5 2.5 12Z" /><circle cx="27" cy="12" r="2.6" /></svg>
+            </span>
+          </section>
+
+          <div class="email area-email">
+            <Icon name="envelope-simple" size={18} />
+            <a class="email__address" href={`mailto:${email}`}>{email}</a>
+            <button class="email__copy" type="button" data-copy={email} aria-label="Copy email address">
+              <span class="email__icon email__icon--copy"><Icon name="copy" size={16} /></span>
+              <span class="email__icon email__icon--done"><Icon name="check" size={16} /></span>
+            </button>
+          </div>
+
+          <nav class="socials area-social" aria-label="Social links">
+            {socials.map((s) => (
+              <a class="socials__link" href={s.href} target="_blank" rel="noopener" aria-label={s.name}>
+                <Icon name={s.icon} size={24} />
+              </a>
+            ))}
+            <canvas class="socials__stripes" data-shader="/diagonal-stripes.glsl" aria-hidden="true"></canvas>
+          </nav>
+        </div>
+      </main>
+    </div>
+
+    <!-- Projects: the Projects card grows up into a banner under the header, the project
+         cards rise in below it (scripts/projects-panel.ts) -->
+    <section id="projects" class="projects" aria-label="Projects" aria-hidden="true" inert>
+      <div class="projects__banner">
+        <img src={projectsCover} alt="" />
+        <div class="projects__banner-text">
+          <p class="projects__eyebrow">Selected work · 2023 — 2025</p>
+          <h2 class="projects__title">Projects</h2>
+        </div>
+      </div>
+      <div class="projects__grid">
+        {projects.map((p, i) => (
+          <a class="pcard" href={`/projects/${p.slug}/`} style={`--k:${i}`} data-tilt>
+            <img class="pcard__img" data-tilt-img src={p.cover.replace('w=1600', 'w=900')} alt="" loading="lazy" />
+            <span class="pcard__foot">
+              <span class="pcard__text">
+                <span class="pcard__year">{p.year}</span>
+                <span class="pcard__title">{p.title}</span>
+              </span>
+              <span class="pcard__arrow"><Icon set="lucide" name="arrow-up-right" size={18} /></span>
+            </span>
+          </a>
+        ))}
+      </div>
+    </section>
+
+    <!-- About me: expands out of the About card to fill the screen (scripts/about.ts) -->
+    <section id="about" class="about" aria-label="About me" aria-hidden="true" inert>
+      <div class="about__bg"></div>
+      <div class="about__photo"><img src="/about.webp" alt="Gordan Golubović" /></div>
+      <div class="about__content">
+        <p class="about__eyebrow about__in">About me</p>
+        <h2 class="about__title about__in">{about.intro} <span class="accent">{about.name}</span>.</h2>
+        <p class="about__lead about__in">{about.lead}</p>
+        <p class="about__body about__in">{about.body}</p>
+        <dl class="about__facts about__in">
+          {about.facts.map((f) => (<div><dt>{f.label}</dt><dd>{f.value}</dd></div>))}
+        </dl>
+        <ul class="about__skills about__in">{about.skills.map((s) => <li>{s}</li>)}</ul>
+        <div class="about__actions about__in">
+          <a class="about__resume" href={about.resume} download="Gordan-Golubovic-Resume.pdf">
+            <Icon name="download-simple" size={18} />
+            <span>Download resume</span>
+          </a>
+          <a class="about__mail" href={`mailto:${email}`}>Get in touch</a>
+        </div>
+      </div>
+      <button class="about__close" type="button" aria-label="Close About me"><Icon name="x" size={20} /></button>
+    </section>
+
+    <!-- Project views: one article per project, the open one shown; content scrolls inside
+         its own container under the fixed header (scripts/project-view.ts) -->
+    <section class:list={["pview", { "is-active": !!current }]} aria-label="Project" aria-hidden={current ? 'false' : 'true'} inert={!current}>
+      <div class="pview__scroll">
+        {projects.map((p, i) => {
+          const next = projects[(i + 1) % projects.length];
+          const [main, detail1, detail2, wide] = p.gallery;
+          return (
+            <article class="pp" data-slug={p.slug} data-title={p.title} hidden={p.slug !== openProject}>
+              <section class="pp-hero pp-reveal" data-glow>
+                <img class="pp-hero__img" src={p.cover} alt="" loading={p.slug === openProject ? 'eager' : 'lazy'} />
+                <div class="pp-hero__shade">
+                  <div class="pp-hero__text">
+                    <a class="pp-back" href="/#projects"><Icon set="lucide" name="arrow-left" size={16} /> All projects</a>
+                    <h1 class="pp-title">{p.title}</h1>
+                  </div>
+                  <ul class="pp-tags">
+                    {p.tags.map((t) => <li>{t}</li>)}
+                    <li class="pp-tags__year">{p.year}</li>
+                  </ul>
+                </div>
+              </section>
+              <section class="card pp-overview pp-reveal">
+                <div class="pp-overview__lead">
+                  <p class="pp-eyebrow">Overview</p>
+                  <p class="pp-statement">{p.statement}</p>
+                  <p class="pp-body-copy">{p.body}</p>
+                </div>
+                <dl class="pp-facts">
+                  <div><dt>Role</dt><dd>{p.role}</dd></div>
+                  <div><dt>Services</dt><dd>{p.services}</dd></div>
+                  <div><dt>Year</dt><dd>{p.year}</dd></div>
+                  {p.live && <div><dt>Live site</dt><dd><a href={p.live.href} target="_blank" rel="noopener">{p.live.label} ↗</a></dd></div>}
+                </dl>
+              </section>
+              <section class="pp-gallery pp-reveal" aria-label="Gallery">
+                <div class="pp-gallery__row">
+                  <div class="pp-shot pp-shot--main" data-glow data-tilt><img data-tilt-img src={main} alt="" loading="lazy" /></div>
+                  <div class="pp-gallery__stack">
+                    <div class="pp-shot" data-glow data-tilt><img data-tilt-img src={detail1} alt="" loading="lazy" /></div>
+                    <div class="pp-shot" data-glow data-tilt><img data-tilt-img src={detail2} alt="" loading="lazy" /></div>
+                  </div>
+                </div>
+                <div class="pp-shot pp-shot--wide" data-glow data-tilt><img data-tilt-img src={wide} alt="" loading="lazy" /></div>
+              </section>
+              <a class="pp-next pp-reveal" href={`/projects/${next.slug}/`} data-glow data-tilt>
+                <img class="pp-next__img" data-tilt-img src={next.cover} alt="" loading="lazy" />
+                <span class="pp-next__shade">
+                  <span class="pp-next__text">
+                    <span class="pp-eyebrow">Next project</span>
+                    <span class="pp-next__title">{next.title}</span>
+                  </span>
+                  <span class="pp-next__arrow"><Icon set="lucide" name="arrow-right" size={22} /></span>
+                </span>
+              </a>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+
+    <script src="../scripts/main.ts"></script>
+  </body>
+</html>

@@ -3,7 +3,7 @@
  * Browsers only allow audio after a user gesture, so the context is unlocked
  * on the first click / tap / key press anywhere on the page.
  */
-const MASTER = 0.35; // overall ceiling — nothing gets loud, even at max force
+const MASTER = 0.175; // overall ceiling (game + wheel at half their earlier level) — nothing gets loud
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -554,7 +554,7 @@ export function playNuke() {
  * plus a quick, quieter inharmonic overtone (≈3.9×) and a tiny mallet click; kept quiet.
  */
 const SCALE = [0, 2, 4, 5, 7, 9, 11, 12]; // semitones above C5
-const XYLO_VOL = 0.05;
+const XYLO_VOL = 0.1; // (master was halved; this keeps the xylophone where it was)
 let blipStep = 0;
 export function playBlip() {
   const c = ready();

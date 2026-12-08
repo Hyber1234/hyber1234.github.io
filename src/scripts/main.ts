@@ -4,8 +4,7 @@ import { initLogoHover } from './logo-hover';
 import { initPointerEffects } from './proximity';
 import { initHero } from './hero';
 import { initHeart } from './heart';
-import { initAbout } from './about';
-import { initProjectsPanel } from './projects-panel';
+import { initRouter, homeHidden } from './router';
 import { isAtLeast, watchFrameRate } from './perf';
 
 initPointerEffects();
@@ -62,8 +61,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
 /* ---------- Logo playground (rigid-body physics) ---------- */
 // the logo playground starts when the page is revealed, so the logos drop in on cue
 document.querySelectorAll<HTMLButtonElement>('.heart').forEach(initHeart);
-initAbout();
-initProjectsPanel();
+initRouter();
 // hero headline: fitted before the intro so its size never jumps
 document.querySelectorAll<HTMLElement>('.hero').forEach(initHero);
 runIntro(() => {
@@ -170,8 +168,11 @@ async function runShader(canvas: HTMLCanvasElement, url: string) {
     gl.uniform2f(uRes, w, h);
     gl.uniform1f(uTime, reduceMotion ? 0 : ((now - start) / 1000) * dpr);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    if (!still) requestAnimationFrame(frame);
+    if (!still && !homeHidden()) requestAnimationFrame(frame); else stopped = true;
   };
+  let stopped = false;
+  // paused while a view covers the home page
+  window.addEventListener('viewchange', () => { if (stopped && !homeHidden() && !reduceMotion && isAtLeast('low')) { stopped = false; requestAnimationFrame(frame); } });
   window.addEventListener('resize', () => { if (!isAtLeast('low') || reduceMotion) requestAnimationFrame(frame); });
   requestAnimationFrame(frame);
 }

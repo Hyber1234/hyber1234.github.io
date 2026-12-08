@@ -36,7 +36,8 @@ export function runIntro(onContent: () => void) {
   const video = overlay?.querySelector<HTMLVideoElement>('video');
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  if (!overlay || !video || reduceMotion) {
+  // opened straight into a view (project page, /#about, /#projects): no intro at all
+  if (!overlay || !video || reduceMotion || root.classList.contains('skip-intro')) {
     overlay?.remove();
     root.classList.remove('intro');
     root.classList.add('revealed', 'logo-landed');

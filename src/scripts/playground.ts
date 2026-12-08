@@ -1,3 +1,4 @@
+import { homeHidden } from './router';
 import { isAtLeast } from './perf';
 import Matter from 'matter-js';
 import { playHit, playBoom, playChargeFull, startChargeHum, playDeath, playNuke } from './audio';
@@ -761,12 +762,17 @@ export function initPlayground(box: HTMLElement) {
     confine();
     render();
     stepFx(dt);
-    if (visible) raf = requestAnimationFrame(tick);
+    raf = visible && !homeHidden() ? requestAnimationFrame(tick) : 0;
   };
+  // pause while the home page is hidden behind a view; resume when it's back
+  window.addEventListener('viewchange', () => {
+    if (!homeHidden() && visible && !raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+  });
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     cancelAnimationFrame(raf);
-    if (visible) {
+    raf = 0;
+    if (visible && !homeHidden()) {
       last = performance.now();
       if (nextBlast < last) nextBlast = last + 1500 + Math.random() * 3000; // no backlog after being off screen
       raf = requestAnimationFrame(tick);

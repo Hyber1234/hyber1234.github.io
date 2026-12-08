@@ -1,0 +1,128 @@
+/**
+ * In-place navigation between the site's views — no page loads, so the shader, audio and
+ * game keep running and every change animates from what's on screen.
+ *
+ *   home            /
+ *   projects        /#projects
+ *   about           /#about
+ *   project <slug>  /projects/<slug>/   (also a real static page for direct visits)
+ *
+ * Transitions: home ⇄ panel hand off through the panel's card ('flip'); between two views
+ * the old one fades out while the new one fades in ('fade'); Projects → project flies the
+ * card's photo into the project hero ('card'). The header never moves (it only narrows to
+ * the project view's margins). While any view is open, the home grid fades away and its
+ * animations pause; each view scrolls inside its own container under the header.
+ */
+import { createAbout } from './about';
+import { createProjectsPanel } from './projects-panel';
+import { createProjectView } from './project-view';
+
+export type Mode = 'flip' | 'fade';
+export interface ViewController { open(mode: Mode): void; close(mode: Mode): void; isOpen(): boolean }
+type View = { kind: 'home' } | { kind: 'projects' } | { kind: 'about' } | { kind: 'project'; slug: string };
+
+const html = document.documentElement;
+const TITLE = 'Gordan Golubović — Web & UI/UX Designer';
+
+/** true while the home grid is hidden behind a view — loops on it can pause */
+export const homeHidden = () => html.classList.contains('view-open');
+
+export function initRouter() {
+  const header = document.querySelector<HTMLElement>('.header');
+  const grid = document.querySelector<HTMLElement>('.grid');
+  const projectsPanel = createProjectsPanel();
+  const projectView = createProjectView();
+  const slugs = new Set(Array.from(document.querySelectorAll<HTMLElement>('.pp')).map((a) => a.dataset.slug!));
+  const titles = new Map(Array.from(document.querySelectorAll<HTMLElement>('.pp')).map((a) => [a.dataset.slug!, a.dataset.title!]));
+  const about = createAbout(() => go({ kind: 'home' }));
+
+  // views start one gap below the header
+  const setTop = () => {
+    if (!header) return;
+    const gap = parseFloat(getComputedStyle(html).getPropertyValue('--gap')) || 16;
+    html.style.setProperty('--view-top', `${header.offsetTop + header.offsetHeight + gap}px`);
+  };
+  setTop();
+  window.addEventListener('resize', setTop);
+  if (header) new ResizeObserver(setTop).observe(header);
+
+  const parse = (url: URL): View | null => {
+    if (url.origin !== location.origin) return null;
+    const m = url.pathname.match(/^\/projects\/([^/]+)\/?$/);
+    if (m && slugs.has(m[1])) return { kind: 'project', slug: m[1] };
+    if (url.pathname !== '/' && url.pathname !== '/index.html') return null;
+    if (url.hash === '#projects') return { kind: 'projects' };
+    if (url.hash === '#about') return { kind: 'about' };
+    return { kind: 'home' };
+  };
+  const urlOf = (v: View) =>
+    v.kind === 'project' ? `/projects/${v.slug}/` : v.kind === 'home' ? '/' : `/#${v.kind}`;
+  const same = (a: View, b: View) => a.kind === b.kind && (a.kind !== 'project' || a.slug === (b as { slug: string }).slug);
+
+  let current: View = parse(new URL(location.href)) ?? { kind: 'home' };
+
+  const setChrome = (v: View) => {
+    html.classList.toggle('view-open', v.kind !== 'home');
+    for (const k of ['projects', 'about', 'project']) html.classList.toggle(`view-${k}`, v.kind === k);
+    grid?.toggleAttribute('inert', v.kind !== 'home');
+    document.querySelectorAll<HTMLElement>('.header__link').forEach((a) => {
+      const on = a.dataset.view === v.kind || (a.dataset.view === 'projects' && v.kind === 'project');
+      a.classList.toggle('is-active', on);
+    });
+    document.title = v.kind === 'project' ? `${titles.get(v.slug)} — Gordan Golubović` : TITLE;
+    window.dispatchEvent(new CustomEvent('viewchange', { detail: v }));
+  };
+
+  const ctl = (v: View) => (v.kind === 'projects' ? projectsPanel : v.kind === 'about' ? about : v.kind === 'project' ? projectView : null);
+
+  function go(next: View, opts: { push?: boolean; from?: HTMLElement | null } = {}) {
+    const push = opts.push ?? true;
+    if (same(current, next)) return;
+    if (!html.classList.contains('revealed')) return; // mid-intro: ignore
+    const prev = current;
+    current = next;
+    if (push) history.pushState({ view: next }, '', urlOf(next));
+    html.classList.remove('skip-intro');
+    setChrome(next);
+
+    // project → project: swap in place
+    if (prev.kind === 'project' && next.kind === 'project') { projectView?.openProject(next.slug, 'fade'); return; }
+
+    const fromHome = prev.kind === 'home';
+    const toHome = next.kind === 'home';
+    ctl(prev)?.close(toHome && prev.kind !== 'project' ? 'flip' : 'fade');
+    if (next.kind === 'project') {
+      projectView?.openProject(next.slug, prev.kind === 'projects' && opts.from ? 'card' : 'fade', opts.from);
+    } else if (!toHome) {
+      ctl(next)?.open(fromHome ? 'flip' : 'fade');
+    }
+  }
+
+  // start in the view the URL asks for (already styled open by the page / head script)
+  setChrome(current);
+  if (current.kind === 'projects' || current.kind === 'about') ctl(current)?.open('fade');
+
+  // every internal link to a view navigates in place
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = (e.target as Element).closest<HTMLAnchorElement>('a[href]');
+    if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+    const v = parse(new URL(a.href, location.href));
+    if (!v) return;
+    e.preventDefault();
+    // the header "Projects" link closes the panel when it's already open
+    if (v.kind === current.kind && v.kind !== 'project' && a.classList.contains('header__link')) { go({ kind: 'home' }); return; }
+    go(v, { from: a.classList.contains('pcard') ? a : null });
+  });
+  // the logo (its own hover handler stops the default) always leads home
+  document.querySelector('.header__logo')?.addEventListener('click', () => go({ kind: 'home' }));
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    go(current.kind === 'project' ? { kind: 'projects' } : { kind: 'home' });
+  });
+  window.addEventListener('popstate', () => {
+    const v = parse(new URL(location.href));
+    if (v) go(v, { push: false });
+  });
+  history.replaceState({ view: current }, '', location.href);
+}

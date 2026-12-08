@@ -68,7 +68,10 @@ export function initOverscroll(page: HTMLElement, label: HTMLElement) {
   /* ---------- Mouse wheel / trackpad ---------- */
   let lastWheel = 0;
   let spent = false; // this gesture already showed the message
+  // a view (projects, about, a project) is open: its own container scrolls — stay out of it
+  const viewOpen = () => document.documentElement.classList.contains('view-open');
   window.addEventListener('wheel', (e) => {
+    if (viewOpen()) return;
     if (e.defaultPrevented) return; // the carousel handled it
     const now = performance.now();
     const newGesture = now - lastWheel > GESTURE_GAP;
@@ -95,7 +98,7 @@ export function initOverscroll(page: HTMLElement, label: HTMLElement) {
   window.addEventListener('touchstart', (e) => {
     const t = e.target as Element | null;
     // let the carousel and the logo playground keep their own gestures
-    ignore = !!t?.closest('.mockups, .playground');
+    ignore = !!t?.closest('.mockups, .playground') || viewOpen();
     startY = e.touches[0].clientY;
     touching = true;
     raw = offset * 2;

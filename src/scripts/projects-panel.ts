@@ -1,117 +1,103 @@
 /**
- * Projects panel. Clicking the Projects card (or the header "Projects" link) grows the card
- * up into a full-width banner right under the header — the header itself stays put — and
- * the project cards rise in below it. Close: Esc, browser back, the header "Projects" link
- * again, or the logo. Each project card links to its own page (/projects/<slug>/).
+ * Projects panel (view "projects"), driven by router.ts. Sits under the header (which
+ * stays put), over the live shader — no backdrop.
+ *  open('flip'):  from home — the Projects card grows up into the banner; cards rise in.
+ *  open('fade'):  from another view — the panel fades/rises in, already laid out.
+ *  close('flip'): back to home — the banner shrinks back onto the card.
+ *  close('fade'): to another view (e.g. a project) — fades out.
  */
+import type { Mode, ViewController } from './router';
+
 const EASE = 'cubic-bezier(0.65, 0, 0.25, 1)';
 const DUR = 700;
 
-export function initProjectsPanel() {
+export function createProjectsPanel(): ViewController | null {
   const panel = document.querySelector<HTMLElement>('.projects');
   const card = document.querySelector<HTMLElement>('.nav-card.area-proj');
-  const header = document.querySelector<HTMLElement>('.header');
-  if (!panel || !card || !header) return;
+  if (!panel || !card) return null;
   const banner = panel.querySelector<HTMLElement>('.projects__banner')!;
   const img = banner.querySelector<HTMLImageElement>('img')!;
   const cover = card.querySelector<HTMLElement>('.nav-card__cover');
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dur = reduce ? 1 : DUR;
+  const cardTransform = () => (cover ? getComputedStyle(cover).transform : 'none');
 
   let open = false;
   let anims: Animation[] = [];
-
-  // panel starts one gap below the header
-  const setTop = () => {
-    const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gap')) || 16;
-    panel.style.setProperty('--proj-top', `${header.getBoundingClientRect().bottom + gap}px`);
-  };
   type Box = { left: number; top: number; width: number; height: number };
-  const geometry = () => {
-    setTop();
-    const p = panel.getBoundingClientRect();
-    const c = card.getBoundingClientRect();
-    const from: Box = { left: c.left - p.left, top: c.top - p.top, width: c.width, height: c.height };
-    const bh = parseFloat(getComputedStyle(panel).getPropertyValue('--banner-h')) || banner.offsetHeight || 240;
-    // --banner-h is a clamp(): measure what it resolves to
+
+  // --banner-h is a clamp(): measure what it resolves to
+  const bannerH = () => {
     const probe = document.createElement('div');
     probe.style.cssText = 'position:absolute;visibility:hidden;height:var(--banner-h)';
     panel.append(probe);
-    const h = probe.offsetHeight || bh;
+    const h = probe.offsetHeight || 240;
     probe.remove();
-    const to: Box = { left: 0, top: 0, width: p.width, height: h };
+    return h;
+  };
+  const geometry = () => {
+    const p = panel.getBoundingClientRect();
+    const c = card.getBoundingClientRect();
+    const from: Box = { left: c.left - p.left, top: c.top - p.top, width: c.width, height: c.height };
+    const to: Box = { left: 0, top: 0, width: p.width, height: bannerH() };
     return { from, to };
   };
   const px = (b: Box) => ({ left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
-  const place = () => { if (open) Object.assign(banner.style, px(geometry().to)); };
-  window.addEventListener('resize', place);
-  const cardTransform = () => (cover ? getComputedStyle(cover).transform : 'none');
+  window.addEventListener('resize', () => { if (open) Object.assign(banner.style, px(geometry().to)); });
+  const settle = () => { anims.forEach((a) => a.cancel()); anims = []; };
 
-  const show = () => {
-    if (open || !document.documentElement.classList.contains('revealed')) return;
+  const show = (mode: Mode) => {
+    if (open) return;
     open = true;
-    anims.forEach((a) => a.cancel());
+    settle();
+    panel.classList.remove('view-fade-out');
     const g = geometry();
     Object.assign(banner.style, px(g.to));
     panel.classList.add('is-animating');
     panel.removeAttribute('inert');
     panel.setAttribute('aria-hidden', 'false');
-    card.style.visibility = 'hidden';
-    anims = [
-      banner.animate([px(g.from), px(g.to)], { duration: dur, easing: EASE }),
-      img.animate([{ transform: cardTransform() }, { transform: 'none' }], { duration: dur, easing: EASE }),
-    ];
+    if (mode === 'flip') {
+      card.style.visibility = 'hidden';
+      anims = [
+        banner.animate([px(g.from), px(g.to)], { duration: dur, easing: EASE }),
+        img.animate([{ transform: cardTransform() }, { transform: 'none' }], { duration: dur, easing: EASE }),
+      ];
+    } else {
+      panel.classList.add('view-fade-in');
+    }
     void panel.offsetWidth;
     panel.classList.add('is-open');
-    anims[0].finished.then(() => panel.classList.remove('is-animating')).catch(() => {});
+    const done = () => panel.classList.remove('is-animating', 'view-fade-in');
+    if (mode === 'flip') anims[0].finished.then(done).catch(() => {});
+    else setTimeout(done, 520);
   };
 
-  const hide = (fromHistory = false) => {
+  const hide = (mode: Mode) => {
     if (!open) return;
     open = false;
-    panel.classList.remove('is-open');
+    panel.classList.remove('is-open', 'view-fade-in');
     panel.classList.add('is-animating');
     panel.setAttribute('inert', '');
     panel.setAttribute('aria-hidden', 'true');
-    anims.forEach((a) => a.cancel());
-    const g = geometry();
-    const delay = reduce ? 0 : 120;
-    anims = [
-      banner.animate([px(g.to), px(g.from)], { duration: dur, easing: EASE, delay, fill: 'forwards' }),
-      img.animate([{ transform: 'none' }, { transform: cardTransform() }], { duration: dur, easing: EASE, delay, fill: 'forwards' }),
-    ];
-    anims[0].finished.then(() => {
+    settle();
+    const end = () => {
       card.style.visibility = '';
-      panel.classList.remove('is-animating');
-      anims.forEach((a) => a.cancel());
-      anims = [];
-    }).catch(() => {});
-    if (!fromHistory && location.hash === '#projects') {
-      if (history.state?.projects) history.back();
-      else history.replaceState(null, '', location.pathname + location.search);
+      panel.classList.remove('is-animating', 'view-fade-out');
+      settle();
+    };
+    if (mode === 'flip') {
+      const g = geometry();
+      const delay = reduce ? 0 : 120;
+      anims = [
+        banner.animate([px(g.to), px(g.from)], { duration: dur, easing: EASE, delay, fill: 'forwards' }),
+        img.animate([{ transform: 'none' }, { transform: cardTransform() }], { duration: dur, easing: EASE, delay, fill: 'forwards' }),
+      ];
+      anims[0].finished.then(end).catch(() => {});
+    } else {
+      panel.classList.add('view-fade-out');
+      setTimeout(() => { if (!open) end(); }, 300);
     }
   };
 
-  document.querySelectorAll<HTMLAnchorElement>('a[href="#projects"]').forEach((a) => {
-    a.addEventListener('click', (e) => {
-      e.preventDefault();
-      if (open) { hide(); return; } // the header link toggles
-      if (location.hash === '#projects') history.replaceState(null, '', location.pathname + location.search);
-      history.pushState({ projects: true }, '', '#projects');
-      show();
-    });
-  });
-  document.querySelector('.header__logo')?.addEventListener('click', () => hide());
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
-  window.addEventListener('popstate', () => {
-    if (location.hash === '#projects') { if (!open) show(); } else hide(true);
-  });
-  // arriving on /#projects (e.g. back from a project page): open once the page is revealed
-  if (location.hash === '#projects') {
-    const html = document.documentElement;
-    const tryOpen = () => { if (html.classList.contains('revealed')) { mo.disconnect(); show(); } };
-    const mo = new MutationObserver(tryOpen);
-    mo.observe(html, { attributes: true, attributeFilter: ['class'] });
-    tryOpen();
-  }
+  return { open: show, close: hide, isOpen: () => open };
 }

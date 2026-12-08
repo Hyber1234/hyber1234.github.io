@@ -1,4 +1,5 @@
 import { playTick } from './audio';
+import { homeHidden } from './router';
 
 /**
  * Infinite mockups carousel: drifts on its own, and can be dragged, flicked
@@ -278,11 +279,14 @@ export function initCarousel(box: HTMLElement) {
     pos = ((pos % loop) + loop) % loop;
     track.style.transform = horizontal ? `translate3d(${-pos}px,0,0)` : `translate3d(0,${-pos}px,0)`;
     updateFlap(k);
-    if (visible) raf = requestAnimationFrame(frame);
+    raf = visible && !homeHidden() ? requestAnimationFrame(frame) : 0;
   };
+  const resume = () => { if (visible && !homeHidden() && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+  window.addEventListener('viewchange', resume); // paused while a view covers the home page
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     cancelAnimationFrame(raf);
-    if (visible) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    raf = 0;
+    resume();
   }).observe(box);
 }

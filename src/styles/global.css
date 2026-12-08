@@ -81,8 +81,8 @@ html:not(.logo-landed) .header__logo { opacity: 0; }
 
 /* 1) borders draw in first (real borders hidden meanwhile) */
 /* hidden from the very first frame (no flash of the final borders), and no fade while swapping */
-html:is(.intro, .drawing) :is(.card, .socials__link, .socials__stripes) { border-color: transparent; }
-html:not(.revealed) :is(.card, .socials__link, .socials__stripes) { transition: none !important; }
+html:is(.intro, .drawing) :is(.card, .socials__link, .socials__stripes, .pcard, [data-glow]) { border-color: transparent; }
+html:not(.revealed) :is(.card, .socials__link, .socials__stripes, .pcard, [data-glow]) { transition: none !important; }
 .reveal-layer { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; z-index: 50; pointer-events: none; }
 .reveal-border { position: absolute; overflow: visible; pointer-events: none; }
 .reveal-border path {
@@ -637,8 +637,8 @@ html.revealed .hero .split-word { overflow: visible; }
    A circle of light around the cursor (position --mx/--my, strength --glow, both set by
    proximity.ts) shows only on the parts of each outline that fall inside it. The ring is
    the card's edge, cut out with a mask so only the border band is painted. */
-:is(.card, .socials__link, .socials__stripes) { position: relative; --glow: 0; --full: 0; --mx: -999px; --my: -999px; }
-:is(.card, .socials__link, .socials__stripes)::after {
+:is(.card, .socials__link, .socials__stripes, .pcard, [data-glow]) { position: relative; --glow: 0; --full: 0; --mx: -999px; --my: -999px; }
+:is(.card, .socials__link, .socials__stripes, .pcard, [data-glow])::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -670,7 +670,8 @@ html.revealed .is-rolled .split-char { transform: translateY(-1.18em); }
    grows from the card's outline to fill the screen; then the text slides in from the right. */
 .about {
   position: fixed;
-  inset: var(--pad);
+  top: var(--view-top, 110px);
+  left: var(--pad); right: var(--pad); bottom: var(--pad);
   z-index: 50;
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
@@ -788,7 +789,7 @@ html.revealed .is-rolled .split-char { transform: translateY(-1.18em); }
 .projects {
   --banner-h: clamp(170px, 29dvh, 260px);
   position: fixed;
-  top: var(--proj-top, 110px);
+  top: var(--view-top, 110px);
   left: var(--pad); right: var(--pad); bottom: var(--pad);
   z-index: 40;
   visibility: hidden;
@@ -796,13 +797,6 @@ html.revealed .is-rolled .split-char { transform: translateY(-1.18em); }
 }
 .projects.is-open, .projects.is-animating { visibility: visible; }
 .projects.is-open { pointer-events: auto; }
-.projects__bg {
-  /* covers the page from the header down — the header itself stays visible */
-  position: fixed; inset: calc(var(--proj-top, 110px) - var(--gap)) 0 0 0; z-index: -1;
-  background: var(--bg);
-  opacity: 0; transition: opacity 0.35s ease 0.15s;
-}
-.projects.is-open .projects__bg { opacity: 1; transition-delay: 0s; }
 .projects__banner {
   position: absolute; /* placed by projects-panel.ts */
   overflow: hidden;
@@ -858,8 +852,7 @@ html.revealed .is-rolled .split-char { transform: translateY(-1.18em); }
   transition: opacity 0.6s ease, transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
   transition-delay: calc(0.3s + var(--k) * 0.06s);
 }
-.pcard__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1); }
-.pcard:hover .pcard__img { transform: scale(1.05); }
+.pcard__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; will-change: transform; }
 .pcard__foot {
   position: absolute; inset: auto 0 0 0;
   display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
@@ -896,10 +889,29 @@ html.revealed .is-rolled .split-char { transform: translateY(-1.18em); }
   .pcard, .projects__banner-text > * { transition: opacity 0.2s !important; transform: none !important; }
 }
 
-/* ---------- Project page (/projects/<slug>/) ---------- */
-.pp-body { min-height: 100dvh; }
-.pp { display: flex; flex-direction: column; gap: var(--gap); padding: var(--pad); max-width: 1800px; margin: 0 auto; }
-.pp-header { position: sticky; top: var(--pad); z-index: 20; background: rgb(10 10 10 / 0.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+/* ---------- Project view (/projects/<slug>/) ----------
+   A fixed container under the header with wider side margins (the header animates its
+   width to match); the project scrolls inside it, never under or over the header. */
+:root { --pp-side: clamp(16px, 7vw, 140px); }
+.pview {
+  position: fixed;
+  top: var(--view-top, 110px);
+  left: var(--pp-side); right: var(--pp-side); bottom: 0;
+  z-index: 40;
+  visibility: hidden;
+  pointer-events: none;
+}
+.pview.is-active { visibility: visible; pointer-events: auto; }
+.pview__scroll {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.pp { display: flex; flex-direction: column; gap: var(--gap); padding-bottom: var(--pad); }
+.pp[hidden] { display: none; }
 .header__link.is-active { color: var(--text); }
 .header__link.is-active::after { transform: scaleX(1); }
 .pp-reveal { opacity: 0; transform: translateY(40px); transition: opacity 0.8s ease, transform 1s cubic-bezier(0.16, 1, 0.3, 1); }
@@ -936,11 +948,11 @@ html.revealed .is-rolled .split-char { transform: translateY(-1.18em); }
 .pp-gallery { display: flex; flex-direction: column; gap: var(--gap); }
 .pp-gallery__row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--gap); height: clamp(360px, 52vw, 640px); }
 .pp-gallery__stack { display: grid; grid-template-rows: 1fr 1fr; gap: var(--gap); min-height: 0; }
-.pp-shot { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.pp-shot { position: relative; display: block; overflow: hidden; width: 100%; height: 100%; min-height: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.pp-shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; will-change: transform; }
 .pp-shot--wide { height: clamp(260px, 36vw, 560px); }
 .pp-next { position: relative; display: block; overflow: hidden; height: 220px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); text-decoration: none; }
-.pp-next__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1); }
-.pp-next:hover .pp-next__img { transform: scale(1.04); }
+.pp-next__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; will-change: transform; }
 .pp-next__shade { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 40px 32px; background: linear-gradient(90deg, rgb(10 10 10 / 0.94), rgb(10 10 10 / 0.6) 50%, rgb(10 10 10 / 0.2)); }
 .pp-next__text { display: flex; flex-direction: column; gap: 10px; }
 .pp-next__title { font-family: var(--font-display); font-size: clamp(36px, 4.5vw, 64px); line-height: 0.95; letter-spacing: -0.055em; }
@@ -951,9 +963,30 @@ html.revealed .is-rolled .split-char { transform: translateY(-1.18em); }
   .pp-overview { padding: 28px 20px; gap: 28px; }
   .pp-gallery__row { grid-template-columns: 1fr; height: auto; }
   .pp-gallery__row .pp-shot--main { height: 300px; }
+  :root { --pp-side: var(--pad); }
   .pp-gallery__stack { grid-template-rows: none; grid-template-columns: 1fr 1fr; height: 180px; }
   .pp-next { height: 170px; }
   .pp-next__shade { padding: 0 20px 22px; }
   .pp-next__arrow { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .pp-reveal { opacity: 1; transform: none; transition: none; } }
+
+/* ---------- Views over the home page ---------- */
+/* the header narrows to the project view's margins, smoothly */
+.header { transition: margin 0.6s cubic-bezier(0.65, 0, 0.25, 1); }
+html.view-project .header { margin-inline: calc(var(--pp-side) - var(--pad)); }
+/* home fades away while another view is open (the shader stays) */
+.grid { transition: opacity 0.4s ease, visibility 0s linear 0s; }
+html.view-open .grid { opacity: 0; visibility: hidden; transition: opacity 0.35s ease, visibility 0s linear 0.35s; }
+html.view-open.skip-intro .grid { transition: none; }
+/* views changing without a card hand-off: fade + small rise */
+.view-fade-in { animation: view-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.view-fade-out { animation: view-out 0.28s ease both; pointer-events: none; }
+@keyframes view-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes view-out { from { opacity: 1; } to { opacity: 0; transform: translateY(-8px); } }
+/* card → project hero hand-off clone */
+.view-clone { position: fixed; z-index: 60; object-fit: cover; pointer-events: none; border-radius: var(--radius); }
+@media (prefers-reduced-motion: reduce) {
+  .view-fade-in, .view-fade-out { animation-duration: 0.01s; }
+  .header { transition: none; }
+}

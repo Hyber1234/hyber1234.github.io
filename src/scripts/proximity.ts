@@ -9,12 +9,12 @@ import { isAtLeast } from './perf';
  *    same letter rising from below.
  */
 const GLOW = {
-  SELECTOR: '.card:not(.mockups), .socials__link, .socials__stripes', // mockups have no border
+  SELECTOR: '.card:not(.mockups), .socials__link, .socials__stripes, .pcard, [data-glow]', // mockups have no border
   RADIUS: 240, // px — size of the light circle around the cursor
   EASE: 0.25, // smoothing per frame
 };
 const TILT = {
-  SELECTOR: '.nav-card',
+  SELECTOR: '[data-tilt]', // nav cards, project cards and project page images (photo = [data-tilt-img])
   MAX: 7, // degrees of tilt at the card's edge (corners are capped to the same amount)
   SCALE: 1.16, // zoom so the tilted image always covers the card, even at the corners
   PERSPECTIVE: 1400, // px — flatter perspective keeps the far edge from shrinking away
@@ -25,7 +25,7 @@ export function initPointerEffects() {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cards = Array.from(document.querySelectorAll<HTMLElement>(GLOW.SELECTOR)).map((el) => ({ el, g: 0, f: 0 }));
   const tilts = reduceMotion ? [] : Array.from(document.querySelectorAll<HTMLElement>(TILT.SELECTOR))
-    .map((el) => ({ el, img: el.querySelector<HTMLElement>('.nav-card__cover'), rx: 0, ry: 0, s: 1 }))
+    .map((el) => ({ el, img: el.querySelector<HTMLElement>('[data-tilt-img]'), rx: 0, ry: 0, s: 1 }))
     .filter((t) => t.img);
 
   let mx = -1e5, my = -1e5; // cursor (off-screen until it moves)
@@ -36,13 +36,19 @@ export function initPointerEffects() {
 
     // which card (if any) the cursor is in — link cards (About me / Projects) glow fully
     let host: HTMLElement | null = null;
-    const rects = cards.map((c) => c.el.getBoundingClientRect());
+    // cards in a closed view / hidden project don't count (and aren't measured)
+    const live = cards.map((c) => !c.el.closest('[inert], [hidden]'));
+    const rects = cards.map((c, i) => (live[i] ? c.el.getBoundingClientRect() : null));
     rects.forEach((b, i) => {
-      if (mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom) host = cards[i].el;
+      if (b && mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom) host = cards[i].el;
     });
 
     cards.forEach((c, i) => {
       const b = rects[i];
+      if (!b) {
+        if (c.g || c.f) { c.g = c.f = 0; c.el.style.setProperty('--glow', '0'); c.el.style.setProperty('--full', '0'); }
+        return;
+      }
       c.el.style.setProperty('--mx', `${(mx - b.left).toFixed(1)}px`);
       c.el.style.setProperty('--my', `${(my - b.top).toFixed(1)}px`);
       // is the light circle touching this card at all?
@@ -61,9 +67,10 @@ export function initPointerEffects() {
 
     const tiltOn = isAtLeast('low'); // photo tilt is off on the weakest tier
     for (const t of tilts) {
+      if (t.el.closest('[inert], [hidden]') && t.s === 1 && !t.rx && !t.ry) continue;
       const b = t.el.getBoundingClientRect();
       // no tilt while the card is hidden behind the open About panel (it rests, ready for the hand-off)
-      const inside = tiltOn && t.el.style.visibility !== 'hidden' && mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom;
+      const inside = tiltOn && t.el.style.visibility !== 'hidden' && !t.el.closest('[inert], [hidden]') && mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom;
       let nx = inside ? ((mx - b.left) / b.width) * 2 - 1 : 0;
       let ny = inside ? ((my - b.top) / b.height) * 2 - 1 : 0;
       // in a corner both axes would max out at once and pull the image off the edges —
@@ -77,6 +84,7 @@ export function initPointerEffects() {
       t.ry += (try_ - t.ry) * TILT.EASE;
       t.s += (ts - t.s) * TILT.EASE;
       if (Math.abs(trx - t.rx) + Math.abs(try_ - t.ry) + Math.abs(ts - t.s) > 0.01) busy = true;
+      else { t.rx = trx; t.ry = try_; t.s = ts; }
       t.img!.style.transform = `perspective(${TILT.PERSPECTIVE}px) rotateX(${t.rx.toFixed(2)}deg) rotateY(${t.ry.toFixed(2)}deg) scale(${t.s.toFixed(3)})`;
     }
 
@@ -94,6 +102,9 @@ export function initPointerEffects() {
   document.documentElement.addEventListener('pointerleave', () => { mx = my = -1e5; kick(); });
   window.addEventListener('blur', () => { mx = my = -1e5; kick(); });
   window.addEventListener('resize', kick);
+  // views scroll inside their own containers: the cards move under a still cursor
+  window.addEventListener('scroll', kick, { capture: true, passive: true });
+  window.addEventListener('viewchange', kick);
 
   /* ---------- Text roll on hover (rolls back on leave) ---------- */
   if (reduceMotion) return;

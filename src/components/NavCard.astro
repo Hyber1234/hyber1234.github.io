@@ -8,8 +8,8 @@ interface Props {
 }
 const { title, href, image, position = 'center', class: className } = Astro.props;
 ---
-<a class:list={['nav-card card', className]} href={href}>
-  <img class="nav-card__cover" src={image} alt="" loading="eager" style={`object-position:${position}`} />
+<a class:list={['nav-card card', className]} href={href} data-tilt>
+  <img class="nav-card__cover" data-tilt-img src={image} alt="" loading="eager" style={`object-position:${position}`} />
   <span class="nav-card__footer">
     <span class="nav-card__title">{title}</span>
   </span>
