@@ -23,11 +23,14 @@ uniform vec2 uRes;
 uniform float uTime, uFire, uFill;
 
 float dot2(vec2 v) { return dot(v, v); }
-// heart signed distance (Inigo Quilez): tip at (0,0), lobes up to y≈1.1, width≈1.2
+// heart signed distance, looked up from a distance field of the Phosphor heart (built in
+// JS): tip at (0,0), lobes up to y≈1.03, width 1.2. Outside the field: rough distance.
+uniform sampler2D uHeart;
 float sdHeart(vec2 p) {
-  p.x = abs(p.x);
-  if (p.y + p.x > 1.0) return sqrt(dot2(p - vec2(0.25, 0.75))) - sqrt(2.0) / 4.0;
-  return sqrt(min(dot2(p - vec2(0.0, 1.0)), dot2(p - 0.5 * max(p.x + p.y, 0.0)))) * sign(p.x - p.y);
+  vec2 uv = (p - vec2(-0.85, -0.3)) / 1.7;
+  float d = (texture2D(uHeart, clamp(uv, 0.0, 1.0)).r - 0.5) * 1.0;
+  vec2 o = max(abs(uv - 0.5) - 0.5, 0.0) * 1.7;
+  return d + length(o);
 }
 // teardrop: round base of radius r1 tapering to a point (r2) at height h (Inigo Quilez)
 float sdTear(vec2 p, float r1, float r2, float h) {
@@ -83,7 +86,7 @@ void main() {
   // heart: outline when empty, white fill rising from the tip
   float inside = 1.0 - smoothstep(-px, px, hd);
   float rim = 1.0 - smoothstep(0.04 - px, 0.04 + px, abs(hd + 0.02));
-  float level = uFill * 1.16;
+  float level = uFill * 1.06;
   float filled = inside * (1.0 - smoothstep(level - px, level + px, p.y));
   col = mix(col, vec4(1.0), max(rim, filled));
 
@@ -174,6 +177,17 @@ function startShader(canvas: HTMLCanvasElement, startLit: boolean, isLit: () => 
   gl.enableVertexAttribArray(loc);
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const u = (n: string) => gl.getUniformLocation(prog, n);
+  // heart distance field → texture unit 0
+  const tex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, SDF.N, SDF.N, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, heartField());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.uniform1i(u('uHeart'), 0);
   const uRes = u('uRes'), uTime = u('uTime'), uFire = u('uFire'), uFill = u('uFill');
 
   let fire = startLit ? 1 : 0, fill = startLit ? 1 : 0;
@@ -212,4 +226,43 @@ function startShader(canvas: HTMLCanvasElement, startLit: boolean, isLit: () => 
   draw(performance.now());
   if (startLit) kick();
   return { kick };
+}
+
+/* ---------- Heart distance field (Phosphor "heart-fill" shape) ---------- */
+const SDF = { N: 128, X0: -0.85, Y0: -0.3, SIZE: 1.7 }; // texture covers this square of heart space
+const HEART_PATH = 'M240,102c0,70-103.79,126.66-108.21,129a8,8,0,0,1-7.58,0C119.79,228.66,16,172,16,102A62.07,62.07,0,0,1,78,40c20.65,0,38.73,8.88,50,23.89C139.27,48.88,157.35,40,178,40A62.07,62.07,0,0,1,240,102Z';
+
+/** Signed distance (heart units, ±0.5 → 0..255) to the Phosphor heart, row 0 = bottom. */
+function heartField() {
+  const N = SDF.N;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  // svg units → heart units: width 224 → 1.2, tip (128, 232) → (0, 0), y up
+  const k = 1.2 / 224;
+  const px = N / SDF.SIZE; // texture pixels per heart unit
+  // canvas row 0 = top of heart space (rows are flipped to bottom-up below)
+  g.setTransform(k * px, 0, 0, k * px, -SDF.X0 * px - 128 * k * px, N - 232 * k * px + SDF.Y0 * px);
+  g.fill(new Path2D(HEART_PATH));
+  const a = g.getImageData(0, 0, N, N).data;
+  // canvas row 0 is the top; flip so data row 0 = bottom of heart space
+  const inside = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) inside[(N - 1 - y) * N + x] = a[(y * N + x) * 4 + 3] > 127 ? 1 : 0;
+  // edge pixels, then brute-force nearest edge for every pixel (128² × edges: a few ms, once)
+  const edges: number[] = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x, v = inside[i];
+    if ((x > 0 && inside[i - 1] !== v) || (x < N - 1 && inside[i + 1] !== v) || (y > 0 && inside[i - N] !== v) || (y < N - 1 && inside[i + N] !== v)) edges.push(x, y);
+  }
+  const out = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let best = 1e9;
+    for (let e = 0; e < edges.length; e += 2) {
+      const dx = edges[e] - x, dy = edges[e + 1] - y, d = dx * dx + dy * dy;
+      if (d < best) best = d;
+    }
+    const dist = (Math.sqrt(best) - 0.5) / px * (inside[y * N + x] ? -1 : 1);
+    out[y * N + x] = Math.max(0, Math.min(255, Math.round((dist + 0.5) * 255)));
+  }
+  return out;
 }
