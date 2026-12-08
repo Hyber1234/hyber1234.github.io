@@ -6,7 +6,6 @@
  * upward into tongues of flame that split, merge and flicker every frame.
  *   - back fire: wraps the whole heart, deep blue at the roots → cyan at the tips
  *   - heart: white outline when off; on ignite it fills with white from the bottom up
- *   - front fire: brighter tongues licking up over the heart's lower edge
  * Cartoon style: smooth two-octave noise and flat colour bands with crisp edges.
  * Lighting: fill rises first, then the fire swells up. Putting out: the fire sinks
  * first, then the fill drains. A spark burst / smoke puff (DOM) marks each click.
@@ -56,8 +55,8 @@ float tongue(vec2 p, vec2 base, float r, float h, float tilt, float ph, float t)
 }
 
 void main() {
-  float scale = uRes.y * 0.36;
-  vec2 p = (gl_FragCoord.xy - uRes * vec2(0.5, 0.26)) / scale;
+  float scale = uRes.y * 0.288; // heart ≈ 0.8× the logo
+  vec2 p = (gl_FragCoord.xy - uRes * vec2(0.5, 0.30)) / scale; // same centre as before
   float px = 1.2 / scale; // ~1px edges: crisp flat cartoon fills
   float t = uTime;
 
@@ -66,14 +65,13 @@ void main() {
 
   // back fire: a ring of tongues around the heart, merged into one body
   float k = 0.13;
-  float d = hd - 0.07 * uFire;
+  // glow-rim around the heart only on its upper half: no fire along the bottom
+  float d = hd - 0.07 * uFire * smoothstep(0.35, 0.7, p.y) + 0.02 * (1.0 - smoothstep(0.35, 0.7, p.y));
   d = smin(d, tongue(p, vec2( 0.00, 0.72), 0.30, 1.10,  0.00, 0.0, t), k);
   d = smin(d, tongue(p, vec2(-0.36, 0.80), 0.23, 0.78, -0.28, 1.3, t), k);
   d = smin(d, tongue(p, vec2( 0.38, 0.78), 0.22, 0.88,  0.30, 2.6, t), k);
   d = smin(d, tongue(p, vec2(-0.56, 0.46), 0.16, 0.56, -0.55, 3.9, t), k);
   d = smin(d, tongue(p, vec2( 0.58, 0.50), 0.17, 0.62,  0.50, 5.1, t), k);
-  d = smin(d, tongue(p, vec2(-0.30, 0.16), 0.13, 0.46, -0.70, 0.7, t), k);
-  d = smin(d, tongue(p, vec2( 0.32, 0.20), 0.13, 0.50,  0.65, 4.4, t), k);
   // fire only outside the heart (+ a sliver under its edge): nothing shows through
   // while the heart is empty or draining
   float outside = smoothstep(-0.04, -0.01, hd);
@@ -90,13 +88,6 @@ void main() {
   float level = uFill * 1.16;
   float filled = inside * (1.0 - smoothstep(level - px, level + px, p.y));
   col = mix(col, vec4(1.0), max(rim, filled));
-
-  // front fire: two small tongues licking up over the heart's lower edge
-  float f = tongue(p, vec2(-0.24, 0.02), 0.11, 0.44, -0.18, 2.1, t * 1.1);
-  f = smin(f, tongue(p, vec2(0.22, 0.10), 0.09, 0.34, 0.22, 3.4, t * 1.1), 0.06);
-  float f1 = 1.0 - smoothstep(-px, px, f);
-  float f2 = 1.0 - smoothstep(-px, px, f + 0.05);
-  col = mix(col, vec4(mix(c3, c4, f2), 1.0), f1 * on);
 
   gl_FragColor = col;
 }`;
