@@ -865,13 +865,6 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 .pcard__text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .pcard__year { font-family: var(--font-mono); font-size: 11px; color: rgb(255 255 255 / 0.6); }
 .pcard__title { font-family: var(--font-display); font-size: clamp(18px, 1.5vw, 26px); letter-spacing: -0.05em; line-height: 1; }
-.pcard__arrow {
-  flex: none; width: 36px; height: 36px; border-radius: 50%;
-  display: grid; place-items: center;
-  background: #f2f2f0; color: #0a0a0a;
-  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s;
-}
-.pcard:hover .pcard__arrow { transform: rotate(45deg); background: var(--accent); }
 @media (max-width: 1099px) {
   .projects__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -886,7 +879,6 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
   .projects { --banner-h: 150px; }
   .projects__banner-text { left: 20px; bottom: 18px; }
   .pcard__foot { padding: 36px 14px 12px; }
-  .pcard__arrow { width: 30px; height: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pcard, .projects__banner-text > * { transition: opacity 0.2s !important; transform: none !important; }

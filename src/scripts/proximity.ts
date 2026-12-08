@@ -67,7 +67,7 @@ export function initPointerEffects() {
       const dy = Math.max(b.top - my, 0, my - b.bottom);
       const touching = Math.hypot(dx, dy) < GLOW.RADIUS;
       const target = touching ? 1 : 0;
-      const full = c.el === host && c.el.matches('.nav-card') ? 1 : 0;
+      const full = c.el === host && c.el.matches('.nav-card, .pcard') ? 1 : 0; // link cards: whole outline glows on hover
       c.g += (target - c.g) * GLOW.EASE;
       c.f += (full - c.f) * GLOW.EASE;
       if (Math.abs(target - c.g) > 0.003) busy = true; else c.g = target;
