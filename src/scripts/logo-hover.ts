@@ -68,7 +68,8 @@ export async function initLogoHover(link: HTMLElement, src = '/intro.mp4') {
   const span = (p: number, [a, b]: readonly [number, number]) => Math.max(0, Math.min(1, (p - a) / (b - a)));
   const draw = () => {
     ctx.clearRect(0, 0, CLIP.SIZE, CLIP.SIZE);
-    if (t <= CLIP.FACE) { ctx.drawImage(frameAt(t), 0, 0); return; } // blinking
+    // blinking, and the way back: plain clip frames (the original morph, played forward)
+    if (t <= CLIP.FACE || mode === 'toLogo' || mode === 'idle') { ctx.drawImage(frameAt(t), 0, 0); return; }
     // morph progress: 0 = logo, 1 = facing you. The eye runs ahead of the body.
     const p = (CLIP.LOGO - t) / (CLIP.LOGO - CLIP.FACE);
     const te = CLIP.TURNED - (CLIP.TURNED - CLIP.FACE) * span(p, SPEED.EYE);
@@ -133,7 +134,15 @@ export async function initLogoHover(link: HTMLElement, src = '/intro.mp4') {
     if (e.pointerType !== 'mouse' || !ready()) return;
     if (mode === 'idle' || mode === 'toLogo') run('toFace');
   });
-  const back = () => { if (mode !== 'idle') run('toLogo'); };
+  const back = () => {
+    if (mode === 'idle') return;
+    // left mid-turn: continue the original clip from where the body currently is
+    if (mode === 'toFace' && t > CLIP.FACE) {
+      const p = (CLIP.LOGO - t) / (CLIP.LOGO - CLIP.FACE);
+      t = CLIP.LOGO - (CLIP.LOGO - CLIP.FACE) * span(p, SPEED.BODY);
+    }
+    run('toLogo');
+  };
   link.addEventListener('pointerleave', back);
   link.addEventListener('click', (e) => {
     // the logo already links to this page — a click morphs it back instead of reloading
