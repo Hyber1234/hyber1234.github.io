@@ -101,12 +101,16 @@ export function initOverscroll(page: HTMLElement, label: HTMLElement) {
     raw = offset * 2;
   }, { passive: true });
   window.addEventListener('touchmove', (e) => {
+    // The page never scrolls, so the browser would treat any one-finger drag as overscroll —
+    // a pull down at the top triggers pull-to-refresh (overscroll-behavior alone doesn't stop it
+    // on a page that doesn't overflow, nor on iOS Safari). Swallow single-finger moves; pinch
+    // zoom (two fingers) still works.
+    if (e.touches.length === 1 && e.cancelable) e.preventDefault();
     if (!touching || ignore) return;
     const y = e.touches[0].clientY;
     const dy = startY - y; // >0 = finger moving up = scrolling down
     startY = y;
     if ((dy > 0 && atBottom()) || offset > 0) {
-      e.preventDefault();
       pull(dy * 1.4);
     }
   }, { passive: false });
