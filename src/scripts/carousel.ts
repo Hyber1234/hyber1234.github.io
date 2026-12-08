@@ -152,77 +152,85 @@ export function initCarousel(box: HTMLElement) {
     flap.style.setProperty('--flap', `${flapAngle.toFixed(2)}deg`);
   };
 
-  /* ---------- Drag / flick ---------- */
-  let lastP = 0, lastT = 0, pointerId = -1, moved = 0, rawVel = 0;
-  let touch = false; // last drag was a finger (glides longer)
-  // recent finger/mouse samples — release speed is measured over the last ~100ms, which is
-  // reliable for touch (whose events arrive in uneven bursts) as well as the mouse
+  /* ---------- Drag / flick ----------
+   The strip follows the finger/mouse 1:1 from wherever the gesture starts, along either
+   axis (a swipe across or along the strip both move it — whichever way the gesture goes
+   first). On release it's thrown with the gesture's own speed. */
+  let pointerId = -1, touch = false;
+  let lastX = 0, lastY = 0;
+  let axis: 'x' | 'y' | null = null; // locked once the gesture has a clear direction
+  let travelled = 0; // scalar position along the gesture (forward = positive)
   let samples: { p: number; t: number }[] = [];
+  // forward = finger moving left (horizontal strip) or up (vertical strip / cross swipe)
+  const along = (dx: number, dy: number) => {
+    if (!axis) {
+      if (Math.hypot(dx, dy) < 4) return 0;
+      axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+    }
+    return axis === 'x' ? -dx : -dy;
+  };
+  // release speed (px per 60fps frame): the fastest ~40ms stretch of the last 120ms —
+  // a finger eases off right before lifting, so a plain average undersells the flick
   const releaseVelocity = () => {
     const now = performance.now();
     const recent = samples.filter((q) => now - q.t <= 120);
     if (recent.length < 2) return 0;
-    const b = recent[recent.length - 1];
-    if (now - b.t > (touch ? 140 : 90)) return 0; // held still before letting go
-    // fastest ~50ms stretch of the last moments — a finger eases off right before lifting,
-    // so averaging the whole window would undersell the flick
+    const last = recent[recent.length - 1];
+    if (now - last.t > (touch ? 110 : 80)) return 0; // held still before letting go
     let best = 0;
     for (let i = 0; i < recent.length - 1; i++) {
-      const a = recent[i];
       for (let j = i + 1; j < recent.length; j++) {
-        const dt = recent[j].t - a.t;
-        if (dt < 30) continue;
-        const v = ((a.p - recent[j].p) / dt) * 16.67; // px per 60fps frame (left/up = forward)
+        const dt = recent[j].t - recent[i].t;
+        if (dt < 24) continue;
+        const v = ((recent[j].p - recent[i].p) / dt) * 16.67;
         if (Math.abs(v) > Math.abs(best)) best = v;
         break;
       }
     }
     if (!best) {
-      const a = recent[0], dt = b.t - a.t;
-      if (dt < 8) return 0;
-      best = ((a.p - b.p) / dt) * 16.67;
+      const dt = last.t - recent[0].t;
+      if (dt >= 6) best = ((last.p - recent[0].p) / dt) * 16.67;
     }
     return touch ? best * TOUCH_GAIN : best;
   };
-  const coord = (e: PointerEvent) => (horizontal ? e.clientX : e.clientY);
 
   box.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (dragging) return; // a second finger doesn't restart the gesture
     dragging = true;
     manual = true;
     touch = e.pointerType !== 'mouse';
     pointerId = e.pointerId;
-    lastP = coord(e);
-    lastT = performance.now();
-    moved = 0;
-    vel = rawVel = 0;
-    samples = [{ p: lastP, t: e.timeStamp || lastT }];
+    // capture right away so a fast swipe that leaves the box keeps driving it
+    try { box.setPointerCapture(pointerId); } catch { /* pointer already gone */ }
+    lastX = e.clientX;
+    lastY = e.clientY;
+    axis = null;
+    travelled = 0;
+    vel = 0; // touching a spinning strip catches it, like native scrolling
+    samples = [{ p: 0, t: e.timeStamp || performance.now() }];
     box.classList.add('is-dragging');
   });
   box.addEventListener('pointermove', (e) => {
     if (!dragging || e.pointerId !== pointerId) return;
-    // touch events arrive in bursts — record every coalesced sample for a true release speed
+    // touch events arrive in bursts — use every coalesced sample for a true speed
     const evs = e.getCoalescedEvents?.() ?? [];
-    for (const ce of evs.length ? evs : [e]) samples.push({ p: coord(ce), t: ce.timeStamp || performance.now() });
-    while (samples.length > 48) samples.shift();
-    const p = coord(e);
-    const now = performance.now();
-    const d = lastP - p;
-    moved += Math.abs(d);
-    if (moved > 3 && !box.hasPointerCapture(pointerId)) {
-      try { box.setPointerCapture(pointerId); } catch { /* pointer already gone */ }
+    let d = 0;
+    for (const ce of evs.length ? evs : [e]) {
+      const step = along(ce.clientX - lastX, ce.clientY - lastY);
+      if (axis) { lastX = ce.clientX; lastY = ce.clientY; }
+      if (!step) continue;
+      d += step;
+      travelled += step;
+      samples.push({ p: travelled, t: ce.timeStamp || performance.now() });
     }
-    const dt = Math.max(now - lastT, 1);
-    // velocity in px/frame, smoothed so a flick carries its speed
-    rawVel = rawVel * 0.5 + (d / dt) * 16.67 * 0.5;
-    vel = rawVel;
-    move(d);
-    lastP = p;
-    lastT = now;
+    while (samples.length > 64) samples.shift();
+    if (d) move(d);
   });
   const end = (e: PointerEvent) => {
     if (!dragging || e.pointerId !== pointerId) return;
     dragging = false;
+    try { box.releasePointerCapture(pointerId); } catch { /* already released */ }
     // fling with the measured release speed (fast flicks get amplified); held still → no throw
     vel = clamp(boost(releaseVelocity()));
     box.classList.remove('is-dragging');

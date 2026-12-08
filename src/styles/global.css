@@ -470,7 +470,6 @@ html.revealing :is(
   .area-email { grid-area: email; }
   .area-social { grid-area: social; height: auto; }
 
-  .mockups { touch-action: pan-y; }
   /* horizontal strip: pointer hangs from the top centre, pointing down */
   .mockups__pointer { --base: -90deg; top: 4px; right: auto; left: 50%; margin-top: 0; margin-left: -27px; transform-origin: 27px 12px; }
   .mockups__item { width: auto; height: 100%; } /* fill the strip height, keep proportions */
