@@ -216,7 +216,8 @@ html.revealing :is(
   font-family: var(--font-display);
   font-weight: 700;
   /* two lines + eyebrow always fit inside the card with equal padding on every side */
-  font-size: max(14px, min(
+  /* fallback until hero.ts fits it (two lines, or one line when the card is short) */
+  font-size: max(22px, min(
     calc((100cqh - var(--hero-gap) - 22px) / 2.15) /* cqh = content box (padding already excluded) */,
     13cqw,
     61px
@@ -227,6 +228,13 @@ html.revealing :is(
 }
 
 .hero__accent { color: var(--accent); }
+.hero__amp { color: #f0f1f2; }
+.hero__headline.is-one-line { white-space: nowrap; }
+.hero__headline.is-one-line br { display: none; }
+/* letters get knocked around by the cursor (hero.ts): no clipping once the intro is done,
+   and no roll copy underneath */
+html.revealed .hero .split-word { overflow: visible; }
+.hero .split-char { text-shadow: none; }
 
 /* ---------- Logo playground (physics) ---------- */
 .playground {

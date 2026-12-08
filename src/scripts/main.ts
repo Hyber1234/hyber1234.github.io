@@ -2,6 +2,7 @@ import { initPlayground } from './playground';
 import { runIntro } from './intro';
 import { initLogoHover } from './logo-hover';
 import { initPointerEffects } from './proximity';
+import { initHero } from './hero';
 import { isAtLeast, watchFrameRate } from './perf';
 
 initPointerEffects();
@@ -53,6 +54,8 @@ document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
 
 /* ---------- Logo playground (rigid-body physics) ---------- */
 // the logo playground starts when the page is revealed, so the logos drop in on cue
+// hero headline: fitted before the intro so its size never jumps
+document.querySelectorAll<HTMLElement>('.hero').forEach(initHero);
 runIntro(() => {
   watchFrameRate(); // step effects down if this device can't keep up
   document.querySelectorAll<HTMLElement>('.playground').forEach(initPlayground);
