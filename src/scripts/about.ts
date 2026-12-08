@@ -8,8 +8,12 @@ const EASE = 'cubic-bezier(0.65, 0, 0.25, 1)';
 const DUR = 700; // ms for the expand / collapse
 
 import { playBlip } from './audio';
+import { splitLetters } from './intro';
 
 export function initAbout() {
+  // text rises in letter by letter, like the page's own intro
+  document.querySelectorAll<HTMLElement>('.about__eyebrow, .about__title, .about__lead, .about__body, .about__facts dt, .about__facts dd')
+    .forEach(splitLetters);
   // skill tags: an 8-bit note that climbs the scale with every hover
   document.querySelectorAll<HTMLElement>('.about__skills li').forEach((li) => {
     li.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') playBlip(); });

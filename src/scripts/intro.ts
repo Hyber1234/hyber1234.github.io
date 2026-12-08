@@ -158,7 +158,7 @@ function flyToHeader(overlay: HTMLElement, video: HTMLVideoElement) {
  * Split text into letters inside word "windows" (overflow hidden) so each letter can
  * rise up from below its own line. Keeps <br>s, and an aria-label with the real text.
  */
-function splitLetters(el: HTMLElement) {
+export function splitLetters(el: HTMLElement) {
   if (el.dataset.split) return;
   el.dataset.split = '1';
   const copy = el.cloneNode(true) as HTMLElement;
