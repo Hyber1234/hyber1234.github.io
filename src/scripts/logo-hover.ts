@@ -13,6 +13,7 @@ const CLIP = {
   FACE: 1.1, // s: front-facing H, eye open, looking straight
   BLINK: 0.895, // s: eye fully closed
   LOGO: 2.05, // s: full logo (the resting state)
+  TURNED: 1.46, // s: body already front-facing; from here to FACE only the eye turns to you
   CROP: [0.12, 0.88] as const, // part of the frame that holds the artwork
   SIZE: 192, // px: sprite resolution
 };
@@ -21,6 +22,9 @@ const SPEED = {
   BLINK: 2.4, // × real time for the eye closing / opening
   HOLD_MIN: 1100, // ms between blinks (random in range)
   HOLD_MAX: 2600,
+  // the eye turns first, then the body follows: share of the morph (0..1) each one uses
+  EYE: [0, 0.4] as const,
+  BODY: [0.2, 1] as const,
 };
 
 type Mode = 'idle' | 'toFace' | 'hold' | 'close' | 'open' | 'toLogo';
@@ -55,9 +59,31 @@ export async function initLogoHover(link: HTMLElement, src = '/intro.mp4') {
   let holdUntil = 0;
   let raf = 0;
   let last = 0;
+  // eye hole (transparent blob in the crossbar) of every frame, found once
+  const eyes = new Map<HTMLCanvasElement, Eye | null>();
+  const eyeOf = (f: HTMLCanvasElement) => {
+    if (!eyes.has(f)) eyes.set(f, findEye(f));
+    return eyes.get(f)!;
+  };
+  const span = (p: number, [a, b]: readonly [number, number]) => Math.max(0, Math.min(1, (p - a) / (b - a)));
   const draw = () => {
     ctx.clearRect(0, 0, CLIP.SIZE, CLIP.SIZE);
-    ctx.drawImage(frameAt(t), 0, 0);
+    if (t <= CLIP.FACE) { ctx.drawImage(frameAt(t), 0, 0); return; } // blinking
+    // morph progress: 0 = logo, 1 = facing you. The eye runs ahead of the body.
+    const p = (CLIP.LOGO - t) / (CLIP.LOGO - CLIP.FACE);
+    const te = CLIP.TURNED - (CLIP.TURNED - CLIP.FACE) * span(p, SPEED.EYE);
+    const tb = CLIP.LOGO - (CLIP.LOGO - CLIP.TURNED) * span(p, SPEED.BODY);
+    const body = frameAt(tb), eyeFrame = frameAt(te);
+    if (tb <= CLIP.TURNED + 1e-3 || body === eyeFrame) { ctx.drawImage(eyeFrame, 0, 0); return; }
+    ctx.drawImage(body, 0, 0);
+    const from = eyeOf(eyeFrame), to = eyeOf(body);
+    if (!from || !to) return;
+    // close the body's own eye, then cut the leading eye into its crossbar
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(to.x0 - 1, to.y0, to.x1 - to.x0 + 3, to.y1 - to.y0 + 1);
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.drawImage(from.mask, Math.round(to.cx - from.cx), Math.round(to.cy - from.cy));
+    ctx.globalCompositeOperation = 'source-over';
   };
   const step = (now: number) => {
     const dt = Math.min((now - last) / 1000, 0.05);
@@ -170,4 +196,41 @@ function bbox(c: HTMLCanvasElement) {
   }
   if (x1 < 0) return { x: 0, y: 0, w: 1, h: 1 };
   return { x: x0 / S, y: y0 / S, w: (x1 - x0 + 1) / S, h: (y1 - y0 + 1) / S };
+}
+
+type Eye = { cx: number; cy: number; x0: number; y0: number; x1: number; y1: number; mask: HTMLCanvasElement };
+
+/** The eye is the transparent hole enclosed by the crossbar: transparent pixels in the
+ *  middle band with artwork close by on the left, right, top and bottom. */
+function findEye(c: HTMLCanvasElement): Eye | null {
+  const S = c.width;
+  const d = c.getContext('2d')!.getImageData(0, 0, S, S).data;
+  const solid = (x: number, y: number) => d[(y * S + x) * 4 + 3] >= 128;
+  const R = Math.round(S * 0.12); // how far the enclosing artwork may be
+  const hit = (x: number, y: number, dx: number, dy: number) => {
+    for (let k = 1; k <= R; k++) {
+      const X = x + dx * k, Y = y + dy * k;
+      if (X < 0 || Y < 0 || X >= S || Y >= S) return false;
+      if (solid(X, Y)) return true;
+    }
+    return false;
+  };
+  const mask = document.createElement('canvas');
+  mask.width = mask.height = S;
+  const m = mask.getContext('2d')!;
+  const out = m.createImageData(S, S);
+  let n = 0, sx = 0, sy = 0, x0 = S, y0 = S, x1 = -1, y1 = -1;
+  for (let y = Math.round(S * 0.3); y < S * 0.7; y++) {
+    for (let x = Math.round(S * 0.15); x < S * 0.85; x++) {
+      if (solid(x, y)) continue;
+      if (!(hit(x, y, -1, 0) && hit(x, y, 1, 0) && hit(x, y, 0, -1) && hit(x, y, 0, 1))) continue;
+      n++; sx += x; sy += y;
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+      out.data[(y * S + x) * 4 + 3] = 255;
+    }
+  }
+  if (n < 3) return null;
+  m.putImageData(out, 0, 0);
+  return { cx: sx / n, cy: sy / n, x0, y0, x1, y1, mask };
 }

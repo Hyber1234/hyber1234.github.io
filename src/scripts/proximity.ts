@@ -1,16 +1,15 @@
 /**
  * Pointer-driven card effects (mouse / pen only):
  *  - Border spotlight: a circle of light around the cursor lights up only the parts of
- *    card outlines that fall inside it. Inside a card, only that card lights up — unless
- *    the cursor is close to its edge, where the neighbours' nearby edges join in.
+ *    card outlines that fall inside it. Inside a card, that card's whole border glows and
+ *    the spotlight is off for every card.
  *  - Tilt: the About me / Projects photos tilt in 3D towards the cursor.
  *  - Text roll: hovering a card rolls its letters up in a wave, each replaced by the
  *    same letter rising from below.
  */
 const GLOW = {
   SELECTOR: '.card, .socials__link, .socials__stripes',
-  RADIUS: 150, // px — size of the light circle around the cursor
-  EDGE: 46, // px — inside a card, neighbours only light up when the cursor is this close to its edge
+  RADIUS: 240, // px — size of the light circle around the cursor
   EASE: 0.25, // smoothing per frame
 };
 const TILT = {
@@ -23,7 +22,7 @@ const TILT = {
 
 export function initPointerEffects() {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const cards = Array.from(document.querySelectorAll<HTMLElement>(GLOW.SELECTOR)).map((el) => ({ el, g: 0 }));
+  const cards = Array.from(document.querySelectorAll<HTMLElement>(GLOW.SELECTOR)).map((el) => ({ el, g: 0, f: 0 }));
   const tilts = reduceMotion ? [] : Array.from(document.querySelectorAll<HTMLElement>(TILT.SELECTOR))
     .map((el) => ({ el, img: el.querySelector<HTMLElement>('.nav-card__cover'), rx: 0, ry: 0, s: 1 }))
     .filter((t) => t.img);
@@ -34,18 +33,12 @@ export function initPointerEffects() {
   const frame = () => {
     let busy = false;
 
-    // which card (if any) the cursor is in, and how deep inside it is
+    // which card (if any) the cursor is in — it glows fully and the spotlight switches off
     let host: HTMLElement | null = null;
-    let depth = Infinity;
     const rects = cards.map((c) => c.el.getBoundingClientRect());
     rects.forEach((b, i) => {
-      if (mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom) {
-        host = cards[i].el;
-        depth = Math.min(mx - b.left, b.right - mx, my - b.top, b.bottom - my);
-      }
+      if (mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom) host = cards[i].el;
     });
-    // near its own edge, neighbours fade in; deep inside, only the host glows
-    const neighbour = host ? Math.max(0, 1 - depth / GLOW.EDGE) : 1;
 
     cards.forEach((c, i) => {
       const b = rects[i];
@@ -55,11 +48,14 @@ export function initPointerEffects() {
       const dx = Math.max(b.left - mx, 0, mx - b.right);
       const dy = Math.max(b.top - my, 0, my - b.bottom);
       const touching = Math.hypot(dx, dy) < GLOW.RADIUS;
-      const target = !touching ? 0 : c.el === host ? 1 : neighbour;
+      const target = !host && touching ? 1 : 0;
+      const full = c.el === host ? 1 : 0;
       c.g += (target - c.g) * GLOW.EASE;
-      if (Math.abs(target - c.g) > 0.003) busy = true;
-      else c.g = target;
+      c.f += (full - c.f) * GLOW.EASE;
+      if (Math.abs(target - c.g) > 0.003) busy = true; else c.g = target;
+      if (Math.abs(full - c.f) > 0.003) busy = true; else c.f = full;
       c.el.style.setProperty('--glow', c.g.toFixed(3));
+      c.el.style.setProperty('--full', c.f.toFixed(3));
     });
 
     for (const t of tilts) {
@@ -96,17 +92,14 @@ export function initPointerEffects() {
   window.addEventListener('blur', () => { mx = my = -1e5; kick(); });
   window.addEventListener('resize', kick);
 
-  /* ---------- Text roll on hover ---------- */
+  /* ---------- Text roll on hover (rolls back on leave) ---------- */
   if (reduceMotion) return;
   document.querySelectorAll<HTMLElement>('.card').forEach((card) => {
     card.addEventListener('pointerenter', (e) => {
       if (e.pointerType === 'touch') return;
       if (!document.documentElement.classList.contains('revealed')) return;
-      if (card.classList.contains('is-rolling') || !card.querySelector('.split-char')) return;
-      card.classList.add('is-rolling');
-      const chars = card.querySelectorAll<HTMLElement>('.split-char');
-      const lastChar = chars[chars.length - 1];
-      lastChar.addEventListener('animationend', () => card.classList.remove('is-rolling'), { once: true });
+      card.classList.add('is-rolled');
     });
+    card.addEventListener('pointerleave', () => card.classList.remove('is-rolled'));
   });
 }
