@@ -31,7 +31,7 @@ const CONFIG = {
 };
 
 // Elements rendered as glass panels over the liquid.
-const GLASS_SELECTOR = '.header, .hero, .socials__link, .socials__stripes';
+const GLASS_SELECTOR = '.header, .hero, .socials__link, .socials__stripes, .pp-overview';
 
 const VERT = `#version 300 es
 precision highp float;
@@ -148,6 +148,7 @@ uniform vec2 uView;            // viewport in CSS px
 uniform vec4 uGlass[8];        // panel centre (x, y) + half size (w, h), CSS px, y up
 uniform float uGlassR[8];      // corner radius, px
 uniform float uGlassA[8];      // panel opacity (home panels fade out while a view is open)
+uniform vec2 uGlassClip[8];    // visible y-range (y up) — panels inside a scrolling view are cut at its edges
 uniform int uGlassCount;
 
 vec3 shade (vec2 uv) {
@@ -184,6 +185,7 @@ void main () {
     float rad = uGlassR[i];
     float alpha = uGlassA[i];
     if (alpha < 0.01) continue;
+    if (px.y < uGlassClip[i].x || px.y > uGlassClip[i].y) continue;
     float d = sdRoundBox(px - c, hs, rad);
     if (d > 1.0) continue;
     // surface normal of the panel edge (from the distance field)
@@ -458,7 +460,9 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   };
 
   // glass panels: read their on-screen boxes every frame (they move with scroll / overscroll)
-  const glassEls = Array.from(document.querySelectorAll<HTMLElement>(GLASS_SELECTOR)).slice(0, 8);
+  // all candidates; each frame only the ones on screen (max 8) are drawn
+  const glassAll = Array.from(document.querySelectorAll<HTMLElement>(GLASS_SELECTOR));
+  const glassClip = new Float32Array(16);
   const glassData = new Float32Array(32);
   const glassR = new Float32Array(8);
   const glassA = new Float32Array(8);
@@ -470,8 +474,22 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     // panels on the home grid fade with it (one style read per frame)
     const gs = homeGrid ? getComputedStyle(homeGrid) : null;
     const gridA = gs ? (gs.visibility === 'hidden' ? 0 : parseFloat(gs.opacity)) : 1;
+    const glassEls = glassAll.filter((el) => !el.closest('[hidden]') && !el.closest('.pview:not(.is-active)')).slice(0, 8);
     glassEls.forEach((el, i) => {
-      glassA[i] = homeGrid?.contains(el) ? gridA : 1;
+      glassClip[i * 2] = -1e5; glassClip[i * 2 + 1] = 1e5;
+      if (homeGrid?.contains(el)) glassA[i] = gridA;
+      else {
+        const view = el.closest<HTMLElement>('.pview');
+        if (view) {
+          // frosted card in a project view: fades with the view / its article / its own entrance
+          const cs = getComputedStyle(el);
+          const art = el.closest<HTMLElement>('.pp')!;
+          glassA[i] = cs.visibility === 'hidden' ? 0
+            : parseFloat(cs.opacity) * parseFloat(getComputedStyle(art).opacity) * parseFloat(getComputedStyle(view).opacity);
+          const sc = view.querySelector<HTMLElement>('.pview__scroll')!.getBoundingClientRect();
+          glassClip[i * 2] = cr.bottom - sc.bottom; glassClip[i * 2 + 1] = cr.bottom - sc.top;
+        } else glassA[i] = 1;
+      }
       const b = el.getBoundingClientRect();
       // panel centre in the canvas's own space (y up)
       glassData.set([b.left - cr.left + b.width / 2, cr.bottom - (b.top + b.height / 2), b.width / 2, b.height / 2], i * 4);
@@ -481,6 +499,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     gl.uniform4fv(P.display.u['uGlass[0]'], glassData);
     gl.uniform1fv(P.display.u['uGlassR[0]'], glassR);
     gl.uniform1fv(P.display.u['uGlassA[0]'], glassA);
+    gl.uniform2fv(P.display.u['uGlassClip[0]'], glassClip);
     gl.uniform1i(P.display.u.uGlassCount, glassEls.length);
     gl.uniform2f(P.display.u.dyeTexel, ...dye.texel);
     gl.uniform1i(P.display.u.uTexture, dye.read.attach(0));
@@ -533,6 +552,13 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     // 'off' tier: keep the last frame, stop the loop (resize redraws it)
     raf = frozen ? 0 : requestAnimationFrame(frame);
   };
+  // frozen: keep glass panels aligned while a view scrolls
+  let scrollQueued = false;
+  window.addEventListener('scroll', () => {
+    if (!frozen || scrollQueued) return;
+    scrollQueued = true;
+    requestAnimationFrame(() => { scrollQueued = false; render(); });
+  }, { capture: true, passive: true });
   // frozen (weakest tier): still redraw while a view change fades the glass panels
   window.addEventListener('viewchange', () => {
     if (!frozen) return;

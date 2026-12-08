@@ -5,6 +5,7 @@ import { initPointerEffects } from './proximity';
 import { initHero } from './hero';
 import { initHeart } from './heart';
 import { initRouter, homeHidden } from './router';
+import { initWaves } from './text';
 import { isAtLeast, watchFrameRate } from './perf';
 
 initPointerEffects();
@@ -61,6 +62,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
 /* ---------- Logo playground (rigid-body physics) ---------- */
 // the logo playground starts when the page is revealed, so the logos drop in on cue
 document.querySelectorAll<HTMLButtonElement>('.heart').forEach(initHeart);
+initWaves(); // global wave text entrance (text.ts) — before the views start
 initRouter();
 // hero headline: fitted before the intro so its size never jumps
 document.querySelectorAll<HTMLElement>('.hero').forEach(initHero);

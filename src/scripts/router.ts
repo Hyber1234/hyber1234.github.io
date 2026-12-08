@@ -85,8 +85,25 @@ export function initRouter() {
     html.classList.remove('skip-intro');
     setChrome(next);
 
-    // project → project: swap in place
-    if (prev.kind === 'project' && next.kind === 'project') { projectView?.openProject(next.slug, 'fade'); return; }
+    // project → project: the "Next project" photo flies into the new hero (or a crossfade)
+    if (prev.kind === 'project' && next.kind === 'project') {
+      projectView?.openProject(next.slug, opts.from ? 'card' : 'fade', opts.from);
+      return;
+    }
+    // project → Projects: the hero photo flies back into its card, then the grid comes in
+    if (prev.kind === 'project' && next.kind === 'projects' && projectView && projectsPanel) {
+      const card = projectsPanel.cardFor(prev.slug);
+      if (card) {
+        projectsPanel.stage();
+        projectView.flyOut(card).then((clone) => {
+          if (current.kind !== 'projects') { clone?.remove(); return; }
+          projectsPanel.reveal(card);
+          clone?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+          setTimeout(() => clone?.remove(), 200);
+        });
+        return;
+      }
+    }
 
     const fromHome = prev.kind === 'home';
     const toHome = next.kind === 'home';
@@ -112,7 +129,7 @@ export function initRouter() {
     e.preventDefault();
     // the header "Projects" link closes the panel when it's already open
     if (v.kind === current.kind && v.kind !== 'project' && a.classList.contains('header__link')) { go({ kind: 'home' }); return; }
-    go(v, { from: a.classList.contains('pcard') ? a : null });
+    go(v, { from: a.matches('.pcard, .pp-next') ? a : null });
   });
   // the logo (its own hover handler stops the default) always leads home
   document.querySelector('.header__logo')?.addEventListener('click', () => go({ kind: 'home' }));

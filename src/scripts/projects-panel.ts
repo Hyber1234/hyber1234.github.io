@@ -7,11 +7,20 @@
  *  close('fade'): to another view (e.g. a project) — fades out.
  */
 import type { Mode, ViewController } from './router';
+import { playWave, resetWave } from './text';
+
+export interface ProjectsPanelController extends ViewController {
+  /** laid out and open, but its content held back (a photo is about to land in a card) */
+  stage(): void;
+  /** the photo has landed on `card`: show it, then bring in everything else */
+  reveal(card: HTMLElement): void;
+  cardFor(slug: string): HTMLElement | null;
+}
 
 const EASE = 'cubic-bezier(0.65, 0, 0.25, 1)';
 const DUR = 700;
 
-export function createProjectsPanel(): ViewController | null {
+export function createProjectsPanel(): ProjectsPanelController | null {
   const panel = document.querySelector<HTMLElement>('.projects');
   const card = document.querySelector<HTMLElement>('.nav-card.area-proj');
   if (!panel || !card) return null;
@@ -67,6 +76,7 @@ export function createProjectsPanel(): ViewController | null {
     }
     void panel.offsetWidth;
     panel.classList.add('is-open');
+    playWave(panel, mode === 'flip' ? 0.35 : 0.15);
     const done = () => panel.classList.remove('is-animating', 'view-fade-in');
     if (mode === 'flip') anims[0].finished.then(done).catch(() => {});
     else setTimeout(done, 520);
@@ -82,7 +92,8 @@ export function createProjectsPanel(): ViewController | null {
     settle();
     const end = () => {
       card.style.visibility = '';
-      panel.classList.remove('is-animating', 'view-fade-out');
+      panel.classList.remove('is-animating', 'view-fade-out', 'is-staging');
+      resetWave(panel);
       settle();
     };
     if (mode === 'flip') {
@@ -99,5 +110,24 @@ export function createProjectsPanel(): ViewController | null {
     }
   };
 
-  return { open: show, close: hide, isOpen: () => open };
+  const stage = () => {
+    if (open) return;
+    open = true;
+    settle();
+    panel.classList.remove('view-fade-out', 'view-fade-in');
+    Object.assign(banner.style, px(geometry().to));
+    panel.classList.add('is-staging', 'is-open');
+    panel.removeAttribute('inert');
+    panel.setAttribute('aria-hidden', 'false');
+  };
+  const reveal = (target: HTMLElement) => {
+    target.classList.add('is-target'); // the landed card is simply there
+    void panel.offsetWidth;
+    panel.classList.remove('is-staging');
+    playWave(panel, 0.2);
+    setTimeout(() => target.classList.remove('is-target'), 1200);
+  };
+  const cardFor = (slug: string) => panel.querySelector<HTMLElement>(`.pcard[href="/projects/${slug}/"]`);
+
+  return { open: show, close: hide, isOpen: () => open, stage, reveal, cardFor };
 }

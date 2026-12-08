@@ -1,19 +1,48 @@
 /**
  * Project view (view "project"), driven by router.ts. One <article> per project lives in
  * a fixed container under the header; the open one scrolls inside it.
- *  open('card', slug, card): from the Projects panel — the card's photo flies into the hero.
- *  open('fade', slug):       from anywhere else — fades/rises in.
- *  swap(slug):               project → project (Next project) — crossfade, back to the top.
- *  close('fade'):            fades out.
+ *
+ * Card transitions are sequenced as one continuous move: the card's photo flies to its
+ * destination FIRST, and only when it has landed does the destination page bring in its
+ * content (hero text waves in, sections rise as they enter the view). Nothing of the
+ * destination shows early, under or over the flying photo.
+ *   openProject(slug,'card',pcard)  Projects → project: card photo → hero
+ *   openProject(slug,'card',next)   project → next project: "Next project" photo → hero
+ *   flyOut(pcard)                   project → Projects: hero → its card in the grid
+ *   openProject(slug,'fade') / close()   everything else: fade
  */
 import type { Mode, ViewController } from './router';
+import { playWave, resetWave } from './text';
 
 const EASE = 'cubic-bezier(0.65, 0, 0.25, 1)';
+const FLY = 650;
 
 export interface ProjectViewController extends ViewController {
   openProject(slug: string, mode: Mode | 'card', from?: HTMLElement | null): void;
+  flyOut(target: HTMLElement): Promise<HTMLImageElement | null>;
   current(): string | null;
 }
+
+type Rect = { left: number; top: number; width: number; height: number };
+const box = (r: DOMRect | Rect) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+
+/** a fixed copy of an image that travels between two boxes */
+export function flyClone(src: HTMLImageElement, from: Rect, to: () => Rect, dur = FLY) {
+  const clone = document.createElement('img');
+  clone.className = 'view-clone';
+  clone.src = src.currentSrc || src.src;
+  Object.assign(clone.style, box(from));
+  document.body.append(clone);
+  const go = () => clone.animate([box(from), box(to())], { duration: dur, easing: EASE, fill: 'forwards' }).finished;
+  const remove = () => fin(clone.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'forwards' }), 140).then(() => clone.remove(), () => clone.remove());
+  return { clone, go, remove };
+}
+/** an animation's end — with a timeout fallback, so a throttled/background tab never stalls a transition */
+const fin = (a: Animation, ms: number) =>
+  Promise.race([a.finished.then(() => undefined), new Promise<void>((r) => setTimeout(r, ms + 150))]);
+/** wait until an image can paint (max ~400ms) so the swap from the clone never blanks */
+const ready = (img: HTMLImageElement | null) =>
+  img ? Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 400))]) : Promise.resolve();
 
 export function createProjectView(): ProjectViewController | null {
   const view = document.querySelector<HTMLElement>('.pview');
@@ -24,79 +53,147 @@ export function createProjectView(): ProjectViewController | null {
 
   let slug: string | null = articles.find((a) => !a.hidden)?.dataset.slug ?? null;
   let open = view.classList.contains('is-active');
+  let token = 0; // newer navigation cancels the follow-ups of an older one
 
-  // sections rise in as they scroll into view (inside the view's own scroller)
+  // sections rise (and their text waves in) as they scroll into view
   const io = new IntersectionObserver((entries) => {
-    for (const e of entries) if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+    entries.filter((e) => e.isIntersecting).forEach((e, i) => {
+      const el = e.target as HTMLElement;
+      el.style.transitionDelay = `${i * 0.08}s`;
+      el.classList.add('is-in');
+      playWave(el, 0.12 + i * 0.08);
+      io.unobserve(el);
+    });
   }, { root: scroller, threshold: 0.08 });
-  const arm = (a: HTMLElement) => {
-    a.querySelectorAll<HTMLElement>('.pp-reveal').forEach((el) => { el.classList.remove('is-in'); io.observe(el); });
+
+  const articleOf = (s: string) => articles.find((a) => a.dataset.slug === s) ?? null;
+  const reset = (a: HTMLElement) => {
+    a.querySelectorAll<HTMLElement>('.pp-reveal').forEach((el) => { io.unobserve(el); el.classList.remove('is-in'); el.style.transitionDelay = ''; });
+    resetWave(a);
   };
-  const activate = (s: string) => {
+  // show one article, staged (laid out, content hidden) until unstage()
+  const stage = (s: string) => {
     for (const a of articles) a.hidden = a.dataset.slug !== s;
     slug = s;
-    scroller.scrollTop = 0;
-    const a = articles.find((x) => x.dataset.slug === s);
-    if (a) {
-      a.querySelectorAll<HTMLImageElement>('img[loading="lazy"]').forEach((i) => { i.loading = 'eager'; });
-      arm(a);
-    }
-    return a;
-  };
-  if (open && slug) { const a = activate(slug); a?.querySelectorAll('.pp-reveal').forEach((el) => el.classList.add('is-in')); }
-
-  const show = (s: string, mode: Mode | 'card', from?: HTMLElement | null) => {
-    view.classList.remove('view-fade-out');
+    const a = articleOf(s)!;
+    reset(a);
+    a.querySelectorAll<HTMLImageElement>('img[loading="lazy"]').forEach((i) => { i.loading = 'eager'; });
+    view.classList.add('is-active', 'is-staging');
+    view.classList.remove('view-fade-out', 'view-fade-in');
     view.removeAttribute('inert');
     view.setAttribute('aria-hidden', 'false');
-    if (open && slug && slug !== s) return swap(s);
-    open = true;
-    const a = activate(s);
-    view.classList.add('is-active');
-    const hero = a?.querySelector<HTMLElement>('.pp-hero');
-    const src = from?.querySelector<HTMLImageElement>('img');
-    if (mode === 'card' && hero && src && !reduce) {
-      // hand-off: the card photo flies into the hero
-      hero.style.transition = 'none'; // land exactly: no rise on the hero itself
+    scroller.scrollTop = 0;
+    return a;
+  };
+  // the photo has landed: bring the page in — hero text waves, sections rise in turn
+  const unstage = (a: HTMLElement, instantHero = true) => {
+    const hero = a.querySelector<HTMLElement>('.pp-hero');
+    if (hero && instantHero) {
+      hero.style.transition = 'none';
       hero.classList.add('is-in');
       void hero.offsetWidth;
       requestAnimationFrame(() => { hero.style.transition = ''; });
-      const heroImg = hero.querySelector<HTMLImageElement>('.pp-hero__img');
-      const r0 = src.closest<HTMLElement>('.pcard')!.getBoundingClientRect();
-      const r1 = hero.getBoundingClientRect();
-      const clone = document.createElement('img');
-      clone.className = 'view-clone';
-      clone.src = src.currentSrc || src.src;
-      Object.assign(clone.style, { left: `${r0.left}px`, top: `${r0.top}px`, width: `${r0.width}px`, height: `${r0.height}px` });
-      document.body.append(clone);
-      if (heroImg) heroImg.style.opacity = '0';
-      hero.querySelector<HTMLElement>('.pp-hero__shade')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, delay: 350, easing: 'ease', fill: 'backwards' });
-      clone.animate([
-        { left: `${r0.left}px`, top: `${r0.top}px`, width: `${r0.width}px`, height: `${r0.height}px` },
-        { left: `${r1.left}px`, top: `${r1.top}px`, width: `${r1.width}px`, height: `${r1.height}px` },
-      ], { duration: 650, easing: EASE }).finished.then(() => {
-        if (heroImg) heroImg.style.opacity = '';
-        clone.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120 }).finished.then(() => clone.remove());
-      }).catch(() => clone.remove());
+      io.unobserve(hero);
+    }
+    view.classList.remove('is-staging');
+    hero?.querySelector('.pp-hero__shade')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease' });
+    if (hero) playWave(hero, 0.08);
+    a.querySelectorAll<HTMLElement>('.pp-reveal:not(.is-in)').forEach((el) => io.observe(el));
+  };
+
+  // initial page load straight into a project: everything already in place
+  if (open && slug) {
+    const a = articleOf(slug)!;
+    a.querySelectorAll('.pp-reveal').forEach((el) => el.classList.add('is-in'));
+    requestAnimationFrame(() => { a.querySelectorAll('.pp-reveal .wave, .pp-reveal.wave').forEach((el) => el.classList.add('is-waved')); playWave(a.querySelector('.pp-hero')!, 0.1); });
+  }
+
+  const openProject = (s: string, mode: Mode | 'card', from?: HTMLElement | null) => {
+    const my = ++token;
+    const src = from?.querySelector<HTMLImageElement>('[data-tilt-img], img') ?? null;
+    const useCard = mode === 'card' && !!src && !reduce;
+    const wasOpen = open && !!slug;
+    open = true;
+
+    if (!useCard) {
+      // plain change: fade
+      if (wasOpen && slug !== s) {
+        const old = articleOf(slug!)!;
+        fin(old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' }), 220).then(() => {
+          if (my !== token) return;
+          old.getAnimations().forEach((x) => x.cancel());
+          const a = stage(s);
+          unstage(a);
+        }).catch(() => {});
+      } else {
+        const a = stage(s);
+        view.classList.add('view-fade-in');
+        unstage(a);
+        setTimeout(() => view.classList.remove('view-fade-in'), 520);
+      }
+      return;
+    }
+
+    // card hand-off: the source photo flies into the hero, then the page comes in
+    const r0 = from!.getBoundingClientRect();
+    from!.style.visibility = 'hidden';
+    const restore = () => { from!.style.visibility = ''; };
+    const f = flyClone(src!, r0, () => r0, FLY);
+    const launch = () => {
+      if (my !== token) { f.clone.remove(); restore(); return; }
+      const a = stage(s);
+      const hero = a.querySelector<HTMLElement>('.pp-hero');
+      const heroImg = hero?.querySelector<HTMLImageElement>('.pp-hero__img') ?? null;
+      const target = hero ? hero.getBoundingClientRect() : r0;
+      fin(f.clone.animate([box(r0), box(target)], { duration: FLY, easing: EASE, fill: 'forwards' }), FLY)
+        .then(() => ready(heroImg))
+        .then(() => {
+          restore();
+          if (my !== token) { f.clone.remove(); return; }
+          unstage(a);
+          f.remove();
+        }).catch(() => { f.clone.remove(); restore(); });
+    };
+    if (wasOpen && slug !== s) {
+      // project → next project: the old page clears first, the photo waits in place
+      fin(articleOf(slug!)!.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' }), 220)
+        .then(() => { articles.forEach((x) => x.getAnimations().forEach((an) => an.cancel())); launch(); })
+        .catch(() => {});
     } else {
-      view.classList.add('view-fade-in');
-      setTimeout(() => view.classList.remove('view-fade-in'), 520);
+      launch();
     }
   };
 
-  const swap = (s: string) => {
-    const old = articles.find((a) => a.dataset.slug === slug);
-    if (!old || reduce) { activate(s); return; }
-    old.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-10px)' }], { duration: 240, easing: 'ease', fill: 'forwards' })
-      .finished.then(() => {
-        old.getAnimations().forEach((x) => x.cancel());
-        const a = activate(s);
-        a?.animate([{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 500, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
-      }).catch(() => {});
+  // project → Projects: the hero photo flies back into its card; resolves when it has landed
+  const flyOut = (target: HTMLElement) => {
+    const my = ++token;
+    const a = slug ? articleOf(slug) : null;
+    const heroImg = a?.querySelector<HTMLImageElement>('.pp-hero__img') ?? null;
+    const hero = a?.querySelector<HTMLElement>('.pp-hero');
+    if (!a || !heroImg || !hero || reduce) { close(); return Promise.resolve(null); }
+    const r0 = hero.getBoundingClientRect();
+    const f = flyClone(heroImg, r0, () => r0, FLY);
+    open = false;
+    view.setAttribute('inert', '');
+    view.setAttribute('aria-hidden', 'true');
+    // the page clears around the photo, then the photo travels
+    return fin(view.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }), 200)
+      .then(() => {
+        view.classList.remove('is-active');
+        view.getAnimations().forEach((x) => x.cancel());
+        reset(a);
+        if (my !== token) { f.clone.remove(); return null; }
+        const r1 = target.getBoundingClientRect();
+        return fin(f.clone.animate([box(r0), box(r1)], { duration: FLY, easing: EASE, fill: 'forwards' }), FLY)
+          .then(() => ready(target.querySelector('img')))
+          .then(() => f.clone);
+      })
+      .catch(() => { f.clone.remove(); return null; });
   };
 
-  const hide = () => {
+  const close = () => {
     if (!open) return;
+    ++token;
     open = false;
     view.setAttribute('inert', '');
     view.setAttribute('aria-hidden', 'true');
@@ -104,15 +201,18 @@ export function createProjectView(): ProjectViewController | null {
     view.classList.add('view-fade-out');
     setTimeout(() => {
       if (open) return;
-      view.classList.remove('is-active', 'view-fade-out');
+      view.classList.remove('is-active', 'view-fade-out', 'is-staging');
+      const a = slug ? articleOf(slug) : null;
+      if (a) reset(a);
     }, 300);
   };
 
   return {
-    open: () => { if (slug) show(slug, 'fade'); },
-    close: hide,
+    open: () => { if (slug) openProject(slug, 'fade'); },
+    close,
     isOpen: () => open,
-    openProject: show,
+    openProject,
+    flyOut,
     current: () => slug,
   };
 }
