@@ -117,10 +117,11 @@ const shaderSettings: Record<string, Uniforms> = {
     u_c3: hexToVec4('#A6D6F3').slice(0, 3), u_c4: hexToVec4('#C4E1F2').slice(0, 3),
   },
   '/diagonal-stripes.glsl': {
-    u_spacing: 18.56,
-    u_thickness: 0.0925,
-    u_speed: 16,
-    u_line: hexToVec4('#2C2C31'),
+    // matches the "Tinted Glass" diagonal-lines bar on the canvas (spacing in CSS px)
+    u_spacing: 27.52,
+    u_thickness: 0.05,
+    u_speed: 19,
+    u_line: hexToVec4('#6E6E6E'),
     u_bg: [0, 0, 0, 0], // transparent so the liquid background shows through
   },
 };
@@ -151,6 +152,8 @@ async function runShader(canvas: HTMLCanvasElement, url: string) {
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 
   const uRes = gl.getUniformLocation(prog, 'u_resolution');
+  const uSpacing = gl.getUniformLocation(prog, 'u_spacing');
+  const baseSpacing = Number(shaderSettings[url]?.u_spacing ?? 0);
   const uTime = gl.getUniformLocation(prog, 'u_time');
   for (const [name, value] of Object.entries(shaderSettings[url] ?? {})) {
     const l = gl.getUniformLocation(prog, name);
@@ -178,6 +181,7 @@ async function runShader(canvas: HTMLCanvasElement, url: string) {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h);
     gl.uniform2f(uRes, w, h);
+    if (uSpacing) gl.uniform1f(uSpacing, baseSpacing * dpr); // spacing is set in CSS px
     gl.uniform1f(uTime, reduceMotion ? 0 : ((now - start) / 1000) * dpr);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (!still && !homeHidden()) requestAnimationFrame(frame); else stopped = true;

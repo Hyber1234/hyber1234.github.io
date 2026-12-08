@@ -569,7 +569,7 @@ html.revealed .hero .split-word { overflow: visible; }
   min-width: 0;
   height: 100%;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 999px; /* pill, like the "Tinted Glass" lines bar on the canvas */
   display: block;
   background: transparent; /* glass from the fluid background shows behind the stripes */
 }

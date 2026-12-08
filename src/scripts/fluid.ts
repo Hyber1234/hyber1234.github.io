@@ -161,6 +161,11 @@ uniform float uGlassR[8];      // corner radius, px
 uniform float uGlassA[8];      // panel opacity (home panels fade out while a view is open)
 uniform vec2 uGlassClip[8];    // visible y-range (y up) — panels inside a scrolling view are cut at its edges
 uniform int uGlassCount;
+uniform float uGlassP[8];      // which tinted-glass preset each panel uses
+// Tinted glass presets (from bento-portfolio.pen → shaders/tinted-glass.glsl, "Tinted Glass" nodes)
+uniform vec3 uTint[2];
+uniform vec4 uPA[2];           // tint strength, frost blur px, edge refraction px, bevel width px
+uniform vec4 uPB[2];           // rim light, darken, sheen, grain
 
 uniform sampler2D uSurface;
 uniform int uFrost;            // glass blur taps: 24 (full) / 16 / 8 — set by the performance governor
@@ -179,46 +184,45 @@ void main () {
   for (int i = 0; i < 8; i++) {
     if (i >= uGlassCount) break;
     vec2 c = uGlass[i].xy, hs = uGlass[i].zw;
-    float rad = uGlassR[i];
+    float rad = min(uGlassR[i], min(hs.x, hs.y)); // pill shapes (999px radius) stay pills
     float alpha = uGlassA[i];
     if (alpha < 0.01) continue;
     if (px.y < uGlassClip[i].x || px.y > uGlassClip[i].y) continue;
     float d = sdRoundBox(px - c, hs, rad);
     if (d > 1.0) continue;
-    // surface normal of the panel edge (from the distance field)
+    // Tinted glass (same as the canvas shader): thick bevelled edge that refracts, a frosted
+    // blur, coloured absorption, then rim light, sheen and fine grain
+    int pi = int(uGlassP[i] + 0.5);
+    vec3 tint = uTint[pi];
+    vec4 A = uPA[pi], B = uPB[pi];
     vec2 e = vec2(1.0, 0.0);
     vec2 g = normalize(vec2(
       sdRoundBox(px - c + e.xy, hs, rad) - sdRoundBox(px - c - e.xy, hs, rad),
-      sdRoundBox(px - c + e.yx, hs, rad) - sdRoundBox(px - c - e.yx, hs, rad)) + 1e-5);
-    // bevel width scales with the panel so small buttons get a proportionate rim
-    float bevelW = min(28.0, min(hs.x, hs.y) * 0.55);
-    float inside = clamp(-d / bevelW, 0.0, 1.0);  // 0 at the rim → 1 deeper in
-    float bevel = pow(1.0 - inside, 2.0);
-    // refraction: thick rounded edge bends the view inward, centre slightly magnifies
-    vec2 refr = -g * bevel * bevelW * 0.8 + (px - c) * -0.04;
-    vec2 uv2 = (px + refr) / uView;
-    // frosted: heavy blur of the refracted liquid — three rings of 8 taps, jittered per
-    // pixel so the frost looks grainy-soft instead of showing the tap pattern
-    float jit = fract(sin(dot(px, vec2(12.9898, 78.233))) * 43758.5453);
-    vec3 glass = S(uv2) * 0.07;
+      sdRoundBox(px - c + e.yx, hs, rad) - sdRoundBox(px - c - e.yx, hs, rad)) + 1e-5); // points outward
+    vec2 n = -g;                                     // inward
+    float bevel = 1.0 - clamp(-d / A.w, 0.0, 1.0);
+    vec2 suv = (px + n * bevel * bevel * A.z) / uView;
+    float h3 = fract(sin(dot(px, vec2(12.9898, 78.233))) * 43758.5453);
+    float jit = h3 * 6.2831;
+    vec3 glass = S(suv) * 0.1;
     for (int k = 0; k < 8; k++) {
-      float a = float(k) * 0.785398 + jit * 0.785398;
+      float a = float(k) * 0.7854 + jit;
       vec2 dir = vec2(cos(a), sin(a));
-      glass += S(uv2 + dir * 12.0 / uView) * 0.045;
-      if (uFrost >= 16) glass += S(uv2 + dir.yx * vec2(1.0, -1.0) * 26.0 / uView) * 0.04;
-      if (uFrost >= 24) glass += S(uv2 - dir * 42.0 / uView) * 0.03;
+      glass += S(suv + dir * A.y * 0.35 / uView) * 0.045;
+      if (uFrost >= 16) glass += S(suv + vec2(-dir.y, dir.x) * A.y * 0.7 / uView) * 0.04;
+      if (uFrost >= 24) glass += S(suv - dir * A.y / uView) * 0.0275;
     }
     glass *= uFrostNorm;
-    glass = mix(glass, vec3(dot(glass, vec3(0.33))), 0.35); // frost mutes the colour a little
-    glass *= 1.25;                                 // glass gathers a little light
-    glass += vec3(0.04, 0.042, 0.05);              // milky frost tint
-    glass += (jit - 0.5) * 0.012;                  // fine frosted grain
-    // light catching the rim, brighter on the top-left facing edges
+    vec3 tinted = glass * mix(vec3(1.0), tint * 1.35, 0.85) + tint * 0.06;
+    glass = mix(glass, tinted, A.x);
+    glass *= 1.0 - B.y;
+    vec2 lc = (px - c) / (2.0 * hs);                 // -0.5..0.5 across the panel
+    float sheen = smoothstep(0.55, 0.0, abs(lc.x + lc.y * 0.8 + 0.18));
+    glass += B.z * sheen;
     float facing = clamp(dot(g, normalize(vec2(-0.6, 0.8))) * 0.5 + 0.5, 0.0, 1.0);
-    glass += pow(bevel, 3.0) * (0.05 + 0.16 * facing);
-    // soft diagonal sheen across the panel
-    float sheen = smoothstep(0.0, 1.0, 1.0 - abs(((px.x - c.x) / hs.x + (px.y - c.y) / hs.y) * 0.5 - 0.35) * 2.2);
-    glass += sheen * 0.012;
+    glass += pow(bevel, 3.0) * B.x * (0.25 + 0.75 * facing);
+    glass += (fract(sin(dot(px * 1.7, vec2(39.3468, 11.135))) * 24634.6345) - 0.5) * B.w;
+    glass = clamp(glass, 0.0, 1.0);
     float aa = clamp(0.5 - d, 0.0, 1.0);           // anti-aliased panel edge
     col = mix(col, glass, aa * alpha);
   }
@@ -356,6 +360,12 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   const glassData = new Float32Array(32);
   const glassR = new Float32Array(8);
   const glassA = new Float32Array(8);
+  const glassP = new Float32Array(8);
+  // 0 = panels (cjQ7L), 1 = the diagonal-lines bar (cczJW)
+  const GLASS_PRESETS = [
+    { tint: hex('#010F12'), a: [0.36, 22.8, 16, 19.6], b: [0.08, 0.2, 0.024, 0.0135] },
+    { tint: hex('#010F12'), a: [0.4, 23.4, 28, 19.6], b: [0.03, 0.12, 0.024, 0.025] },
+  ];
   const homeGrid = document.querySelector<HTMLElement>('.grid');
   const radius = new Map<HTMLElement, number>();
   const alphaCache = new Map<HTMLElement, number>();
@@ -364,7 +374,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   window.addEventListener('viewchange', () => stylesLive(2600));
   window.addEventListener('scroll', () => stylesLive(1300), { capture: true, passive: true });
   window.addEventListener('resize', () => { radius.clear(); stylesLive(500); });
-  const frostNorm = (t: number) => 0.99 / (0.07 + 8 * (0.045 + (t >= 16 ? 0.04 : 0) + (t >= 24 ? 0.03 : 0)));
+  const frostNorm = (t: number) => 1 / (0.1 + 8 * (0.045 + (t >= 16 ? 0.04 : 0) + (t >= 24 ? 0.0275 : 0)));
 
   let lastGlass = '';
   const render = (still = false) => {
@@ -398,6 +408,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
           glassClip[i * 2] = cr.bottom - sc.bottom; glassClip[i * 2 + 1] = cr.bottom - sc.top;
         } else glassA[i] = 1;
       }
+      glassP[i] = el.classList.contains('socials__stripes') ? 1 : 0;
       const b = el.getBoundingClientRect();
       // panel centre in the canvas's own space (y up)
       glassData.set([b.left - cr.left + b.width / 2, cr.bottom - (b.top + b.height / 2), b.width / 2, b.height / 2], i * 4);
@@ -435,6 +446,10 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     gl.uniform1fv(P.display.u['uGlassA[0]'], glassA);
     gl.uniform2fv(P.display.u['uGlassClip[0]'], glassClip);
     gl.uniform1i(P.display.u.uGlassCount, fxOff('glass') ? 0 : glassEls.length);
+    gl.uniform1fv(P.display.u['uGlassP[0]'], glassP);
+    gl.uniform3fv(P.display.u['uTint[0]'], GLASS_PRESETS.flatMap((g) => g.tint));
+    gl.uniform4fv(P.display.u['uPA[0]'], GLASS_PRESETS.flatMap((g) => g.a));
+    gl.uniform4fv(P.display.u['uPB[0]'], GLASS_PRESETS.flatMap((g) => g.b));
     gl.uniform1i(P.display.u.uFrost, k.frost);
     gl.uniform1f(P.display.u.uFrostNorm, frostNorm(k.frost));
     gl.uniform1i(P.display.u.uSurface, surface.attach(0));
