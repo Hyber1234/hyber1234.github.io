@@ -65,13 +65,11 @@ void main() {
 
   // back fire: a ring of tongues around the heart, merged into one body
   float k = 0.13;
-  // glow-rim around the heart only on its upper half: no fire along the bottom
-  float d = hd - 0.07 * uFire * smoothstep(0.35, 0.7, p.y) + 0.02 * (1.0 - smoothstep(0.35, 0.7, p.y));
+  // blue glow-rim all the way round the heart
+  float d = hd - 0.07 * uFire;
   d = smin(d, tongue(p, vec2( 0.00, 0.72), 0.30, 1.10,  0.00, 0.0, t), k);
   d = smin(d, tongue(p, vec2(-0.36, 0.80), 0.23, 0.78, -0.28, 1.3, t), k);
   d = smin(d, tongue(p, vec2( 0.38, 0.78), 0.22, 0.88,  0.30, 2.6, t), k);
-  d = smin(d, tongue(p, vec2(-0.56, 0.46), 0.16, 0.56, -0.55, 3.9, t), k);
-  d = smin(d, tongue(p, vec2( 0.58, 0.50), 0.17, 0.62,  0.50, 5.1, t), k);
   // fire only outside the heart (+ a sliver under its edge): nothing shows through
   // while the heart is empty or draining
   float outside = smoothstep(-0.04, -0.01, hd);
