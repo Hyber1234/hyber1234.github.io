@@ -40,7 +40,7 @@ export interface Knobs {
 }
 
 const GPU_MAX = 5, CPU_MAX = 3;
-const KEY = 'perf-level-v2';
+const KEY = 'perf-level-v3'; // v3: every device re-measures once with the startup GPU calibration
 
 export function knobsFor(gpu: number, cpu: number): Knobs {
   return {
