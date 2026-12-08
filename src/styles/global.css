@@ -509,14 +509,35 @@ html.revealing :is(
 
 }
 
-/* ---------- Card proximity (kept last so it wins over each card's own border) ---------- */
-/* proximity: as the cursor nears a card (--p 0 → 1, set by proximity.ts) its outline
-   gets brighter and slightly thicker, with a soft glow right up close */
-:is(.card, .socials__link) {
-  --p: 0;
-  border-color: rgb(255 255 255 / calc(0.25 + var(--p) * 0.75));
-  box-shadow:
-    0 0 0 calc(var(--p) * 1.5px) rgb(255 255 255 / calc(var(--p) * 0.85)),
-    0 0 calc(var(--p) * 26px) rgb(255 255 255 / calc(var(--p) * 0.22)),
-    inset 0 0 calc(var(--p) * 18px) rgb(255 255 255 / calc(var(--p) * 0.06));
+/* ---------- Border spotlight ----------
+   A circle of light around the cursor (position --mx/--my, strength --glow, both set by
+   proximity.ts) shows only on the parts of each outline that fall inside it. The ring is
+   the card's edge, cut out with a mask so only the border band is painted. */
+:is(.card, .socials__link, .socials__stripes) { position: relative; --glow: 0; --mx: -999px; --my: -999px; }
+:is(.card, .socials__link, .socials__stripes)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border-radius: inherit;
+  padding: 1.5px; /* thickness of the lit band */
+  background: radial-gradient(150px circle at var(--mx) var(--my),
+    rgb(255 255 255 / 1) 0%, rgb(255 255 255 / 0.55) 35%, rgb(255 255 255 / 0) 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: var(--glow);
+  pointer-events: none;
+}
+/* ---------- Text roll on hover ----------
+   Each letter carries a copy of itself one line below (text-shadow). Rolling slides the
+   letter up out of its word window while the copy rises into its place; at the end it
+   snaps back invisibly, since the copy and the letter look identical. */
+.split-char { text-shadow: 0 1.18em 0 currentColor; }
+html.revealed .is-rolling .split-char {
+  animation: letter-roll 0.55s cubic-bezier(0.65, 0, 0.25, 1) calc(var(--i) * 22ms);
+}
+@keyframes letter-roll {
+  from { transform: translateY(0); }
+  to { transform: translateY(-1.18em); }
 }

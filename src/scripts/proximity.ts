@@ -1,13 +1,17 @@
 /**
  * Pointer-driven card effects (mouse / pen only):
- *  - Proximity: every card's outline gets brighter and slightly thicker as the cursor
- *    approaches it (CSS reads the 0..1 value from --p).
+ *  - Border spotlight: a circle of light around the cursor lights up only the parts of
+ *    card outlines that fall inside it. Inside a card, only that card lights up — unless
+ *    the cursor is close to its edge, where the neighbours' nearby edges join in.
  *  - Tilt: the About me / Projects photos tilt in 3D towards the cursor.
+ *  - Text roll: hovering a card rolls its letters up in a wave, each replaced by the
+ *    same letter rising from below.
  */
-const PROX = {
-  SELECTOR: '.card, .socials__link',
-  RANGE: 220, // px from a card's edge where the effect starts
-  EASE: 0.18, // smoothing per frame (higher = snappier)
+const GLOW = {
+  SELECTOR: '.card, .socials__link, .socials__stripes',
+  RADIUS: 150, // px — size of the light circle around the cursor
+  EDGE: 46, // px — inside a card, neighbours only light up when the cursor is this close to its edge
+  EASE: 0.25, // smoothing per frame
 };
 const TILT = {
   SELECTOR: '.nav-card',
@@ -18,9 +22,9 @@ const TILT = {
 };
 
 export function initPointerEffects() {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const cards = Array.from(document.querySelectorAll<HTMLElement>(PROX.SELECTOR)).map((el) => ({ el, p: 0 }));
-  const tilts = Array.from(document.querySelectorAll<HTMLElement>(TILT.SELECTOR))
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cards = Array.from(document.querySelectorAll<HTMLElement>(GLOW.SELECTOR)).map((el) => ({ el, g: 0 }));
+  const tilts = reduceMotion ? [] : Array.from(document.querySelectorAll<HTMLElement>(TILT.SELECTOR))
     .map((el) => ({ el, img: el.querySelector<HTMLElement>('.nav-card__cover'), rx: 0, ry: 0, s: 1 }))
     .filter((t) => t.img);
 
@@ -30,24 +34,37 @@ export function initPointerEffects() {
   const frame = () => {
     let busy = false;
 
-    for (const c of cards) {
-      const b = c.el.getBoundingClientRect();
-      // distance from the cursor to the card's box (0 when inside)
+    // which card (if any) the cursor is in, and how deep inside it is
+    let host: HTMLElement | null = null;
+    let depth = Infinity;
+    const rects = cards.map((c) => c.el.getBoundingClientRect());
+    rects.forEach((b, i) => {
+      if (mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom) {
+        host = cards[i].el;
+        depth = Math.min(mx - b.left, b.right - mx, my - b.top, b.bottom - my);
+      }
+    });
+    // near its own edge, neighbours fade in; deep inside, only the host glows
+    const neighbour = host ? Math.max(0, 1 - depth / GLOW.EDGE) : 1;
+
+    cards.forEach((c, i) => {
+      const b = rects[i];
+      c.el.style.setProperty('--mx', `${(mx - b.left).toFixed(1)}px`);
+      c.el.style.setProperty('--my', `${(my - b.top).toFixed(1)}px`);
+      // is the light circle touching this card at all?
       const dx = Math.max(b.left - mx, 0, mx - b.right);
       const dy = Math.max(b.top - my, 0, my - b.bottom);
-      const d = Math.hypot(dx, dy);
-      const t = Math.max(0, 1 - d / PROX.RANGE);
-      const target = t * t * (3 - 2 * t); // smoothstep: gentle far away, strong up close
-      c.p += (target - c.p) * PROX.EASE;
-      if (Math.abs(target - c.p) > 0.002) busy = true;
-      else c.p = target;
-      c.el.style.setProperty('--p', c.p.toFixed(3));
-    }
+      const touching = Math.hypot(dx, dy) < GLOW.RADIUS;
+      const target = !touching ? 0 : c.el === host ? 1 : neighbour;
+      c.g += (target - c.g) * GLOW.EASE;
+      if (Math.abs(target - c.g) > 0.003) busy = true;
+      else c.g = target;
+      c.el.style.setProperty('--glow', c.g.toFixed(3));
+    });
 
     for (const t of tilts) {
       const b = t.el.getBoundingClientRect();
       const inside = mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom;
-      // -1..1 across the card; the side under the cursor presses away from the viewer
       let nx = inside ? ((mx - b.left) / b.width) * 2 - 1 : 0;
       let ny = inside ? ((my - b.top) / b.height) * 2 - 1 : 0;
       // in a corner both axes would max out at once and pull the image off the edges —
@@ -78,4 +95,18 @@ export function initPointerEffects() {
   document.documentElement.addEventListener('pointerleave', () => { mx = my = -1e5; kick(); });
   window.addEventListener('blur', () => { mx = my = -1e5; kick(); });
   window.addEventListener('resize', kick);
+
+  /* ---------- Text roll on hover ---------- */
+  if (reduceMotion) return;
+  document.querySelectorAll<HTMLElement>('.card').forEach((card) => {
+    card.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'touch') return;
+      if (!document.documentElement.classList.contains('revealed')) return;
+      if (card.classList.contains('is-rolling') || !card.querySelector('.split-char')) return;
+      card.classList.add('is-rolling');
+      const chars = card.querySelectorAll<HTMLElement>('.split-char');
+      const lastChar = chars[chars.length - 1];
+      lastChar.addEventListener('animationend', () => card.classList.remove('is-rolling'), { once: true });
+    });
+  });
 }
