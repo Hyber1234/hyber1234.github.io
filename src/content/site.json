@@ -102,7 +102,7 @@
     "fields": {
       "year": true,
       "title": true,
-      "tags": false,
+      "tags": true,
       "statement": false
     },
     "hover": "tilt",

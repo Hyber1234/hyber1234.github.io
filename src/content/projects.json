@@ -47,10 +47,9 @@
     },
     "blocks": [
       {
-        "id": "b1s9fh",
-        "type": "gallery",
+        "id": "bgt832trnn",
         "common": {
-          "name": "Gallery",
+          "name": "",
           "anchor": "",
           "bg": "none",
           "above": "m",
@@ -59,36 +58,54 @@
           "show": "all",
           "hidden": false
         },
-        "images": [
+        "type": "spacer",
+        "size": "m",
+        "divider": "lines",
+        "dividerWidth": "content",
+        "phoneSmaller": true
+      },
+      {
+        "id": "bkaelp5mdy",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "card",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "timeline",
+        "eyebrow": "Project Time",
+        "steps": [
           {
-            "src": "https://images.unsplash.com/photo-1626065832013-0ccb7cd21e7b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
-            "alt": "",
-            "caption": ""
+            "label": "Week 1",
+            "title": "Discovery",
+            "text": "Research and audit",
+            "image": ""
           },
           {
-            "src": "https://images.unsplash.com/photo-1625708974337-fb8fe9af5711?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
-            "alt": "",
-            "caption": ""
+            "label": "Week 2–3",
+            "title": "Design",
+            "text": "Concepts and prototypes",
+            "image": ""
           },
           {
-            "src": "https://images.unsplash.com/photo-1776775108408-8180a9f2a6d0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
-            "alt": "",
-            "caption": ""
-          },
-          {
-            "src": "https://images.unsplash.com/photo-1761746395536-00d334eba480?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
-            "alt": "",
-            "caption": ""
+            "label": "Week 4",
+            "title": "Launch",
+            "text": "Build and ship",
+            "image": ""
           }
         ],
-        "layout": "mosaic",
-        "columns": 3,
-        "phoneColumns": 2,
-        "gap": "normal",
-        "lightbox": true
+        "direction": "horizontal",
+        "markers": "dots",
+        "highlight": 2,
+        "stepImages": false,
+        "drawLine": true
       }
     ],
-    "updated": "2025-01-10T00:00:00.000Z"
+    "updated": "2026-12-09T20:10:32.945Z"
   },
   {
     "slug": "pulse-banking",
