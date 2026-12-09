@@ -550,7 +550,7 @@
     "slug": "rudescore",
     "title": "Rudescore",
     "year": "2025",
-    "status": "draft",
+    "status": "published",
     "homeCover": false,
     "cover": "/media/image-162-ujw8u.webp",
     "coverFocus": "50% 50%",
@@ -630,6 +630,6 @@
         "lightbox": true
       }
     ],
-    "updated": "2026-12-09T11:49:17.105Z"
+    "updated": "2026-12-09T11:56:02.710Z"
   }
 ]
