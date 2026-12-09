@@ -551,7 +551,7 @@ html.revealed .hero .split-word { overflow: visible; clip-path: none; }
 /* mini-game on phones / touch screens: no score, no sound, so no mute button */
 @media (max-width: 639px), (pointer: coarse) {
   .playground__score, .playground__mute, .playground__plus { display: none !important; }
-  .playground__full { right: 8px; }
+  .playground__full { display: none !important; } /* survival mode is desktop only */
 }
 
 /* ---------- Socials ---------- */
@@ -1120,7 +1120,8 @@ html.survival-open, html.survival-open body { overflow: hidden; overscroll-behav
 @keyframes sv-vignette { 0% { opacity: 1; } 100% { opacity: 0; } }
 
 .survival__stage { position: absolute; inset: 0; }
-.survival__stage.is-shaking { animation: sv-shake 0.45s linear; }
+.survival__cam { position: absolute; inset: 0; }
+.survival__cam.is-shaking { animation: sv-shake 0.45s linear; }
 @keyframes sv-shake {
   0%, 100% { transform: none; } 15% { transform: translate(-7px, 4px); } 30% { transform: translate(6px, -5px); }
   45% { transform: translate(-4px, -3px); } 60% { transform: translate(4px, 3px); } 80% { transform: translate(-2px, 1px); }
@@ -1273,3 +1274,16 @@ html.survival-open, html.survival-open body { overflow: hidden; overscroll-behav
 .survival__logo.is-red { color: #ff3c3c; filter: drop-shadow(0 0 8px rgb(255 60 60 / 0.85)); }
 .survival__logo.is-purple { color: #aa50ff; filter: drop-shadow(0 0 12px rgb(170 80 255 / 0.9)); }
 .survival__toast.is-purple { color: #aa50ff; }
+
+.survival__logo.is-minion { color: #50ecff; filter: drop-shadow(0 0 8px rgb(80 236 255 / 0.85)); }
+.survival__logo.is-boss.is-super { color: #8b0a14; filter: drop-shadow(0 0 22px rgb(180 10 30 / 0.85)) drop-shadow(0 0 2px rgb(255 80 80 / 0.9)); }
+.survival__boss.is-super .survival__boss-name { color: #ff3040; }
+.survival__boss.is-super .survival__boss-fill { background: linear-gradient(90deg, #6a0010, #c0102a); }
+/* trapped by a red ambush: dark red vignette closing in */
+.survival::before {
+  content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 35%, rgb(60 0 6 / 0.55) 75%, rgb(30 0 4 / 0.85) 100%);
+  transition: opacity 0.5s;
+}
+.survival.is-trapped::before { opacity: 1; animation: sv-trapped 1.4s ease-in-out infinite; }
+@keyframes sv-trapped { 50% { opacity: 0.75; } }
