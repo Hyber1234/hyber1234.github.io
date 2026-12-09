@@ -443,7 +443,7 @@
     "title": "Grain & Co.",
     "year": "2023",
     "status": "published",
-    "homeCover": false,
+    "homeCover": true,
     "cover": "https://images.unsplash.com/photo-1648187958671-f8dc71c4104c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
     "coverFocus": "50% 50%",
     "tags": [
