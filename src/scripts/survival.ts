@@ -35,7 +35,7 @@ const RULES = {
   BOSS_TIME: 30000,
   OVERFLOW_LIMIT: 75,
   OVERFLOW_TIME: 3000,
-  OVERFLOW_PURGE_TO: 60, // after an overflow costs a life, the excess is cleared to give room
+  OVERFLOW_PURGE_TO: 60, // overflow extras cleared before the life loss wipes the rest
   HARD_CAP: 90, // never more bodies than this (performance guard)
   CHECK_EVERY: 30000, // power-up spawn checks (blast every check, life every 2nd)
   BLAST_CHANCE: 0.1,
@@ -307,7 +307,16 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     playLifeLost();
     flash('is-hurt');
     toast(`−1 LIFE · ${reason}`, 'is-bad');
+    // losing a life wipes the arena too, but nothing is scored
+    purge(false);
     if (lives <= 0) gameOver();
+  };
+  // remove every enemy on screen (and the boss if one is out); only kill() with score pays points
+  const purge = (scored: boolean) => {
+    const all = logos.slice();
+    for (const l of all) kill(l, scored);
+    if (boss) endBoss(scored, true);
+    rings.push({ x: width / 2, y: height / 2, age: 0, radius: Math.max(width, height) * 0.75, color: scored ? WHITE : RED, dur: 0.8, flash: 0, width: 4, top: false });
   };
   const gainLife = () => {
     if (!running || over) return;
@@ -346,7 +355,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el.boss.hidden = false;
     el.bossName.textContent = `BOSS ${bossCount}`;
   };
-  const endBoss = (defeated: boolean) => {
+  const endBoss = (defeated: boolean, quiet = false) => {
     const b = boss;
     if (!b) return;
     boss = null; // free first: no second resolution from the same event
@@ -361,7 +370,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       playBossDown();
       addScore(100 + b.index * 50, x, y, true);
       toast('BOSS DEFEATED', 'is-good');
-    } else {
+      // defeating a boss eradicates every enemy, and each one pays its points
+      if (!quiet) purge(true);
+    } else if (!quiet) {
       burst(x, y, b.logo.base, RED, 30);
       loseLife('BOSS ESCAPED');
     }
@@ -790,7 +801,6 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         // purge the oldest extras so one overflow can't chain into several lost lives
         const extra = logos.length - RULES.OVERFLOW_PURGE_TO;
         logos.slice(0, Math.max(0, extra)).forEach((l) => kill(l, false));
-        rings.push({ x: width / 2, y: height / 2, age: 0, radius: Math.max(width, height) * 0.6, color: RED, dur: 0.8, flash: 0, width: 4, top: false });
         loseLife('OVERFLOW');
       }
     } else overflowEnd = null;
