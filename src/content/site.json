@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Gordan Golubović — Web & UI/UX Designer",
+    "title": "Gordan Golubović - Web & UI/UX Designer",
     "description": "Portfolio of Gordan Golubović, web and UI/UX designer.",
     "shareImage": "https://images.unsplash.com/photo-1629491697456-40512d7c8828?auto=format&fit=crop&w=1200&q=80",
     "favicon": "/favicon.svg",
@@ -120,7 +120,7 @@
     "speed": 1.41,
     "grain": 0.045,
     "opacity": 0.3,
-    "halftone": true,
+    "halftone": false,
     "glassStrength": 0.36,
     "frost": 22.8,
     "refraction": 16,
