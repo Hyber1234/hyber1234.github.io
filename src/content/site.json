@@ -26,9 +26,12 @@
       "https://images.unsplash.com/photo-1727488962280-9475bc6d43f9?auto=format&fit=crop&w=600&q=80",
       "https://images.unsplash.com/photo-1663153204592-24da1124205f?auto=format&fit=crop&w=600&q=80",
       "https://images.unsplash.com/photo-1638560928018-6b242cd81292?auto=format&fit=crop&w=600&q=80",
-      "https://images.unsplash.com/photo-1727157540259-51c72b9ac315?auto=format&fit=crop&w=600&q=80"
+      "https://images.unsplash.com/photo-1727157540259-51c72b9ac315?auto=format&fit=crop&w=600&q=80",
+      "https://images.unsplash.com/photo-1626065832013-0ccb7cd21e7b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+      "https://images.unsplash.com/photo-1638560928018-6b242cd81292?auto=format&fit=crop&w=600&q=80",
+      "https://images.unsplash.com/photo-1648187958671-f8dc71c4104c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600"
     ],
-    "carouselSpeed": 1,
+    "carouselSpeed": 1.3,
     "survival": true
   },
   "about": {
