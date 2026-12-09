@@ -22,7 +22,8 @@ export interface ViewController { open(mode: Mode): void; close(mode: Mode): voi
 type View = { kind: 'home' } | { kind: 'projects' } | { kind: 'about' } | { kind: 'project'; slug: string };
 
 const html = document.documentElement;
-const TITLE = 'Gordan Golubović — Web & UI/UX Designer';
+import { site } from '../lib/content';
+const TITLE = site.meta.title;
 
 /** true while the home grid is hidden behind a view — loops on it can pause */
 export const homeHidden = () => html.classList.contains('view-open') || html.classList.contains('home-holding') || html.classList.contains('survival-open');
@@ -69,7 +70,7 @@ export function initRouter() {
       const on = a.dataset.view === v.kind || (a.dataset.view === 'projects' && v.kind === 'project');
       a.classList.toggle('is-active', on);
     });
-    document.title = v.kind === 'project' ? `${titles.get(v.slug)} — Gordan Golubović` : TITLE;
+    document.title = v.kind === 'project' ? titles.get(v.slug) ?? TITLE : TITLE;
     window.dispatchEvent(new CustomEvent('viewchange', { detail: v }));
   };
 

@@ -48,7 +48,7 @@ export function initHero(hero: HTMLElement) {
     head.style.cssText = prev;
     const size2 = Math.min((W / w2) * 100, H / (2 * FIT.LINE), FIT.MAX);
     const size1 = Math.min((W / w1) * 100, H / FIT.LINE, FIT.MAX);
-    const one = size2 < FIT.MIN && size1 > size2;
+    const one = hero.dataset.fit !== '0' && size2 < FIT.MIN && size1 > size2;
     head.classList.toggle('is-one-line', one);
     head.style.fontSize = `${(one ? size1 : size2).toFixed(2)}px`;
     measure();
@@ -151,6 +151,7 @@ export function initHero(hero: HTMLElement) {
     if (hit && !raf) raf = requestAnimationFrame(step);
   };
 
+  if (hero.dataset.scatter === '0') { new ResizeObserver(fit).observe(hero); document.fonts?.ready.then(fit); fit(); return; }
   hero.addEventListener('pointerenter', (e) => {
     px = e.clientX; py = e.clientY; has = true;
     if (!raf) measure(); // letters at rest: refresh their home positions (split / layout may have changed)

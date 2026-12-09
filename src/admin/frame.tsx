@@ -1,0 +1,89 @@
+/**
+ * Live preview frame: renders site HTML (project articles, cards) in an iframe that loads the
+ * real site stylesheets, so the builder shows exactly what visitors get — including the
+ * responsive layout at tablet and phone widths.
+ */
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import globalCss from '../styles/global.css?url';
+import blocksCss from '../styles/blocks.css?url';
+import type { Site } from '../lib/types';
+
+export const DEVICES = { desktop: 1440, tablet: 834, phone: 390 } as const;
+export type Device = keyof typeof DEVICES;
+
+const FRAME_CSS = `
+html, body { margin: 0; background: transparent; }
+body { padding: var(--pad, 16px); min-height: 100%; }
+.pp-reveal, .blk-list.l-stagger li { opacity: 1 !important; transform: none !important; transition: none !important; }
+.blk-tl.is-draw .blk-tl__step::before { transform: none !important; }
+.frame-bg { position: fixed; inset: 0; z-index: -1; }
+[data-block], [data-pseudo] { cursor: pointer; }
+.cms-editing [data-block]:hover, .cms-editing [data-pseudo]:hover { outline: 1px solid rgba(255,255,255,.35); outline-offset: 2px; }
+.cms-editing .is-sel { outline: 2px solid #50ecff !important; outline-offset: 2px; }
+.cms-editing .is-sel [contenteditable="true"] { cursor: text; border-radius: 4px; }
+.cms-editing .is-sel [contenteditable="true"]:hover { box-shadow: 0 0 0 1px rgba(80,236,255,.35); }
+.cms-editing .is-sel [contenteditable="true"]:focus { outline: none; box-shadow: 0 0 0 2px rgba(80,236,255,.6); }
+.cms-hidden-ph { position: relative; opacity: .45; }
+.ov { position: absolute; z-index: 50; font-family: 'Inter Tight', system-ui, sans-serif; }
+.ov-bar { display: flex; align-items: center; gap: 4px; padding: 5px 6px; border-radius: 9px; background: #50ecff; color: #031417; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+.ov-bar b { font: 600 11px 'Inter Tight', sans-serif; padding: 0 4px; white-space: nowrap; }
+.ov-bar button { width: 22px; height: 22px; display: grid; place-items: center; border: 0; padding: 0; border-radius: 6px; background: #031417; color: #50ecff; cursor: pointer; }
+.ov-bar button:hover { background: #10343a; }
+.ov-bar button.danger { color: #ff8a90; }
+.ov-ins { left: 0; right: 0; height: 22px; margin-top: -11px; display: flex; align-items: center; gap: 8px; opacity: 0; transition: opacity .15s; padding: 0 8px; }
+.ov-ins:hover, .ov-ins.is-on { opacity: 1; }
+.ov-ins i { flex: 1; height: 2px; border-radius: 1px; background: #50ecff; }
+.ov-ins button { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; background: #50ecff; color: #031417; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.ov-rich { display: flex; gap: 2px; padding: 4px; border-radius: 9px; background: #1c1c21; border: 1px solid rgba(255,255,255,.15); box-shadow: 0 8px 20px rgba(0,0,0,.6); }
+.ov-rich button { width: 28px; height: 28px; display: grid; place-items: center; border: 0; padding: 0; border-radius: 6px; background: none; color: #f2f2f0; cursor: pointer; }
+.ov-rich button:hover { background: rgba(255,255,255,.1); }
+.ov-tag { padding: 3px 8px; border-radius: 7px; background: rgba(0,0,0,.75); color: #ffb547; font: 600 10px 'JetBrains Mono', monospace; letter-spacing: .05em; }
+`;
+
+export function frameDoc(site: Site) {
+  const ap = site.appearance;
+  const fam = (f: string, w: string) => `family=${f.replace(/ /g, '+')}:wght@${w}`;
+  const fonts = `https://fonts.googleapis.com/css2?${[fam(ap.bodyFont, '400;500;600'), fam(ap.headingFont, ap.headingFont === 'Instrument Serif' ? '400' : '700'), 'family=JetBrains+Mono'].join('&')}&display=swap`;
+  const bg = `radial-gradient(ellipse at 20% 0%, ${ap.palette[1]} 0%, ${ap.palette[0]} 55%), ${ap.palette[0]}`;
+  return `<!doctype html><html class="revealed skip-intro logo-landed view-open view-project no-wave" style="--accent:${ap.accent};--font-ui:'${ap.bodyFont}', system-ui, sans-serif;--font-display:'${ap.headingFont}', var(--font-ui)"><head><meta charset="utf-8"><link rel="stylesheet" href="${fonts}"><link rel="stylesheet" href="${globalCss}"><link rel="stylesheet" href="${blocksCss}"><style>${FRAME_CSS}</style></head><body><div class="frame-bg" style="background:${bg}"></div><div id="root" style="position:relative"></div></body></html>`;
+}
+
+/** iframe sized to its content, scaled to fit the available width */
+export function useFrame(site: Site, width: number, avail: number) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  const [doc, setDoc] = useState<Document | null>(null);
+  const [h, setH] = useState(600);
+  const key = `${site.appearance.accent}|${site.appearance.bodyFont}|${site.appearance.headingFont}|${site.appearance.palette.join()}`;
+  useLayoutEffect(() => {
+    const f = ref.current;
+    if (!f) return;
+    setDoc(null);
+    const onload = () => { setDoc(f.contentDocument); };
+    f.addEventListener('load', onload);
+    f.srcdoc = frameDoc(site);
+    return () => f.removeEventListener('load', onload);
+  }, [key]);
+  useEffect(() => {
+    if (!doc) return;
+    const root = doc.getElementById('root')!;
+    const measure = () => setH(Math.max(200, root.scrollHeight + 40));
+    const ro = new ResizeObserver(measure);
+    ro.observe(root);
+    measure();
+    return () => ro.disconnect();
+  }, [doc]);
+  const scale = Math.min(1, avail / width);
+  return { ref, doc, h, scale };
+}
+
+/** non-interactive preview of some HTML at a given width */
+export function MiniFrame({ html, site, width = 1440, avail = 360, maxH, round = true }: { html: string; site: Site; width?: number; avail?: number; maxH?: number; round?: boolean }) {
+  const { ref, doc, h, scale } = useFrame(site, width, avail);
+  useEffect(() => { if (doc) doc.getElementById('root')!.innerHTML = html; }, [doc, html]);
+  const vh = maxH ? Math.min(h, maxH / scale) : h;
+  return (
+    <div class="mini-wrap" style={{ height: `${vh * scale}px`, borderRadius: round ? '10px' : 0 }}>
+      <iframe ref={ref} class="mini-frame" title="Preview" style={{ width: `${width}px`, height: `${vh}px`, transform: `scale(${scale})`, transformOrigin: 'top left', pointerEvents: 'none' }} tabIndex={-1} />
+    </div>
+  );
+}

@@ -8,16 +8,19 @@
  */
 
 import { onKnobs, getKnobs, reportGpu, reportCpu, needsCalibration, seedGpu, stats } from './perf';
+import { site } from '../lib/content';
 import { fxOff } from './fx';
 
 // A quiet, ambient background: the look (ink, shading, glass) is unchanged; the motion is
 // calm — slow swirl, motion that settles quickly, and only soft, delayed reactions to input.
 // Grain gradient settings, as tuned on the canvas (bento-portfolio.pen → "Grain Gradient Background")
 const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+// background values come from the CMS (Appearance → Background)
+const AP = site.appearance;
 const BG: Record<string, number | number[]> = {
-  u_speed: 1.41, u_grain: 0.045, u_grainSize: 1, u_grainSpeed: 1.54, u_opacity: 0.3,
-  u_halftone: 1, u_dotSpacing: 6.64,
-  u_c0: hex('#071414'), u_c1: hex('#0C3B42'), u_c2: hex('#2CB4D2'), u_c3: hex('#A6D6F3'), u_c4: hex('#C4E1F2'),
+  u_speed: AP.speed, u_grain: AP.grain, u_grainSize: 1, u_grainSpeed: 1.54, u_opacity: AP.opacity,
+  u_halftone: AP.halftone ? 1 : 0, u_dotSpacing: 6.64,
+  u_c0: hex(AP.palette[0]), u_c1: hex(AP.palette[1]), u_c2: hex(AP.palette[2]), u_c3: hex(AP.palette[3]), u_c4: hex(AP.palette[4]),
 };
 
 const CONFIG = {
@@ -363,7 +366,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   const glassP = new Float32Array(8);
   // 0 = panels (cjQ7L), 1 = the diagonal-lines bar (cczJW)
   const GLASS_PRESETS = [
-    { tint: hex('#010F12'), a: [0.36, 22.8, 16, 19.6], b: [0.08, 0.2, 0.024, 0.0135] },
+    { tint: hex('#010F12'), a: [AP.glassStrength, AP.frost, AP.refraction, 19.6], b: [0.08, 0.2, 0.024, 0.0135] },
     { tint: hex('#010F12'), a: [0.4, 23.4, 28, 19.6], b: [0.03, 0.12, 0.024, 0.025] },
   ];
   const homeGrid = document.querySelector<HTMLElement>('.grid');

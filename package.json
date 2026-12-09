@@ -12,10 +12,12 @@
     "astro": "astro"
   },
   "dependencies": {
+    "@astrojs/preact": "^6.1.6",
     "@phosphor-icons/core": "^2.1.1",
     "astro": "^7.4.14",
     "lucide-static": "^1.88.0",
-    "matter-js": "^0.20.0"
+    "matter-js": "^0.20.0",
+    "preact": "^11.3.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

@@ -1,0 +1,528 @@
+[
+  {
+    "slug": "lumen-studio",
+    "title": "Lumen Studio",
+    "year": "2025",
+    "status": "published",
+    "homeCover": false,
+    "cover": "https://images.unsplash.com/photo-1524190764808-ec02814a854e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+    "coverFocus": "50% 50%",
+    "tags": [
+      "Website",
+      "UI/UX",
+      "Development"
+    ],
+    "statement": "A calm, light-filled website for an architecture studio — built so the buildings do the talking.",
+    "body": "Placeholder copy: describe the brief, the problem and how you approached it. Two or three sentences about the structure, the visual direction and the interactions you designed and built.",
+    "role": "Design & development",
+    "services": "Website, UI/UX",
+    "live": {
+      "label": "lumenstudio.com",
+      "href": "#"
+    },
+    "display": {
+      "hero": "full",
+      "heroHeight": "tall",
+      "shade": 45,
+      "showYear": true,
+      "showTags": true,
+      "showStatement": false,
+      "cardYear": true,
+      "sections": {
+        "overview": true,
+        "facts": true,
+        "live": true,
+        "next": true
+      },
+      "next": "auto",
+      "nextStyle": "image"
+    },
+    "seo": {
+      "title": "",
+      "description": "",
+      "noindex": false,
+      "shareTitle": "",
+      "shareText": "",
+      "shareImage": ""
+    },
+    "blocks": [
+      {
+        "id": "b1s9fh",
+        "type": "gallery",
+        "common": {
+          "name": "Gallery",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "images": [
+          {
+            "src": "https://images.unsplash.com/photo-1626065832013-0ccb7cd21e7b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1625708974337-fb8fe9af5711?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1776775108408-8180a9f2a6d0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1761746395536-00d334eba480?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+            "alt": "",
+            "caption": ""
+          }
+        ],
+        "layout": "mosaic",
+        "columns": 3,
+        "phoneColumns": 2,
+        "gap": "normal",
+        "lightbox": true
+      }
+    ],
+    "updated": "2025-01-10T00:00:00.000Z"
+  },
+  {
+    "slug": "pulse-banking",
+    "title": "Pulse Banking",
+    "year": "2025",
+    "status": "published",
+    "homeCover": false,
+    "cover": "https://images.unsplash.com/photo-1609921141835-710b7fa6e438?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+    "coverFocus": "50% 50%",
+    "tags": [
+      "Product UI",
+      "Mobile"
+    ],
+    "statement": "A banking app that makes everyday money feel simple, with the important numbers always one glance away.",
+    "body": "Placeholder copy: describe the brief, the problem and how you approached it. Two or three sentences about the structure, the visual direction and the interactions you designed and built.",
+    "role": "Product design",
+    "services": "Mobile app, UI/UX",
+    "live": null,
+    "display": {
+      "hero": "full",
+      "heroHeight": "tall",
+      "shade": 45,
+      "showYear": true,
+      "showTags": true,
+      "showStatement": false,
+      "cardYear": true,
+      "sections": {
+        "overview": true,
+        "facts": true,
+        "live": true,
+        "next": true
+      },
+      "next": "auto",
+      "nextStyle": "image"
+    },
+    "seo": {
+      "title": "",
+      "description": "",
+      "noindex": false,
+      "shareTitle": "",
+      "shareText": "",
+      "shareImage": ""
+    },
+    "blocks": [
+      {
+        "id": "b2rvnl",
+        "type": "gallery",
+        "common": {
+          "name": "Gallery",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "images": [
+          {
+            "src": "https://images.unsplash.com/photo-1626065832013-0ccb7cd21e7b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1625708974337-fb8fe9af5711?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1776775108408-8180a9f2a6d0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1761746395536-00d334eba480?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+            "alt": "",
+            "caption": ""
+          }
+        ],
+        "layout": "mosaic",
+        "columns": 3,
+        "phoneColumns": 2,
+        "gap": "normal",
+        "lightbox": true
+      }
+    ],
+    "updated": "2025-01-09T00:00:00.000Z"
+  },
+  {
+    "slug": "northwind",
+    "title": "Northwind",
+    "year": "2024",
+    "status": "published",
+    "homeCover": false,
+    "cover": "https://images.unsplash.com/photo-1649451844952-5a6a1b221f7a?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+    "coverFocus": "50% 50%",
+    "tags": [
+      "Design system",
+      "UI/UX"
+    ],
+    "statement": "A design system that keeps a growing product consistent — tokens, components and docs in one place.",
+    "body": "Placeholder copy: describe the brief, the problem and how you approached it. Two or three sentences about the structure, the visual direction and the interactions you designed and built.",
+    "role": "Design systems",
+    "services": "Design system, Documentation",
+    "live": null,
+    "display": {
+      "hero": "full",
+      "heroHeight": "tall",
+      "shade": 45,
+      "showYear": true,
+      "showTags": true,
+      "showStatement": false,
+      "cardYear": true,
+      "sections": {
+        "overview": true,
+        "facts": true,
+        "live": true,
+        "next": true
+      },
+      "next": "auto",
+      "nextStyle": "image"
+    },
+    "seo": {
+      "title": "",
+      "description": "",
+      "noindex": false,
+      "shareTitle": "",
+      "shareText": "",
+      "shareImage": ""
+    },
+    "blocks": [
+      {
+        "id": "b353un",
+        "type": "gallery",
+        "common": {
+          "name": "Gallery",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "images": [
+          {
+            "src": "https://images.unsplash.com/photo-1626065832013-0ccb7cd21e7b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1625708974337-fb8fe9af5711?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1776775108408-8180a9f2a6d0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1761746395536-00d334eba480?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+            "alt": "",
+            "caption": ""
+          }
+        ],
+        "layout": "mosaic",
+        "columns": 3,
+        "phoneColumns": 2,
+        "gap": "normal",
+        "lightbox": true
+      }
+    ],
+    "updated": "2025-01-08T00:00:00.000Z"
+  },
+  {
+    "slug": "atlas-travel",
+    "title": "Atlas Travel",
+    "year": "2024",
+    "status": "published",
+    "homeCover": false,
+    "cover": "https://images.unsplash.com/photo-1709721821603-8f0f11ce3e0d?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+    "coverFocus": "50% 50%",
+    "tags": [
+      "Website",
+      "UI/UX"
+    ],
+    "statement": "A travel booking site that turns planning a trip into browsing places you actually want to go.",
+    "body": "Placeholder copy: describe the brief, the problem and how you approached it. Two or three sentences about the structure, the visual direction and the interactions you designed and built.",
+    "role": "Design & development",
+    "services": "Website, UI/UX",
+    "live": null,
+    "display": {
+      "hero": "full",
+      "heroHeight": "tall",
+      "shade": 45,
+      "showYear": true,
+      "showTags": true,
+      "showStatement": false,
+      "cardYear": true,
+      "sections": {
+        "overview": true,
+        "facts": true,
+        "live": true,
+        "next": true
+      },
+      "next": "auto",
+      "nextStyle": "image"
+    },
+    "seo": {
+      "title": "",
+      "description": "",
+      "noindex": false,
+      "shareTitle": "",
+      "shareText": "",
+      "shareImage": ""
+    },
+    "blocks": [
+      {
+        "id": "b4u6x3",
+        "type": "gallery",
+        "common": {
+          "name": "Gallery",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "images": [
+          {
+            "src": "https://images.unsplash.com/photo-1626065832013-0ccb7cd21e7b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1625708974337-fb8fe9af5711?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1776775108408-8180a9f2a6d0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1761746395536-00d334eba480?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+            "alt": "",
+            "caption": ""
+          }
+        ],
+        "layout": "mosaic",
+        "columns": 3,
+        "phoneColumns": 2,
+        "gap": "normal",
+        "lightbox": true
+      }
+    ],
+    "updated": "2025-01-07T00:00:00.000Z"
+  },
+  {
+    "slug": "kite-analytics",
+    "title": "Kite Analytics",
+    "year": "2024",
+    "status": "published",
+    "homeCover": false,
+    "cover": "https://images.unsplash.com/photo-1788610830616-d536bc462af9?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+    "coverFocus": "50% 50%",
+    "tags": [
+      "Dashboard",
+      "Product UI"
+    ],
+    "statement": "An analytics dashboard that puts the one number that matters first and the detail one click away.",
+    "body": "Placeholder copy: describe the brief, the problem and how you approached it. Two or three sentences about the structure, the visual direction and the interactions you designed and built.",
+    "role": "Product design",
+    "services": "Dashboard, UI/UX",
+    "live": null,
+    "display": {
+      "hero": "full",
+      "heroHeight": "tall",
+      "shade": 45,
+      "showYear": true,
+      "showTags": true,
+      "showStatement": false,
+      "cardYear": true,
+      "sections": {
+        "overview": true,
+        "facts": true,
+        "live": true,
+        "next": true
+      },
+      "next": "auto",
+      "nextStyle": "image"
+    },
+    "seo": {
+      "title": "",
+      "description": "",
+      "noindex": false,
+      "shareTitle": "",
+      "shareText": "",
+      "shareImage": ""
+    },
+    "blocks": [
+      {
+        "id": "b5spf9",
+        "type": "gallery",
+        "common": {
+          "name": "Gallery",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "images": [
+          {
+            "src": "https://images.unsplash.com/photo-1626065832013-0ccb7cd21e7b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1625708974337-fb8fe9af5711?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1776775108408-8180a9f2a6d0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1761746395536-00d334eba480?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+            "alt": "",
+            "caption": ""
+          }
+        ],
+        "layout": "mosaic",
+        "columns": 3,
+        "phoneColumns": 2,
+        "gap": "normal",
+        "lightbox": true
+      }
+    ],
+    "updated": "2025-01-06T00:00:00.000Z"
+  },
+  {
+    "slug": "grain-and-co",
+    "title": "Grain & Co.",
+    "year": "2023",
+    "status": "published",
+    "homeCover": false,
+    "cover": "https://images.unsplash.com/photo-1648187958671-f8dc71c4104c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+    "coverFocus": "50% 50%",
+    "tags": [
+      "E-commerce",
+      "Website"
+    ],
+    "statement": "An online shop for a small coffee roaster, with the warmth of their shop and a checkout that gets out of the way.",
+    "body": "Placeholder copy: describe the brief, the problem and how you approached it. Two or three sentences about the structure, the visual direction and the interactions you designed and built.",
+    "role": "Design & development",
+    "services": "E-commerce, Website",
+    "live": null,
+    "display": {
+      "hero": "full",
+      "heroHeight": "tall",
+      "shade": 45,
+      "showYear": true,
+      "showTags": true,
+      "showStatement": false,
+      "cardYear": true,
+      "sections": {
+        "overview": true,
+        "facts": true,
+        "live": true,
+        "next": true
+      },
+      "next": "auto",
+      "nextStyle": "image"
+    },
+    "seo": {
+      "title": "",
+      "description": "",
+      "noindex": false,
+      "shareTitle": "",
+      "shareText": "",
+      "shareImage": ""
+    },
+    "blocks": [
+      {
+        "id": "b6z0uv",
+        "type": "gallery",
+        "common": {
+          "name": "Gallery",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "images": [
+          {
+            "src": "https://images.unsplash.com/photo-1626065832013-0ccb7cd21e7b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1625708974337-fb8fe9af5711?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1776775108408-8180a9f2a6d0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1761746395536-00d334eba480?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+            "alt": "",
+            "caption": ""
+          }
+        ],
+        "layout": "mosaic",
+        "columns": 3,
+        "phoneColumns": 2,
+        "gap": "normal",
+        "lightbox": true
+      }
+    ],
+    "updated": "2025-01-05T00:00:00.000Z"
+  }
+]

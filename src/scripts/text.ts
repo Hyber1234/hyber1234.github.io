@@ -15,7 +15,9 @@ export const WAVE_SELECTOR = [
   '.projects__eyebrow', '.projects__title', '.pcard__year', '.pcard__title',
   // project pages
   '.pp-back', '.pp-title', '.pp-tags li', '.pp-eyebrow', '.pp-statement', '.pp-body-copy',
-  '.pp-facts dt', '.pp-facts dd', '.pp-next__title',
+  '.pp-facts dt', '.pp-facts dd', '.pp-next__title', '.pp-hero__statement',
+  // page-builder blocks with the wave entrance
+  '.blk--wave .blk-heading', '.blk--wave .blk-eyebrow',
 ].join(', ');
 
 /** Split one container's wave text (idempotent). */
@@ -27,6 +29,7 @@ const split = (el: HTMLElement) => {
   if (words) el.classList.add('wave-words');
 };
 export function ensureWaves(root: ParentNode) {
+  if (document.documentElement.classList.contains('no-wave')) return;
   root.querySelectorAll<HTMLElement>(WAVE_SELECTOR).forEach((el) => {
     if (el.classList.contains('wave')) return;
     split(el);

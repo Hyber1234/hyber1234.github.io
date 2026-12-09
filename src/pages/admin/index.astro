@@ -1,0 +1,25 @@
+---
+/**
+ * Portfolio CMS — a client-side app (Preact) that edits src/content/*.json and media in
+ * the GitHub repo and publishes by committing (GitHub Pages then rebuilds the site).
+ * Not linked publicly; noindex.
+ */
+---
+<html lang="en" class="cms-html">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Portfolio CMS</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono&family=Syne:wght@700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="cms-root"></div>
+    <script>
+      import '../../admin/main';
+    </script>
+  </body>
+</html>

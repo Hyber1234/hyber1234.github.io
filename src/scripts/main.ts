@@ -1,3 +1,5 @@
+import { applyPreview, initEditChip } from './cms-bridge';
+import { initBlocks } from './blocks';
 import { initPlayground } from './playground';
 import { runIntro } from './intro';
 import { initLogoHover } from './logo-hover';
@@ -11,7 +13,8 @@ import { initPerfOverlay } from './perf-overlay';
 import { initCursor } from './cursor';
 import { getKnobs, onKnobs, startGovernor } from './perf';
 
-initPointerEffects();
+const cursorFx = !document.documentElement.classList.contains('no-cursor-fx');
+if (cursorFx) initPointerEffects();
 import { isGameMuted, setGameMuted, onGameMuteChange } from './audio';
 
 /* ---------- Mini-game mute button ---------- */
@@ -65,7 +68,10 @@ document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
 // the logo playground starts when the page is revealed, so the logos drop in on cue
 document.querySelectorAll<HTMLButtonElement>('.heart').forEach(initHeart);
 initPerfOverlay();
-initCursor();
+if (cursorFx) initCursor();
+applyPreview(); // ?preview: show the CMS draft before anything reads the DOM
+initBlocks();
+initEditChip();
 initWaves(); // global wave text entrance (text.ts) — before the views start
 initRouter();
 // hero headline: fitted before the intro so its size never jumps

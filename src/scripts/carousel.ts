@@ -32,7 +32,7 @@ export function initCarousel(box: HTMLElement) {
   const items = Array.from(track.children) as HTMLElement[];
   const half = items.length / 2; // track holds the list twice for a seamless loop
   // the drift always runs — on every device, quality tier and motion setting
-  const auto = AUTO_SPEED;
+  const auto = AUTO_SPEED * (parseFloat(box.dataset.speed || '1') || 1);
 
   let horizontal = false;
   let loop = 1;

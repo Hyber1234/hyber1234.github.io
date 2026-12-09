@@ -66,7 +66,7 @@ const ready = () => (ctx && ctx.state === 'running' && master ? ctx : null);
 
 /* ---------- Mini-game mute (remembered between visits) ---------- */
 const MUTE_KEY = 'playground-muted';
-let gameMuted = (() => { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } })();
+let gameMuted = (() => { try { const v = localStorage.getItem(MUTE_KEY); return v === null ? document.documentElement.dataset.sounds === '0' : v === '1'; } catch { return false; } })();
 const muteListeners = new Set<(m: boolean) => void>();
 export const isGameMuted = () => gameMuted;
 // the mini-game is silent on phones / touch screens (no mute button or score there either)

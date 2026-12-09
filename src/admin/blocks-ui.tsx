@@ -1,0 +1,341 @@
+/** Settings panel (inspector) for every page-builder block. */
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Block, Project } from '../lib/types';
+import { updateProject } from './store';
+import { I, Field, Text, Area, Seg, SegField, Toggle, Slider, MediaField, MediaStrip, Note, Select, FocusGrid, fileName } from './ui';
+import { LIST_ICONS, youtubeId, vimeoId, embedUrl, embedKind, sanitize } from '../lib/render';
+
+export function setPath(o: Record<string, unknown>, path: string, v: unknown) {
+  const ks = path.split('.');
+  let cur: Record<string, unknown> = o;
+  for (let i = 0; i < ks.length - 1; i++) cur = cur[ks[i]] as Record<string, unknown>;
+  cur[ks[ks.length - 1]] = v;
+}
+export function getPath(o: unknown, path: string): unknown { return path.split('.').reduce<unknown>((a, k) => (a == null ? a : (a as Record<string, unknown>)[k]), o); }
+
+type Setter = (path: string, v: unknown, key?: string) => void;
+const Sec = ({ label, children }: { label: string; children: ComponentChildren }) => <div class="isec"><span class="isec__label">{label}</span>{children}</div>;
+
+/* ---------- rich text editor (contenteditable + toolbar) ---------- */
+export function RichEditor({ value, onChange }: { value: string; onChange: (html: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const focused = useRef(false);
+  useEffect(() => { if (ref.current && !focused.current && ref.current.innerHTML !== value) ref.current.innerHTML = value; }, [value]);
+  const cmd = (c: string, arg?: string) => { ref.current?.focus(); document.execCommand(c, false, arg); onChange(sanitize(ref.current!.innerHTML)); };
+  const link = () => { const url = prompt('Link URL (https://…, mailto: or #anchor)', 'https://'); if (url) cmd('createLink', url); };
+  return (
+    <div class="input" style={{ flexDirection: 'column', alignItems: 'stretch', padding: 0, gap: 0 }}>
+      <div style={{ display: 'flex', gap: '2px', padding: '4px', borderBottom: '1px solid #ffffff14' }}>
+        {[['bold', 'bold', 'Bold (⌘B)'], ['italic', 'italic', 'Italic (⌘I)']].map(([c, ic, t]) => <button type="button" class="btn btn--ghost btn--sm btn--icon" title={t} onMouseDown={(e) => { e.preventDefault(); cmd(c); }}><I n={ic} s={13} /></button>)}
+        <button type="button" class="btn btn--ghost btn--sm btn--icon" title="Link" onMouseDown={(e) => { e.preventDefault(); link(); }}><I n="link" s={13} /></button>
+        <button type="button" class="btn btn--ghost btn--sm btn--icon" title="Highlight" onMouseDown={(e) => { e.preventDefault(); const sel = getSelection(); if (sel && !sel.isCollapsed) { const r = sel.getRangeAt(0); const m = document.createElement('mark'); try { r.surroundContents(m); } catch { /* across nodes */ } onChange(sanitize(ref.current!.innerHTML)); } }}><I n="highlighter" s={13} /></button>
+        <button type="button" class="btn btn--ghost btn--sm btn--icon" title="Bulleted list" onMouseDown={(e) => { e.preventDefault(); cmd('insertUnorderedList'); }}><I n="list" s={13} /></button>
+        <button type="button" class="btn btn--ghost btn--sm btn--icon" title="Remove formatting" onMouseDown={(e) => { e.preventDefault(); cmd('removeFormat'); cmd('unlink'); }}><I n="remove-formatting" s={13} /></button>
+      </div>
+      <div ref={ref} contentEditable class="rich-area" style={{ padding: '10px 12px', minHeight: '90px', outline: 0, lineHeight: 1.55, fontSize: '13px' }}
+        onFocus={() => { focused.current = true; }} onBlur={() => { focused.current = false; onChange(sanitize(ref.current!.innerHTML)); }}
+        onInput={() => onChange(sanitize(ref.current!.innerHTML))}
+        onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); link(); } }}
+        onPaste={(e) => { e.preventDefault(); const t = e.clipboardData?.getData('text/plain') ?? ''; document.execCommand('insertText', false, t); }} />
+    </div>
+  );
+}
+
+/* ---------- reorderable sub-item list ---------- */
+function Items<T>({ items, onChange, title, meta, render, make, addLabel, max = 50 }: { items: T[]; onChange: (v: T[]) => void; title: (t: T, i: number) => string; meta?: (t: T, i: number) => string; render: (t: T, set: (patch: Partial<T>) => void, i: number) => ComponentChildren; make: () => T; addLabel: string; max?: number }) {
+  const [open, setOpen] = useState(0);
+  const [drag, setDrag] = useState(-1);
+  const [over, setOver] = useState(-1);
+  return (
+    <div class="col" style={{ gap: '8px' }}>
+      {items.map((it, i) => (
+        <div class={`sub-item ${open === i ? 'is-open' : ''} ${drag === i ? 'is-dragging' : ''} ${over === i ? 'is-over' : ''}`}
+          onDragOver={(e) => { if (drag >= 0) { e.preventDefault(); setOver(i); } }} onDragLeave={() => setOver(-1)}
+          onDrop={(e) => { e.preventDefault(); if (drag < 0) return; const n = [...items]; const [m] = n.splice(drag, 1); n.splice(i, 0, m); onChange(n); setOpen(i); setDrag(-1); setOver(-1); }}>
+          <div class="sub-item__head" onClick={() => setOpen(open === i ? -1 : i)}>
+            <span draggable onDragStart={(e) => { setDrag(i); e.dataTransfer!.setData('text/plain', String(i)); }} onDragEnd={() => { setDrag(-1); setOver(-1); }} style={{ cursor: 'grab', color: '#ffffff40', display: 'grid' }} title="Drag to reorder"><I n="grip-vertical" s={12} /></span>
+            <b>{title(it, i) || 'Untitled'}</b>
+            {meta && <span>{meta(it, i)}</span>}
+            <button type="button" class="btn btn--ghost btn--sm btn--icon" style={{ width: '22px', height: '22px' }} aria-label="Remove" title="Remove" onClick={(e) => { e.stopPropagation(); onChange(items.filter((_, k) => k !== i)); }}><I n="x" s={12} /></button>
+            <I n={open === i ? 'chevron-up' : 'chevron-down'} s={13} />
+          </div>
+          {open === i && render(it, (patch) => onChange(items.map((x, k) => (k === i ? { ...x, ...patch } : x))), i)}
+        </div>
+      ))}
+      {items.length < max && <button type="button" class="add-line" onClick={() => { onChange([...items, make()]); setOpen(items.length); }}><I n="plus" s={13} />{addLabel}</button>}
+    </div>
+  );
+}
+const Mini = ({ k, v, set, multi }: { k: string; v: string; set: (s: string) => void; multi?: boolean }) => (
+  <div class="input" style={{ minHeight: '32px', padding: '0 10px', alignItems: multi ? 'start' : 'center' }}>
+    <span class="mono" style={{ fontSize: '9px', color: '#ffffff4d', width: '44px', flex: 'none', paddingTop: multi ? '9px' : 0 }}>{k.toUpperCase()}</span>
+    {multi ? <textarea rows={2} value={v} onInput={(e) => set((e.target as HTMLTextAreaElement).value)} style={{ minHeight: '40px', padding: '7px 0' }} /> : <input value={v} onInput={(e) => set((e.target as HTMLInputElement).value)} style={{ padding: '7px 0' }} />}
+  </div>
+);
+
+/* ---------- per-block settings ---------- */
+export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
+  const k = (p: string) => `${b.id}.${p}`;
+  const S = (p: string) => (v: unknown) => set(p, v, k(p));
+  switch (b.type) {
+    case 'text': return <>
+      <Sec label="Content">
+        <Toggle on={b.showEyebrow} onChange={S('showEyebrow')} label="Eyebrow label" desc="Small accent line above the heading" />
+        {b.showEyebrow && <Text value={b.eyebrow} onInput={S('eyebrow')} placeholder="01 — The brief" />}
+        <SegField label="Heading" value={b.level} onChange={S('level')} options={[{ value: 'h2', label: 'H2' }, { value: 'h3', label: 'H3' }, { value: 'none', label: 'None' }]} />
+        {b.level !== 'none' && <Text value={b.heading} onInput={S('heading')} placeholder="Heading" />}
+        <Field label="Text"><RichEditor value={b.body} onChange={S('body')} /></Field>
+      </Sec>
+      <Sec label="Layout">
+        <SegField label="Text width" value={b.width} onChange={S('width')} options={[{ value: 'narrow', label: 'Narrow' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full' }]} />
+        <SegField label="Alignment" value={b.align} onChange={S('align')} options={[{ value: 'left', icon: 'text-align-start', title: 'Left' }, { value: 'center', icon: 'text-align-center', title: 'Centre' }, { value: 'right', icon: 'text-align-end', title: 'Right' }]} />
+        <SegField label="Columns" value={b.columns} onChange={S('columns')} options={[{ value: 1, label: '1' }, { value: 2, label: '2' }]} />
+        <SegField label="Text size" value={b.size} onChange={S('size')} options={[{ value: 'body', label: 'Body' }, { value: 'large', label: 'Large intro' }]} />
+      </Sec>
+    </>;
+    case 'quote': return <>
+      <Sec label="Content">
+        <Field label="Quote"><Area value={b.text} onInput={S('text')} rows={4} /></Field>
+        <div class="row"><Field label="Name"><Text value={b.name} onInput={S('name')} /></Field><Field label="Role"><Text value={b.role} onInput={S('role')} /></Field></div>
+        <MediaField label="Avatar" value={b.avatar} onChange={S('avatar')} />
+      </Sec>
+      <Sec label="Style">
+        <Seg value={b.style} onChange={S('style')} options={[{ value: 'line', label: 'Side line' }, { value: 'large', label: 'Large' }, { value: 'card', label: 'Card' }]} />
+        <Toggle on={b.showAvatar} onChange={S('showAvatar')} label="Show avatar" />
+        <Toggle on={b.marks} onChange={S('marks')} label="Quote marks" />
+      </Sec>
+    </>;
+    case 'list': return <>
+      <Sec label="Style">
+        <Seg value={b.style} onChange={S('style')} options={[{ value: 'bullets', icon: 'list', title: 'Bullets' }, { value: 'numbers', icon: 'list-ordered', title: 'Numbers' }, { value: 'checks', icon: 'list-checks', title: 'Checks' }, { value: 'icons', icon: 'shapes', title: 'Icons' }]} />
+        <Toggle on={b.showDesc} onChange={S('showDesc')} label="Item descriptions" desc="Second line of smaller text under each item" />
+      </Sec>
+      <Sec label={`Items · ${b.items.length}`}>
+        <Items items={b.items} onChange={(v) => set('items', v)} title={(t) => t.title} addLabel="Add item" make={() => ({ title: 'New item', desc: '', icon: 'star' })}
+          render={(t, up) => <>
+            <Mini k="Title" v={t.title} set={(v) => up({ title: v })} />
+            {b.showDesc && <Mini k="Text" v={t.desc} set={(v) => up({ desc: v })} multi />}
+            {b.style === 'icons' && <Select value={t.icon} onChange={(v) => up({ icon: v })} options={LIST_ICONS.map((x) => ({ value: x, label: `Icon: ${x}` }))} />}
+          </>} />
+      </Sec>
+      <Sec label="Layout">
+        <SegField label="Columns" value={b.columns} onChange={S('columns')} options={[{ value: 1, label: '1' }, { value: 2, label: '2' }, { value: 3, label: '3' }]} />
+        <SegField label="Marker colour" value={b.marker} onChange={S('marker')} options={[{ value: 'accent', label: 'Accent' }, { value: 'white', label: 'White' }, { value: 'muted', label: 'Muted' }]} />
+        <Toggle on={b.stagger} onChange={S('stagger')} label="Reveal one by one" desc="Items rise in as you scroll" />
+      </Sec>
+    </>;
+    case 'image': return <>
+      <Sec label="Image">
+        <MediaField value={b.src} onChange={S('src')} />
+        <Field label="Alt text" hint={b.alt ? '' : 'recommended'} hintKind="warn"><Text value={b.alt} onInput={S('alt')} placeholder="Describe the image for screen readers" /></Field>
+        <Field label="Caption"><Text value={b.caption} onInput={S('caption')} placeholder="Optional" /></Field>
+      </Sec>
+      <Sec label="Layout">
+        <SegField label="Width" value={b.width} onChange={S('width')} options={[{ value: 'inset', label: 'Inset' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full bleed' }]} />
+        <SegField label="Aspect" value={b.aspect} onChange={S('aspect')} options={[{ value: 'original', label: 'Original' }, { value: '16:9', label: '16:9' }, { value: '4:3', label: '4:3' }, { value: '1:1', label: '1:1' }]} />
+        {b.aspect !== 'original' && <div class="toggle-row"><div><b>Crop focus</b><span>Which part stays in view when cropped</span></div><FocusGrid value={b.focus} onChange={S('focus')} /></div>}
+        <Toggle on={b.zoom} onChange={S('zoom')} label="Click to zoom" desc="Opens the image full screen" />
+        <Toggle on={b.parallax} onChange={S('parallax')} label="Parallax on scroll" desc="Image drifts slightly slower than the page" />
+      </Sec>
+    </>;
+    case 'imageText': return <>
+      <Sec label="Media">
+        <Seg value={b.media.kind} onChange={(v) => set('media', { ...b.media, kind: v, src: v === 'embed' || (v === 'video' && /^https?:/.test(b.media.src) === false) ? '' : b.media.src })} options={[{ value: 'image', icon: 'image', label: 'Image' }, { value: 'gif', icon: 'sparkles', label: 'GIF' }, { value: 'video', icon: 'play', label: 'Video' }, { value: 'embed', icon: 'frame', label: 'Embed' }]} />
+        {b.media.kind === 'embed' ? <UrlField value={b.media.src} onChange={(v) => set('media', { ...b.media, src: v }, k('media'))} placeholder="https://www.figma.com/proto/…" />
+          : b.media.kind === 'video' ? <>
+            <MediaField value={/^https?:/.test(b.media.src) ? '' : b.media.src} kind="video" onChange={(v) => set('media', { ...b.media, src: v })} meta={/^https?:/.test(b.media.src) ? 'Using the link below' : undefined} />
+            <UrlField value={/^https?:/.test(b.media.src) ? b.media.src : ''} onChange={(v) => set('media', { ...b.media, src: v }, k('media'))} placeholder="…or a YouTube / Vimeo link" />
+          </>
+          : <MediaField value={b.media.src} kind={b.media.kind === 'gif' ? 'gif' : 'image'} onChange={(v) => set('media', { ...b.media, src: v })} />}
+      </Sec>
+      <Sec label="Text">
+        <Field label="Eyebrow"><Text value={b.eyebrow} onInput={S('eyebrow')} /></Field>
+        <Field label="Heading"><Text value={b.heading} onInput={S('heading')} /></Field>
+        <Field label="Text"><RichEditor value={b.body} onChange={S('body')} /></Field>
+      </Sec>
+      <Sec label="Layout">
+        <SegField label="Media position" value={b.position} onChange={S('position')} options={[{ value: 'left', icon: 'panel-left', label: 'Left' }, { value: 'right', icon: 'panel-right', label: 'Right' }, { value: 'top', icon: 'panel-top', label: 'Top' }]} />
+        {b.position !== 'top' && <SegField label="Media width" value={b.ratio} onChange={S('ratio')} options={[{ value: '1/3', label: '⅓' }, { value: '1/2', label: '½' }, { value: '2/3', label: '⅔' }]} />}
+        {b.position !== 'top' && <SegField label="Vertical align" value={b.valign} onChange={S('valign')} options={[{ value: 'top', label: 'Top' }, { value: 'center', label: 'Centre' }, { value: 'bottom', label: 'Bottom' }]} />}
+        <Toggle on={b.stack} onChange={S('stack')} label="Stack on phones" desc="Media above text on small screens" />
+      </Sec>
+    </>;
+    case 'carousel': return <CarouselSettings b={b} set={set} S={S} />;
+    case 'gallery': return <GallerySettings b={b} set={set} S={S} />;
+    case 'gif': return <>
+      <Sec label="File">
+        <MediaField value={b.src} kind="gif" onChange={S('src')} meta={b.src ? (/\.(mp4|webm)/i.test(b.src) ? 'Video loop (smallest, smoothest)' : 'Animated image') : 'GIF, animated WebP or a short MP4'} />
+        {!/\.(mp4|webm)/i.test(b.src) && b.playback !== 'always' && <MediaField label="Still frame (shown before it plays)" value={b.poster} onChange={S('poster')} />}
+        {/\.(mp4|webm)/i.test(b.src) && <MediaField label="Poster frame" value={b.poster} onChange={S('poster')} />}
+        <Field label="Caption"><Text value={b.caption} onInput={S('caption')} placeholder="Optional" /></Field>
+      </Sec>
+      <Sec label="Playback">
+        <Seg value={b.playback} onChange={S('playback')} options={[{ value: 'always', label: 'Always' }, { value: 'hover', label: 'On hover' }, { value: 'view', label: 'In view' }]} />
+        {/\.(mp4|webm)/i.test(b.src) && <SegField label="Speed" value={b.speed} onChange={S('speed')} options={[{ value: 0.5, label: '0.5×' }, { value: 1, label: '1×' }, { value: 1.5, label: '1.5×' }, { value: 2, label: '2×' }]} />}
+        <SegField label="Frame" value={b.frame} onChange={S('frame')} options={[{ value: 'none', label: 'None' }, { value: 'rounded', label: 'Rounded' }, { value: 'device', label: 'Device' }]} />
+        {b.src && !/\.(mp4|webm)/i.test(b.src) && <Note>Tip: upload an MP4 instead of a big GIF — it's usually 5–10× smaller and plays smoother.</Note>}
+      </Sec>
+    </>;
+    case 'video': {
+      const okLink = b.source === 'youtube' ? !!youtubeId(b.url) : b.source === 'vimeo' ? !!vimeoId(b.url) : true;
+      return <>
+        <Sec label="Source">
+          <Seg value={b.source} onChange={(v) => set('source', v)} options={[{ value: 'upload', icon: 'upload', label: 'Upload' }, { value: 'youtube', icon: 'brand-youtube', label: 'YouTube' }, { value: 'vimeo', icon: 'video', label: 'Vimeo' }]} />
+          {b.source === 'upload' ? <MediaField value={b.url} kind="video" onChange={S('url')} />
+            : <Field label="Link" error={b.url && !okLink ? `That doesn't look like a ${b.source === 'youtube' ? 'YouTube' : 'Vimeo'} link.` : ''}><Text value={b.url} onInput={S('url')} mono icon="link" placeholder={b.source === 'youtube' ? 'https://youtu.be/…' : 'https://vimeo.com/…'} bad={!!b.url && !okLink} /></Field>}
+          <MediaField label="Poster image" value={b.poster} onChange={S('poster')} meta={!b.poster && b.source === 'youtube' && youtubeId(b.url) ? 'Using the YouTube thumbnail' : undefined} />
+        </Sec>
+        <Sec label="Playback">
+          <SegField label="Aspect" value={b.aspect} onChange={S('aspect')} options={[{ value: '16:9', label: '16:9' }, { value: '4:3', label: '4:3' }, { value: '1:1', label: '1:1' }, { value: '9:16', label: '9:16' }]} />
+          <Toggle on={b.autoplay} onChange={S('autoplay')} label="Autoplay muted" desc="Starts silently when the page loads" />
+          <Toggle on={b.loop} onChange={S('loop')} label="Loop" />
+          <Toggle on={b.controls} onChange={S('controls')} label="Show controls" />
+        </Sec>
+      </>;
+    }
+    case 'compare': return <>
+      <Sec label="Images">
+        <MediaField label="Before" value={b.before} onChange={S('before')} />
+        <MediaField label="After" value={b.after} onChange={S('after')} />
+        <div class="row"><Field label="Left label"><Text value={b.beforeLabel} onInput={S('beforeLabel')} /></Field><Field label="Right label"><Text value={b.afterLabel} onInput={S('afterLabel')} /></Field></div>
+      </Sec>
+      <Sec label="Slider">
+        <Slider label="Divider starts at" value={b.start} min={5} max={95} step={1} onInput={S('start')} fmt={(v) => `${v}%`} />
+        <SegField label="Direction" value={b.direction} onChange={S('direction')} options={[{ value: 'x', label: 'Side by side' }, { value: 'y', label: 'Top / bottom' }]} />
+        <Toggle on={b.hint} onChange={S('hint')} label="Hint animation" desc="Divider wiggles once so visitors know to drag it" />
+      </Sec>
+    </>;
+    case 'timeline': return <>
+      <Sec label="Content">
+        <Field label="Eyebrow"><Text value={b.eyebrow} onInput={S('eyebrow')} /></Field>
+        <SegField label="Direction" value={b.direction} onChange={S('direction')} options={[{ value: 'horizontal', icon: 'move-horizontal', label: 'Horizontal' }, { value: 'vertical', icon: 'move-vertical', label: 'Vertical' }]} />
+      </Sec>
+      <Sec label={`Steps · ${b.steps.length}`}>
+        <Items items={b.steps} onChange={(v) => set('steps', v)} title={(t) => t.title} meta={(t) => t.label} addLabel="Add step" max={8} make={() => ({ label: 'Next', title: 'New step', text: '', image: '' })}
+          render={(t, up) => <>
+            <Mini k="Label" v={t.label} set={(v) => up({ label: v })} />
+            <Mini k="Title" v={t.title} set={(v) => up({ title: v })} />
+            <Mini k="Text" v={t.text} set={(v) => up({ text: v })} multi />
+            {b.stepImages && <MediaField value={t.image} kind="gif" onChange={(v) => up({ image: v })} />}
+          </>} />
+      </Sec>
+      <Sec label="Style">
+        <SegField label="Markers" value={b.markers} onChange={S('markers')} options={[{ value: 'dots', label: 'Dots' }, { value: 'numbers', label: 'Numbers' }, { value: 'icons', label: 'Icons' }]} />
+        <Field label="Highlight progress up to"><Select value={String(b.highlight)} onChange={(v) => set('highlight', Number(v))} options={[{ value: '-1', label: 'Nothing highlighted' }, ...b.steps.map((s, i) => ({ value: String(i), label: s.title || `Step ${i + 1}` }))]} /></Field>
+        <Toggle on={b.stepImages} onChange={S('stepImages')} label="Step images" desc="Show an image or GIF under each step" />
+        <Toggle on={b.drawLine} onChange={S('drawLine')} label="Scroll-drawn line" desc="The rail draws itself as the visitor scrolls" />
+        <Note>On phones a horizontal timeline becomes vertical automatically.</Note>
+      </Sec>
+    </>;
+    case 'stats': return <>
+      <Sec label="Content"><Field label="Eyebrow"><Text value={b.eyebrow} onInput={S('eyebrow')} /></Field></Sec>
+      <Sec label={`Stats · ${b.items.length}`}>
+        <Items items={b.items} onChange={(v) => set('items', v)} title={(t) => t.value} meta={(t) => t.label} addLabel="Add stat" max={8} make={() => ({ value: '100%', label: 'new stat' })}
+          render={(t, up) => <><Mini k="Value" v={t.value} set={(v) => up({ value: v })} /><Mini k="Label" v={t.label} set={(v) => up({ label: v })} /></>} />
+      </Sec>
+      <Sec label="Style">
+        <Seg value={b.style} onChange={S('style')} options={[{ value: 'cards', label: 'Cards' }, { value: 'plain', label: 'Plain' }, { value: 'divided', label: 'Divided' }]} />
+        <SegField label="Columns" value={b.columns} onChange={S('columns')} options={[{ value: 2, label: '2' }, { value: 3, label: '3' }, { value: 4, label: '4' }]} />
+        <Toggle on={b.countUp} onChange={S('countUp')} label="Count up on scroll" desc="Numbers animate from zero; −, %, × and + are kept" />
+        <SegField label="Number colour" value={b.color} onChange={S('color')} options={[{ value: 'white', label: 'White' }, { value: 'accent', label: 'Accent' }]} />
+      </Sec>
+    </>;
+    case 'embed': return <>
+      <Sec label="Embed">
+        <UrlField value={b.url} onChange={S('url')} placeholder="https://www.figma.com/proto/…" />
+        <Slider label="Height" value={b.height} min={200} max={1200} step={10} onInput={S('height')} fmt={(v) => `${v} px`} />
+        <Toggle on={b.lazy} onChange={S('lazy')} label="Load on click" desc="Keeps the page fast; shows a poster until clicked" />
+        {b.lazy && <MediaField label="Poster" value={b.poster} onChange={S('poster')} />}
+        <Toggle on={b.fullscreen} onChange={S('fullscreen')} label="Allow full screen" />
+        <Note kind="warn">Works with Figma, YouTube, Vimeo, CodePen, Spline, Framer and Loom. Other sites must allow embedding.</Note>
+      </Sec>
+    </>;
+    case 'spacer': return <>
+      <Sec label="Spacer">
+        <SegField label="Size" value={b.size} onChange={S('size')} options={[{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }, { value: 'xl', label: 'XL' }]} />
+        <SegField label="Divider" value={b.divider} onChange={S('divider')} options={[{ value: 'none', label: 'None' }, { value: 'line', label: 'Line' }, { value: 'dots', label: 'Dots' }, { value: 'lines', label: 'Lines bar' }]} />
+        {b.divider !== 'none' && <SegField label="Divider width" value={b.dividerWidth} onChange={S('dividerWidth')} options={[{ value: 'short', label: 'Short' }, { value: 'content', label: 'Content' }, { value: 'full', label: 'Full' }]} />}
+        <Toggle on={b.phoneSmaller} onChange={S('phoneSmaller')} label="Smaller on phones" desc="Uses about 60% of the height on small screens" />
+      </Sec>
+    </>;
+  }
+}
+
+function UrlField({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  const bad = !!value && !embedUrl(value);
+  return <Field label="Link" hint={value && !bad ? embedKind(value) : ''} hintKind="ok" error={bad ? 'Use a full https:// link.' : ''}><Text value={value} onInput={onChange} mono icon="link" placeholder={placeholder} bad={bad} /></Field>;
+}
+
+function CarouselSettings({ b, set, S }: { b: Extract<Block, { type: 'carousel' }>; set: Setter; S: (p: string) => (v: unknown) => void }) {
+  const [sel, setSel] = useState(0);
+  const cur = b.slides[sel];
+  return <>
+    <Sec label="Content"><Field label="Eyebrow"><Text value={b.eyebrow} onInput={S('eyebrow')} /></Field></Sec>
+    <Sec label={`Slides · ${b.slides.length}`}>
+      <MediaStrip items={b.slides.map((s) => s.src)} selected={sel} onSelect={setSel}
+        onChange={(urls) => set('slides', urls.map((u) => b.slides.find((s) => s.src === u) ?? { src: u, alt: '', caption: '' }))} />
+      {cur && <div class="sub-item is-open"><span class="small faint ellipsis">Slide {sel + 1} · {fileName(cur.src)}</span>
+        <Mini k="Caption" v={cur.caption ?? ''} set={(v) => set('slides', b.slides.map((s, i) => (i === sel ? { ...s, caption: v } : s)), `${b.id}.cap${sel}`)} />
+        <Mini k="Alt" v={cur.alt ?? ''} set={(v) => set('slides', b.slides.map((s, i) => (i === sel ? { ...s, alt: v } : s)), `${b.id}.alt${sel}`)} />
+      </div>}
+    </Sec>
+    <Sec label="Layout">
+      <SegField label="Slide size" value={b.size} onChange={S('size')} options={[{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }, { value: 'full', label: 'Full' }]} />
+      <SegField label="Image shape" value={b.shape} onChange={S('shape')} options={[{ value: 'original', label: 'Original' }, { value: 'landscape', label: 'Landscape' }, { value: 'square', label: 'Square' }, { value: 'portrait', label: 'Portrait' }]} />
+    </Sec>
+    <Sec label="Behaviour">
+      <Toggle on={b.autoplay} onChange={S('autoplay')} label="Autoplay" desc="Moves on its own, pauses on hover" />
+      {b.autoplay && <Slider label="Speed" value={b.speed} min={2} max={10} step={0.5} onInput={S('speed')} fmt={(v) => `${v} s per slide`} />}
+      <Toggle on={b.arrows} onChange={S('arrows')} label="Arrows" />
+      <Toggle on={b.dots} onChange={S('dots')} label="Dots" />
+      <Toggle on={b.loop} onChange={S('loop')} label="Loop" desc="After the last slide, go back to the first" />
+    </Sec>
+  </>;
+}
+function GallerySettings({ b, set, S }: { b: Extract<Block, { type: 'gallery' }>; set: Setter; S: (p: string) => (v: unknown) => void }) {
+  const [sel, setSel] = useState(0);
+  const cur = b.images[sel];
+  return <>
+    <Sec label={`Images · ${b.images.length}`}>
+      <MediaStrip items={b.images.map((s) => s.src)} selected={sel} onSelect={setSel}
+        onChange={(urls) => set('images', urls.map((u) => b.images.find((s) => s.src === u) ?? { src: u, alt: '', caption: '' }))} />
+      {b.layout === 'mosaic' && <span class="small faint">Mosaic: 1 large + 2 small + 1 wide, extra images follow in a grid.</span>}
+      {cur && <div class="sub-item is-open"><span class="small faint ellipsis">Image {sel + 1} · {fileName(cur.src)}</span>
+        {b.layout !== 'mosaic' && <Mini k="Caption" v={cur.caption ?? ''} set={(v) => set('images', b.images.map((s, i) => (i === sel ? { ...s, caption: v } : s)), `${b.id}.cap${sel}`)} />}
+        <Mini k="Alt" v={cur.alt ?? ''} set={(v) => set('images', b.images.map((s, i) => (i === sel ? { ...s, alt: v } : s)), `${b.id}.alt${sel}`)} />
+      </div>}
+    </Sec>
+    <Sec label="Layout">
+      <SegField label="Layout" value={b.layout} onChange={S('layout')} options={[{ value: 'mosaic', label: 'Mosaic' }, { value: 'grid', label: 'Grid' }, { value: 'masonry', label: 'Masonry' }]} />
+      {b.layout !== 'mosaic' && <SegField label="Columns" value={b.columns} onChange={S('columns')} options={[{ value: 2, label: '2' }, { value: 3, label: '3' }, { value: 4, label: '4' }]} />}
+      <SegField label="On phones" value={b.phoneColumns} onChange={S('phoneColumns')} options={[{ value: 1, label: '1 column' }, { value: 2, label: '2 columns' }]} />
+      {b.layout !== 'mosaic' && <SegField label="Gap" value={b.gap} onChange={S('gap')} options={[{ value: 'tight', label: 'Tight' }, { value: 'normal', label: 'Normal' }, { value: 'loose', label: 'Loose' }]} />}
+      <Toggle on={b.lightbox} onChange={S('lightbox')} label="Open in lightbox" desc="Click an image to view it full screen and swipe through" />
+    </Sec>
+  </>;
+}
+
+/* ---------- shared settings ---------- */
+export function SharedSettings({ b, set, taken }: { b: Block; set: Setter; taken: string[] }) {
+  const c = b.common;
+  const anchorBad = !!c.anchor && (!/^[a-z0-9-]+$/.test(c.anchor.replace(/^#/, '')) || taken.includes(c.anchor.replace(/^#/, '')));
+  return (
+    <Sec label="Shared settings">
+      <Field label="Block name" hint="shown in the outline"><Text value={c.name} onInput={(v) => set('common.name', v, `${b.id}.name`)} placeholder="e.g. Approach" icon="pencil" /></Field>
+      <Field label="Anchor link" error={anchorBad ? 'Use lowercase letters, numbers and dashes; must be unique on the page.' : ''}><Text value={c.anchor} onInput={(v) => set('common.anchor', v.replace(/^#/, '').toLowerCase().replace(/[^a-z0-9-]/g, '-'), `${b.id}.anchor`)} prefix="#" mono placeholder="approach" bad={anchorBad} /></Field>
+      <SegField label="Background" value={c.bg} onChange={(v) => set('common.bg', v)} options={[{ value: 'none', label: 'None' }, { value: 'card', label: 'Card' }, { value: 'glass', label: 'Glass' }, { value: 'accent', label: 'Accent' }]} />
+      <div class="row">
+        <SegField label="Space above" value={c.above} onChange={(v) => set('common.above', v)} options={[{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }]} />
+        <SegField label="Space below" value={c.below} onChange={(v) => set('common.below', v)} options={[{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }]} />
+      </div>
+      <SegField label="Entrance" value={c.entrance} onChange={(v) => set('common.entrance', v)} options={[{ value: 'wave', label: 'Wave text' }, { value: 'fade', label: 'Fade up' }, { value: 'none', label: 'None' }]} />
+      <SegField label="Show on" value={c.show} onChange={(v) => set('common.show', v)} options={[{ value: 'all', icon: 'monitor-smartphone', label: 'All' }, { value: 'desktop', icon: 'monitor', label: 'Desktop' }, { value: 'phone', icon: 'smartphone', label: 'Phone' }]} />
+      <Toggle on={c.hidden} onChange={(v) => set('common.hidden', v)} label="Hide block" desc="Keeps it in the builder but not on the site" />
+    </Sec>
+  );
+}
+
+export function makeSetter(slug: string, id: string): Setter {
+  return (path, v, key) => updateProject(slug, (p: Project) => { const b = p.blocks.find((x) => x.id === id); if (b) setPath(b as unknown as Record<string, unknown>, path, v); }, key ?? '');
+}

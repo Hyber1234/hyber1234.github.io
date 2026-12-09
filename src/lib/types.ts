@@ -1,0 +1,121 @@
+/**
+ * Content model shared by the public site (build time + preview) and the CMS (/admin).
+ * The source of truth is src/content/site.json and src/content/projects.json in the repo;
+ * the CMS edits them and publishes by committing to GitHub, which rebuilds the site.
+ */
+
+export type Space = 's' | 'm' | 'l';
+export interface BlockCommon {
+  name: string;
+  anchor: string;
+  bg: 'none' | 'card' | 'glass' | 'accent';
+  above: Space;
+  below: Space;
+  entrance: 'wave' | 'fade' | 'none';
+  show: 'all' | 'desktop' | 'phone';
+  hidden: boolean;
+}
+
+export interface MediaRef { src: string; alt?: string; caption?: string }
+
+export type Block =
+  | ({ type: 'text' } & TextBlock)
+  | ({ type: 'quote' } & QuoteBlock)
+  | ({ type: 'list' } & ListBlock)
+  | ({ type: 'image' } & ImageBlock)
+  | ({ type: 'imageText' } & ImageTextBlock)
+  | ({ type: 'carousel' } & CarouselBlock)
+  | ({ type: 'gallery' } & GalleryBlock)
+  | ({ type: 'gif' } & GifBlock)
+  | ({ type: 'video' } & VideoBlock)
+  | ({ type: 'compare' } & CompareBlock)
+  | ({ type: 'timeline' } & TimelineBlock)
+  | ({ type: 'stats' } & StatsBlock)
+  | ({ type: 'embed' } & EmbedBlock)
+  | ({ type: 'spacer' } & SpacerBlock);
+export type BlockType = Block['type'];
+
+interface Base { id: string; common: BlockCommon }
+export interface TextBlock extends Base { eyebrow: string; showEyebrow: boolean; heading: string; level: 'h2' | 'h3' | 'none'; body: string; width: 'narrow' | 'wide' | 'full'; align: 'left' | 'center' | 'right'; columns: 1 | 2; size: 'body' | 'large' }
+export interface QuoteBlock extends Base { text: string; name: string; role: string; avatar: string; style: 'line' | 'large' | 'card'; showAvatar: boolean; marks: boolean }
+export interface ListBlock extends Base { style: 'bullets' | 'numbers' | 'checks' | 'icons'; items: { title: string; desc: string; icon: string }[]; showDesc: boolean; columns: 1 | 2 | 3; marker: 'accent' | 'white' | 'muted'; stagger: boolean }
+export interface ImageBlock extends Base { src: string; alt: string; width: 'inset' | 'wide' | 'full'; aspect: 'original' | '16:9' | '4:3' | '1:1'; focus: string; caption: string; zoom: boolean; parallax: boolean }
+export interface ImageTextBlock extends Base { media: { kind: 'image' | 'gif' | 'video' | 'embed'; src: string; poster: string }; position: 'left' | 'right' | 'top'; ratio: '1/3' | '1/2' | '2/3'; valign: 'top' | 'center' | 'bottom'; eyebrow: string; heading: string; body: string; stack: boolean }
+export interface CarouselBlock extends Base { eyebrow: string; slides: MediaRef[]; size: 's' | 'm' | 'l' | 'full'; shape: 'original' | 'landscape' | 'square' | 'portrait'; autoplay: boolean; speed: number; arrows: boolean; dots: boolean; loop: boolean }
+export interface GalleryBlock extends Base { images: MediaRef[]; layout: 'mosaic' | 'grid' | 'masonry'; columns: 2 | 3 | 4; phoneColumns: 1 | 2; gap: 'tight' | 'normal' | 'loose'; lightbox: boolean }
+export interface GifBlock extends Base { src: string; poster: string; playback: 'always' | 'hover' | 'view'; speed: number; frame: 'none' | 'rounded' | 'device'; caption: string }
+export interface VideoBlock extends Base { source: 'upload' | 'youtube' | 'vimeo'; url: string; poster: string; aspect: '16:9' | '4:3' | '1:1' | '9:16'; autoplay: boolean; loop: boolean; controls: boolean }
+export interface CompareBlock extends Base { before: string; after: string; beforeLabel: string; afterLabel: string; start: number; direction: 'x' | 'y'; hint: boolean }
+export interface TimelineBlock extends Base { eyebrow: string; steps: { label: string; title: string; text: string; image: string }[]; direction: 'horizontal' | 'vertical'; markers: 'dots' | 'numbers' | 'icons'; highlight: number; stepImages: boolean; drawLine: boolean }
+export interface StatsBlock extends Base { eyebrow: string; items: { value: string; label: string }[]; style: 'cards' | 'plain' | 'divided'; columns: 2 | 3 | 4; countUp: boolean; color: 'white' | 'accent' }
+export interface EmbedBlock extends Base { url: string; height: number; lazy: boolean; poster: string; fullscreen: boolean }
+export interface SpacerBlock extends Base { size: 's' | 'm' | 'l' | 'xl'; divider: 'none' | 'line' | 'dots' | 'lines'; dividerWidth: 'short' | 'content' | 'full'; phoneSmaller: boolean }
+
+export interface ProjectDisplay {
+  hero: 'full' | 'split' | 'text';
+  heroHeight: 'short' | 'tall' | 'full';
+  shade: number;
+  showYear: boolean;
+  showTags: boolean;
+  showStatement: boolean;
+  cardYear: boolean;
+  sections: { overview: boolean; facts: boolean; live: boolean; next: boolean };
+  next: string; // 'auto' or a slug
+  nextStyle: 'image' | 'text';
+}
+export interface ProjectSeo { title: string; description: string; noindex: boolean; shareTitle: string; shareText: string; shareImage: string }
+export interface Project {
+  slug: string;
+  title: string;
+  year: string;
+  status: 'published' | 'draft';
+  homeCover: boolean;
+  cover: string;
+  coverFocus: string;
+  tags: string[];
+  statement: string;
+  body: string;
+  role: string;
+  services: string;
+  live: { label: string; href: string } | null;
+  display: ProjectDisplay;
+  seo: ProjectSeo;
+  blocks: Block[];
+  updated: string;
+}
+
+export interface SocialLink { platform: string; href: string; visible: boolean }
+export interface Site {
+  meta: { title: string; description: string; shareImage: string; favicon: string; url: string };
+  hero: { eyebrow: string; line1: string; line2: string; scatter: boolean; fitOneLine: boolean };
+  home: { aboutImage: string; aboutFocus: string; aboutTitle: string; projectsTitle: string; projectsCover: string; mockups: string[]; carouselSpeed: number; survival: boolean };
+  about: { intro: string; name: string; lead: string; body: string; facts: { label: string; value: string }[]; skills: string[]; photo: string; resume: string; resumeLabel: string; contactLabel: string };
+  contact: { email: string; showCopy: boolean; mailto: boolean };
+  socials: SocialLink[];
+  linesBar: boolean;
+  projectsPage: { eyebrow: string; title: string; layout: 'grid' | 'catalogue'; fields: { year: boolean; title: boolean; tags: boolean; statement: boolean }; hover: 'tilt' | 'glow' | 'none'; order: 'manual' | 'newest' };
+  appearance: {
+    accent: string; palette: string[]; speed: number; grain: number; opacity: number; halftone: boolean;
+    glassStrength: number; frost: number; refraction: number; headingFont: string; bodyFont: string;
+    intro: boolean; wave: boolean; cursor: boolean; gameSounds: boolean; quality: 'auto' | 'high' | 'low';
+  };
+  media: Record<string, { alt?: string; focus?: string }>;
+}
+
+export const SOCIAL_PLATFORMS: Record<string, { label: string; icon: string; host: string }> = {
+  linkedin: { label: 'LinkedIn', icon: 'linkedin-logo', host: 'linkedin.com' },
+  behance: { label: 'Behance', icon: 'behance-logo', host: 'behance.net' },
+  instagram: { label: 'Instagram', icon: 'instagram-logo', host: 'instagram.com' },
+  dribbble: { label: 'Dribbble', icon: 'dribbble-logo', host: 'dribbble.com' },
+  github: { label: 'GitHub', icon: 'github-logo', host: 'github.com' },
+  x: { label: 'X', icon: 'x-logo', host: 'x.com' },
+  youtube: { label: 'YouTube', icon: 'youtube-logo', host: 'youtube.com' },
+  tiktok: { label: 'TikTok', icon: 'tiktok-logo', host: 'tiktok.com' },
+  figma: { label: 'Figma', icon: 'figma-logo', host: 'figma.com' },
+  medium: { label: 'Medium', icon: 'medium-logo', host: 'medium.com' },
+};
+
+export const FONTS = {
+  heading: ['Syne', 'Space Grotesk', 'Unbounded', 'Bricolage Grotesque', 'Instrument Serif', 'Inter Tight'],
+  body: ['Inter Tight', 'Inter', 'Manrope', 'DM Sans', 'Instrument Sans', 'IBM Plex Sans'],
+};

@@ -64,7 +64,7 @@ export function knobsFor(gpu: number, cpu: number): Knobs {
 /* ---------- state ---------- */
 const listeners = new Set<(k: Knobs) => void>();
 const override = (() => {
-  const q = new URLSearchParams(location.search).get('quality');
+  const q = new URLSearchParams(location.search).get('quality') || (document.documentElement.dataset.quality !== 'auto' ? document.documentElement.dataset.quality : null);
   return q === 'high' ? [0, 0] : q === 'low' ? [3, 1] : q === 'off' ? [5, 2] : null;
 })();
 let gpu = 0, cpu = 0;

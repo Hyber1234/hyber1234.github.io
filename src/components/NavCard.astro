@@ -5,13 +5,14 @@ interface Props {
   image: string;
   position?: string;
   class?: string;
+  cms?: string;
 }
-const { title, href, image, position = 'center', class: className } = Astro.props;
+const { title, href, image, position = 'center', class: className, cms } = Astro.props;
 ---
 <a class:list={['nav-card card', className]} href={href} data-tilt>
-  <img class="nav-card__cover" data-tilt-img src={image} alt="" loading="eager" style={`object-position:${position}`} />
+  <img class="nav-card__cover" data-tilt-img src={image} alt="" loading="eager" style={`object-position:${position}`} data-cms-img={cms ? cms + ".image" : undefined} />
   <span class="nav-card__footer">
-    <span class="nav-card__title">{title}</span>
+    <span class="nav-card__title" data-cms={cms ? cms + ".title" : undefined}>{title}</span>
   </span>
 </a>
 

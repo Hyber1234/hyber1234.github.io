@@ -1,0 +1,133 @@
+{
+  "meta": {
+    "title": "Gordan Golubović — Web & UI/UX Designer",
+    "description": "Portfolio of Gordan Golubović, web and UI/UX designer.",
+    "shareImage": "https://images.unsplash.com/photo-1629491697456-40512d7c8828?auto=format&fit=crop&w=1200&q=80",
+    "favicon": "/favicon.svg",
+    "url": "https://hyber1234.github.io"
+  },
+  "hero": {
+    "eyebrow": "Gordan Golubović",
+    "line1": "Web & UI/UX",
+    "line2": "Designer",
+    "scatter": true,
+    "fitOneLine": true
+  },
+  "home": {
+    "aboutImage": "/about.webp",
+    "aboutFocus": "50% 100%",
+    "aboutTitle": "About me",
+    "projectsTitle": "Projects",
+    "projectsCover": "https://images.unsplash.com/photo-1629491697456-40512d7c8828?auto=format&fit=crop&w=900&q=80",
+    "mockups": [
+      "https://images.unsplash.com/photo-1740591834802-9926770cd1c2?auto=format&fit=crop&w=600&q=80",
+      "https://images.unsplash.com/photo-1502882705085-fd1fd2ecefd0?auto=format&fit=crop&w=600&q=80",
+      "https://images.unsplash.com/photo-1707209598587-e290ed839139?auto=format&fit=crop&w=600&q=80",
+      "https://images.unsplash.com/photo-1727488962280-9475bc6d43f9?auto=format&fit=crop&w=600&q=80",
+      "https://images.unsplash.com/photo-1663153204592-24da1124205f?auto=format&fit=crop&w=600&q=80",
+      "https://images.unsplash.com/photo-1638560928018-6b242cd81292?auto=format&fit=crop&w=600&q=80",
+      "https://images.unsplash.com/photo-1727157540259-51c72b9ac315?auto=format&fit=crop&w=600&q=80"
+    ],
+    "carouselSpeed": 1,
+    "survival": true
+  },
+  "about": {
+    "intro": "Hi, I'm",
+    "name": "Gordan",
+    "lead": "A web and UI/UX designer who likes interfaces that feel alive — clear structure first, then motion and small details that make people want to click around.",
+    "body": "I design websites, product screens and design systems, and I build the interactive parts myself, so what you see in the mockup is what ships. Currently open to freelance projects and full-time roles.",
+    "facts": [
+      {
+        "label": "Based in",
+        "value": "Serbia · Remote"
+      },
+      {
+        "label": "Experience",
+        "value": "5+ years"
+      },
+      {
+        "label": "Focus",
+        "value": "Web & UI/UX"
+      },
+      {
+        "label": "Status",
+        "value": "Available"
+      }
+    ],
+    "skills": [
+      "UI design",
+      "UX research",
+      "Prototyping",
+      "Design systems",
+      "Figma",
+      "Motion",
+      "HTML / CSS",
+      "TypeScript"
+    ],
+    "photo": "/about.webp",
+    "resume": "/resume.pdf",
+    "resumeLabel": "Download resume",
+    "contactLabel": "Get in touch"
+  },
+  "contact": {
+    "email": "gordangolubovic007@gmail.com",
+    "showCopy": true,
+    "mailto": true
+  },
+  "socials": [
+    {
+      "platform": "linkedin",
+      "href": "https://www.linkedin.com/",
+      "visible": true
+    },
+    {
+      "platform": "behance",
+      "href": "https://www.behance.net/",
+      "visible": true
+    },
+    {
+      "platform": "instagram",
+      "href": "https://www.instagram.com/",
+      "visible": true
+    }
+  ],
+  "linesBar": true,
+  "projectsPage": {
+    "eyebrow": "Selected work · 2023 — 2025",
+    "title": "Projects",
+    "layout": "grid",
+    "fields": {
+      "year": true,
+      "title": true,
+      "tags": false,
+      "statement": false
+    },
+    "hover": "tilt",
+    "order": "manual"
+  },
+  "appearance": {
+    "accent": "#50ecff",
+    "palette": [
+      "#071414",
+      "#0C3B42",
+      "#2CB4D2",
+      "#A6D6F3",
+      "#C4E1F2"
+    ],
+    "speed": 1.41,
+    "grain": 0.045,
+    "opacity": 0.3,
+    "halftone": true,
+    "glassStrength": 0.36,
+    "frost": 22.8,
+    "refraction": 16,
+    "headingFont": "Syne",
+    "bodyFont": "Inter Tight",
+    "intro": true,
+    "wave": true,
+    "cursor": true,
+    "gameSounds": true,
+    "quality": "auto"
+  },
+  "media": {}
+}

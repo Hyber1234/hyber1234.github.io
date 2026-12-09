@@ -1,9 +1,9 @@
 ---
 import Shell from '../../components/Shell.astro';
-import { projects } from '../../data/projects';
+import { publishedProjects } from '../../lib/content';
 
 export function getStaticPaths() {
-  return projects.map((p) => ({ params: { slug: p.slug } }));
+  return publishedProjects().map((p) => ({ params: { slug: p.slug } }));
 }
 const { slug } = Astro.params;
 ---
