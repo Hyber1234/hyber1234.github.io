@@ -25,7 +25,7 @@ const html = document.documentElement;
 const TITLE = 'Gordan Golubović — Web & UI/UX Designer';
 
 /** true while the home grid is hidden behind a view — loops on it can pause */
-export const homeHidden = () => html.classList.contains('view-open') || html.classList.contains('home-holding');
+export const homeHidden = () => html.classList.contains('view-open') || html.classList.contains('home-holding') || html.classList.contains('survival-open');
 
 export function initRouter() {
   const header = document.querySelector<HTMLElement>('.header');

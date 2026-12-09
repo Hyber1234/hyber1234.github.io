@@ -493,7 +493,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   let bgTime = 40 + Math.random() * 400;
 
   const frame = (now: number) => {
-    if (fxOff('fluid')) { last = now; raf = requestAnimationFrame(frame); return; }
+    if (fxOff('fluid') || document.documentElement.classList.contains('survival-open')) { last = now; raf = requestAnimationFrame(frame); return; }
     const t0 = performance.now();
     const dt = Math.min((now - last) / 1000, 1 / 30);
     last = now;

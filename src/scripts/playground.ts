@@ -2,6 +2,7 @@ import { homeHidden } from './router';
 import { getKnobs, reportCpu } from './perf';
 import { fxOff } from './fx';
 import Matter from 'matter-js';
+import { initSurvival } from './survival';
 import { playHit, playBoom, playChargeFull, startChargeHum, playDeath, playNuke } from './audio';
 
 const { Engine, Bodies, Body, Composite, Mouse, MouseConstraint, Events, Query } = Matter;
@@ -590,11 +591,9 @@ export function initPlayground(box: HTMLElement) {
     }
     charge.hum.update(p, full);
     const c = chargeColor(s);
-    // more and more shaky as it fills
-    const shake = 0.3 + p * p * 3.2 + (full ? 1.8 : 0);
-    const x = charge.x + (Math.random() - 0.5) * 2 * shake;
-    const y = charge.y + (Math.random() - 0.5) * 2 * shake;
-    const r = CHARGE.RING + (full ? Math.sin(performance.now() / 40) * 1.5 : 0);
+    // centred exactly on the pointer at all times; the build-up shows as a jittering radius instead
+    const { x, y } = charge;
+    const r = CHARGE.RING + (full ? Math.sin(performance.now() / 40) * 1.5 : (Math.random() - 0.5) * p * p * 2.4);
 
     ctx2d.save();
     ctx2d.lineCap = 'round';
@@ -704,10 +703,14 @@ export function initPlayground(box: HTMLElement) {
 
   /* ---------- Pointer: hold empty space to charge, tap a logo to blow it up ---------- */
   const local = (cx: number, cy: number) => {
+    // map viewport coordinates into the card's own (canvas) space: skip the card's border and
+    // undo any CSS scale on it or its ancestors, so the ring sits exactly under the cursor
     const rect = box.getBoundingClientRect();
+    const sx = box.offsetWidth ? rect.width / box.offsetWidth : 1;
+    const sy = box.offsetHeight ? rect.height / box.offsetHeight : 1;
     return {
-      x: Math.min(Math.max(cx - rect.left, 0), rect.width),
-      y: Math.min(Math.max(cy - rect.top, 0), rect.height),
+      x: Math.min(Math.max((cx - rect.left) / (sx || 1) - box.clientLeft, 0), width),
+      y: Math.min(Math.max((cy - rect.top) / (sy || 1) - box.clientTop, 0), height),
     };
   };
   // a quick click on a logo (released fast, barely moved) blows it up instead of grabbing
@@ -800,6 +803,7 @@ export function initPlayground(box: HTMLElement) {
 
   render();
   box.classList.add('is-ready');
+  initSurvival(box, svgMarkup);
 
   // dev-only helper for testing: window.__playground.spawnGolden()
   if (import.meta.env.DEV) {

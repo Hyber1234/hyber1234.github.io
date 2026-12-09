@@ -105,6 +105,14 @@ const socials = [
               <span class="playground__mute-on"><Icon name="speaker-high" size={16} /></span>
               <span class="playground__mute-off"><Icon name="speaker-slash" size={16} /></span>
             </button>
+            <button class="playground__full" type="button" aria-label="Play survival mode in fullscreen">
+              <Icon name="corners-out" size={16} />
+            </button>
+            <template class="survival-icons">
+              <span data-icon="pause"><Icon name="pause" size={16} /></span>
+              <span data-icon="close"><Icon name="x" size={16} /></span>
+              <span data-icon="heart"><Icon name="heart" set="lucide" size={18} /></span>
+            </template>
             {Array.from({ length: 15 }, () => <span class="playground__logo" set:html={logo} />)}
           </section>
         </div>

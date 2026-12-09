@@ -579,3 +579,59 @@ export function playBlip() {
   partial(f * 3.93, XYLO_VOL * 0.25, 0.09); // bright overtone, gone almost at once
   partial(f * 9.2, XYLO_VOL * 0.08, 0.025); // mallet click
 }
+
+/* ---------- Survival mode cues (short synthesized blips, routed through the limiter) ---------- */
+function seq(notes: { f: number; t: number; d: number; type?: OscillatorType; vol?: number; to?: number }[]) {
+  if (gameSilent()) return;
+  const c = wake();
+  if (!c || !master) return;
+  const t0 = c.currentTime + 0.01;
+  let end = 0;
+  for (const n of notes) {
+    const o = c.createOscillator();
+    o.type = n.type ?? 'square';
+    const at = t0 + n.t;
+    o.frequency.setValueAtTime(n.f, at);
+    if (n.to) o.frequency.exponentialRampToValueAtTime(n.to, at + n.d);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(n.vol ?? 0.12, at + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + n.d);
+    o.connect(g).connect(master);
+    o.start(at);
+    o.stop(at + n.d + 0.02);
+    end = Math.max(end, n.t + n.d);
+  }
+  voice(end);
+}
+/** a boss arrives: low ominous double sweep */
+export const playBossSpawn = () => seq([
+  { f: 220, to: 55, t: 0, d: 0.6, type: 'sawtooth', vol: 0.16 },
+  { f: 233, to: 58, t: 0.02, d: 0.6, type: 'sawtooth', vol: 0.1 },
+  { f: 110, t: 0.65, d: 0.18, vol: 0.12 },
+  { f: 98, t: 0.85, d: 0.4, vol: 0.12 },
+]);
+/** boss defeated: rising arpeggio */
+export const playBossDown = () => seq([523, 659, 784, 1047, 1319].map((f, i) => ({ f, t: i * 0.07, d: 0.22, type: 'triangle' as OscillatorType, vol: 0.14 })));
+/** boss took a hit */
+export const playBossHit = () => seq([{ f: 160, to: 90, t: 0, d: 0.09, type: 'square', vol: 0.07 }]);
+/** a life is lost */
+export const playLifeLost = () => seq([
+  { f: 440, to: 220, t: 0, d: 0.25, type: 'square', vol: 0.13 },
+  { f: 330, to: 110, t: 0.22, d: 0.4, type: 'square', vol: 0.13 },
+]);
+/** a life is gained */
+export const playLifeGain = () => seq([659, 880, 1319].map((f, i) => ({ f, t: i * 0.09, d: 0.25, type: 'triangle' as OscillatorType, vol: 0.14 })));
+/** a power-up target appears */
+export const playPowerSpawn = () => seq([{ f: 880, t: 0, d: 0.1, type: 'sine', vol: 0.12 }, { f: 1320, t: 0.1, d: 0.16, type: 'sine', vol: 0.12 }]);
+/** a power-up runs out without being charged */
+export const playPowerFail = () => seq([{ f: 520, to: 260, t: 0, d: 0.3, type: 'triangle', vol: 0.1 }]);
+/** overflow / boss clock warning tick */
+export const playAlarm = () => seq([{ f: 1200, t: 0, d: 0.07, type: 'square', vol: 0.07 }]);
+/** game over: slow descending phrase */
+export const playGameOver = () => seq([
+  { f: 392, t: 0, d: 0.3, type: 'square', vol: 0.12 },
+  { f: 330, t: 0.3, d: 0.3, type: 'square', vol: 0.12 },
+  { f: 262, t: 0.6, d: 0.3, type: 'square', vol: 0.12 },
+  { f: 196, to: 98, t: 0.9, d: 0.9, type: 'square', vol: 0.12 },
+]);
