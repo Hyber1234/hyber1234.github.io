@@ -200,7 +200,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       density: (opts.boss ? 0.012 : 0.0018) * (purple ? 2 : 1),
       angle: (Math.random() - 0.5) * Math.PI,
     });
-    const tough = opts.boss ? 1 : toughNow() * (purple ? 3 : red ? 6 : opts.minion ? 3 : green || rainbow ? 1.75 : 1);
+    const tough = opts.boss ? 1 : toughNow() * (purple ? 3 : red ? 3 : opts.minion ? 3 : green || rainbow ? 1.75 : 1);
     const l: Logo = {
       el: e, body, base, hp: 1, w, h, born: gt, tough, golden, goldUntil: gt + GRACE + 5000,
       cruise: opts.boss ? 0.8 : rainbow ? 4.5 : red ? 6.5 : purple ? 0.8 : cruiseNow(), boss: !!opts.boss,

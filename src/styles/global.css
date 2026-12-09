@@ -99,7 +99,7 @@ html:not(.revealed) :is(.card, .socials__link, .socials__stripes, .pcard, [data-
 /* content waits, hidden, until the borders are done */
 html:is(.intro, .drawing) :is(
   .header__deco, .header__nav, .nav-card__cover, .nav-card__footer, .mockups__item,
-  .playground__score, .playground__mute, .email, .socials__link > *, .socials__stripes
+  .playground__score, .playground__mute, .playground__full, .email, .socials__link > *, .socials__stripes
 ) { opacity: 0; }
 html:is(.intro, .drawing) .split-char { transform: translateY(115%); }
 
@@ -127,7 +127,7 @@ html.revealing .nav-card__footer { animation: fade-in 0.6s ease-out both; }
 
 html.revealing :is(
   .header__deco, .header__nav, .nav-card__cover, .mockups__item,
-  .playground__score, .playground__mute, .email, .socials__link > *, .socials__stripes
+  .playground__score, .playground__mute, .playground__full, .email, .socials__link > *, .socials__stripes
 ) {
   animation: content-in var(--reveal-content, 800ms) ease-out both;
 }
@@ -380,7 +380,7 @@ html.revealed .hero .split-word { overflow: visible; clip-path: none; }
 .playground__mute {
   position: absolute;
   top: 8px;
-  right: 8px;
+  right: 44px;
   z-index: 3;
   display: grid;
   place-items: center;
@@ -1088,7 +1088,7 @@ html.has-cursor, html.has-cursor * { cursor: none !important; }
 
 /* ---------- Mini-game: fullscreen survival mode ---------- */
 .playground__full {
-  position: absolute; top: 8px; right: 44px; z-index: 3;
+  position: absolute; top: 8px; right: 8px; z-index: 3;
   display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
   border: 1px solid #ffffff40; border-radius: 10px;
   background: rgb(10 10 10 / 0.6); color: var(--muted);
