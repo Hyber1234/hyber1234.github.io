@@ -43,7 +43,7 @@ body { padding: var(--pad, 16px); min-height: 100%; }
 export function frameDoc(site: Site) {
   const ap = site.appearance;
   const fam = (f: string, w: string) => `family=${f.replace(/ /g, '+')}:wght@${w}`;
-  const fonts = `https://fonts.googleapis.com/css2?${[fam(ap.bodyFont, '400;500;600'), fam(ap.headingFont, ap.headingFont === 'Instrument Serif' ? '400' : '700'), 'family=JetBrains+Mono', 'family=Poppins:wght@500;600'].join('&')}&display=swap`;
+  const fonts = `https://fonts.googleapis.com/css2?${[fam(ap.bodyFont, '400;500;600'), fam(ap.headingFont, ap.headingFont === 'Instrument Serif' ? '400' : '700'), 'family=Poppins:wght@400;500;600'].join('&')}&display=swap`;
   const bg = `radial-gradient(ellipse at 20% 0%, ${ap.palette[1]} 0%, ${ap.palette[0]} 55%), ${ap.palette[0]}`;
   return `<!doctype html><html class="revealed skip-intro logo-landed view-open view-project no-wave" style="--accent:${ap.accent};--font-ui:'${ap.bodyFont}', system-ui, sans-serif;--font-display:'${ap.headingFont}', var(--font-ui)"><head><meta charset="utf-8"><link rel="stylesheet" href="${fonts}"><link rel="stylesheet" href="${globalCss}"><link rel="stylesheet" href="${blocksCss}"><style>${FRAME_CSS}</style></head><body><div class="frame-bg" style="background:${bg}"></div><div id="root" style="position:relative"></div></body></html>`;
 }

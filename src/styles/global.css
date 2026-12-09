@@ -20,7 +20,7 @@
 
   --font-ui: 'Inter Tight', system-ui, sans-serif;
   --font-display: 'Syne', var(--font-ui);
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-mono: 'Poppins', system-ui, sans-serif;
 }
 
 *, *::before, *::after { box-sizing: border-box; }

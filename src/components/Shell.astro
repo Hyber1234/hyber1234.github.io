@@ -37,7 +37,7 @@ const socials = site.socials.filter((s) => s.visible && s.href).map((s) => ({ ..
 const line1 = esc(hero.line1).replace(/&amp;/g, '<span class="hero__amp">&amp;</span>');
 
 const fam = (f: string, w: string) => `family=${f.replace(/ /g, '+')}:wght@${w}`;
-const fontHref = `https://fonts.googleapis.com/css2?${[fam(ap.bodyFont, '400;500;600'), fam(ap.headingFont, ap.headingFont === 'Instrument Serif' ? '400' : '700'), 'family=JetBrains+Mono', 'family=Press+Start+2P'].filter((v, i, a) => a.indexOf(v) === i).join('&')}&display=swap`;
+const fontHref = `https://fonts.googleapis.com/css2?${[fam(ap.bodyFont, '400;500;600'), fam(ap.headingFont, ap.headingFont === 'Instrument Serif' ? '400' : '700'), 'family=Poppins:wght@400;500;600', 'family=Press+Start+2P'].filter((v, i, a) => a.indexOf(v) === i).join('&')}&display=swap`;
 const htmlStyle = `--accent:${ap.accent};--font-ui:'${ap.bodyFont}', system-ui, sans-serif;--font-display:'${ap.headingFont}', var(--font-ui)`;
 const skip = !!current || !ap.intro;
 const htmlClass = [skip ? 'skip-intro revealed logo-landed' : 'intro', current ? 'view-open view-project' : '', ap.wave ? '' : 'no-wave', ap.cursor ? '' : 'no-cursor-fx'].filter(Boolean).join(' ');
