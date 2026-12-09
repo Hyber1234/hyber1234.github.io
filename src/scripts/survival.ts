@@ -61,6 +61,15 @@ const rgba = (c: RGB, a: number) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
+// pixel-art icons (1 unit = 1 pixel), drawn as crisp SVG rects
+const pixelIcon = (rows: string[], size: number) => {
+  let d = '';
+  rows.forEach((row, y) => [...row].forEach((c, x) => { if (c === 'X') d += `M${x} ${y}h1v1h-1z`; }));
+  return `<svg width="${size}" height="${Math.round((size * rows.length) / rows[0].length)}" viewBox="0 0 ${rows[0].length} ${rows.length}" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
+};
+const PIXEL_HEART = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'];
+const PIXEL_SKULL = ['..XXXX..', '.XXXXXX.', 'XXXXXXXX', 'X..XX..X', 'X..XX..X', 'XXXXXXXX', '.XXX.XX.', '.XXXXXX.', '.X.XX.X.'];
+
 export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const trigger = card.querySelector<HTMLButtonElement>('.playground__full');
   if (!trigger) return;
@@ -307,11 +316,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       updateBuffs();
     }
     if (l.purple) blackHole(l.body.position.x, l.body.position.y);
-    if (l.swarm && swarmCenter && !logos.some((o) => o.swarm)) {
-      swarmCenter = null;
-      root.classList.remove('is-trapped');
-      toast('FREE!', 'is-good');
-    }
+
     if (l.minion && boss?.super && minionsLeft() === 0) {
       playBossHit();
       toast('SHIELD DOWN', 'is-good');
@@ -567,7 +572,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     bossCount++;
     // every 5th boss is a super boss: dark red, shielded by 5 cyan minions, 60 s on the clock
     const sup = bossCount % 5 === 0;
-    const base = Math.round(clamp(Math.min(width, height) * 0.26, 110, 240) * (sup ? 1.25 : 1));
+    const base = Math.round(Math.min(clamp(Math.min(width, height) * 0.26, 110, 240) * (sup ? 2 : 1), Math.min(width, height) * 0.6));
     const x = width / 2 + (Math.random() - 0.5) * width * 0.3;
     const y = height / 2 + (Math.random() - 0.5) * height * 0.2;
     const l = makeLogo(base, x, y, { boss: true });
@@ -581,14 +586,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (sup) {
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
-        const d = base * 1.5;
-        const m = makeLogo(randomBase(), clamp(x + Math.cos(a) * d, 60, width - 60), clamp(y + Math.sin(a) * d, 100, height - 60), { minion: true });
+        const d = base * 0.95;
+        const m = makeLogo(Math.round(randomBase() * 1.7), clamp(x + Math.cos(a) * d, 80, width - 80), clamp(y + Math.sin(a) * d, 120, height - 80), { minion: true });
         m.el.classList.add('is-spawning');
       }
     }
     el.boss.hidden = false;
     el.boss.classList.toggle('is-super', sup);
-    el.bossName.textContent = sup ? `SUPER BOSS ${bossCount}` : `BOSS ${bossCount}`;
+    el.bossLabel.textContent = sup ? `SUPER BOSS ${bossCount}` : `BOSS ${bossCount}`;
   };
   const minionsLeft = () => logos.reduce((n, l) => n + (l.minion ? 1 : 0), 0);
   const shielded = () => !!boss && boss.super && minionsLeft() > 0;
@@ -956,7 +961,23 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el.boost.textContent = `DMG +${boosts * 50}%`;
     el.frenzy.hidden = !frenzy();
   };
+  // 5 pips per super-boss cycle: each spawned boss fills one; the next pip fills with score progress
+  const updateTrack = () => {
+    const inCycle = boss?.super ? 5 : bossCount % 5;
+    const prev = bossThreshold(bossCount), next = nextBossAt;
+    const part = boss ? 0 : clamp((score - prev) / Math.max(1, next - prev), 0, 1);
+    const key = `${inCycle}|${part.toFixed(2)}|${!!boss?.super}`;
+    if (hudCache.track === key) return;
+    hudCache.track = key;
+    el.track.querySelectorAll<HTMLElement>('.survival__pip-fill').forEach((f, i) => {
+      const v = i < inCycle ? 1 : i === inCycle ? part : 0;
+      f.style.transform = `scaleX(${v})`;
+    });
+    el.track.classList.toggle('is-imminent', inCycle === 4 && !boss);
+    el.track.classList.toggle('is-active', !!boss?.super);
+  };
   const updateHud = () => {
+    updateTrack();
     if (frenzy()) setText('fz', el.frenzy, `MAX POWER ${((frenzyUntil - gt) / 1000).toFixed(1)}s`);
     setText('score', el.score, String(score).padStart(5, '0'));
     const n = logos.length;
@@ -1048,6 +1069,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (el.frenzy && !el.frenzy.hidden !== frenzy()) updateBuffs();
   };
   const stepSpawns = () => {
+    if (boss?.super) { nextSpawn = gt + spawnGap(); return; } // the super boss fight is just you, him and his minions
     if (gt >= nextSpawn) {
       const n = batchNow();
       for (let i = 0; i < n; i++) spawnOne();
@@ -1113,17 +1135,18 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       stepPU(dt);
       stepHoles(dt);
       { const f = Math.pow(0.88, dt / 16.67); shoveX *= f; shoveY *= f; }
-      { const target = swarmCenter ? 1.3 : 1; if (Math.abs(target - zoom) > 0.001) { zoom = lerp(zoom, target, 1 - Math.pow(0.9, dt / 16.67)); if (Math.abs(target - zoom) < 0.002) zoom = target; applyZoom(); } }
+      if (swarmCenter && !logos.some((o) => o.swarm)) { swarmCenter = null; root.classList.remove('is-trapped'); toast('FREE!', 'is-good'); }
       stepTimers();
       if (running) stepSpawns();
       confine();
       render();
       updateHud();
     }
+    { const target = swarmCenter && running ? 1.3 : 1; if (zoom !== target) { zoom = lerp(zoom, target, 1 - Math.pow(0.9, dt / 16.67)); if (Math.abs(target - zoom) < 0.002) zoom = target; applyZoom(); } }
     drawLow(dt);
     drawTop(dt);
     // after game over keep animating only until the last effects have faded
-    if (running || lowDrawn || topDrawn || rings.length) raf = requestAnimationFrame(tick);
+    if (running || lowDrawn || topDrawn || rings.length || zoom !== 1) raf = requestAnimationFrame(tick);
   };
   const startLoop = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
 
@@ -1280,7 +1303,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-modal', 'true');
     root.setAttribute('aria-label', 'Logo survival');
-    const heart = icon('heart');
+    const heart = pixelIcon(PIXEL_HEART, 21);
     root.innerHTML = `
       <div class="survival__cam"><div class="survival__stage">
         <canvas class="survival__fx survival__fx--low" aria-hidden="true"></canvas>
@@ -1293,7 +1316,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
           <span class="survival__lives" role="img">${[0, 1, 2].map(() => `<span class="survival__heart">${heart}</span>`).join('')}</span>
         </div>
         <div class="survival__boss" hidden>
-          <div class="survival__boss-row"><span class="survival__boss-name">BOSS</span><span class="survival__boss-hp"></span><span class="survival__boss-time">30.0s</span></div>
+          <div class="survival__boss-row"><span class="survival__boss-name"><span class="survival__skull">${pixelIcon(PIXEL_SKULL, 14)}</span><span class="survival__boss-label">BOSS</span></span><span class="survival__boss-hp"></span><span class="survival__boss-time">30.0s</span></div>
           <div class="survival__boss-bar"><span class="survival__boss-fill"></span></div>
         </div>
         <div class="survival__right">
@@ -1309,6 +1332,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         <span class="survival__overflow-count"></span>
       </div>
       <div class="survival__toasts" aria-live="polite"></div>
+      <div class="survival__track" aria-label="Bosses until the super boss">
+        ${[0, 1, 2, 3, 4].map((i) => `<span class="survival__pip${i === 4 ? ' is-final' : ''}"><span class="survival__pip-fill"></span></span>`).join('')}
+        <span class="survival__track-skull">${pixelIcon(PIXEL_SKULL, 18)}</span>
+      </div>
       <div class="survival__menu survival__pause" hidden>
         <div class="survival__panel">
           <p class="survival__title">PAUSED</p>
@@ -1339,7 +1366,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el = {
       score: q('.survival__score'), boost: q('.survival__boost'), frenzy: q('.survival__frenzy'), lives: q('.survival__lives'), boss: q('.survival__boss'),
       bossName: q('.survival__boss-name'), bossHp: q('.survival__boss-hp'), bossTime: q('.survival__boss-time'),
-      bossFill: q('.survival__boss-fill'), countWrap: q('.survival__count'), count: q('.survival__count-n'),
+      bossFill: q('.survival__boss-fill'), bossLabel: q('.survival__boss-label'), track: q('.survival__track'), countWrap: q('.survival__count'), count: q('.survival__count-n'),
       overflow: q('.survival__overflow'), overflowTime: q('.survival__overflow-time'), overflowCount: q('.survival__overflow-count'),
       toasts: q('.survival__toasts'), pause: q('.survival__pause'), over: q('.survival__over'),
       overScore: q('.survival__over .survival__final'), overStats: q('.survival__over .survival__stats'),

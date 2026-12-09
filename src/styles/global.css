@@ -1287,3 +1287,21 @@ html.survival-open, html.survival-open body { overflow: hidden; overscroll-behav
 }
 .survival.is-trapped::before { opacity: 1; animation: sv-trapped 1.4s ease-in-out infinite; }
 @keyframes sv-trapped { 50% { opacity: 0.75; } }
+
+.survival__heart svg { fill: currentColor; }
+.survival__heart.is-lost svg { fill: currentColor; }
+.survival__boss-name { display: inline-flex; align-items: center; gap: 6px; }
+.survival__skull { display: none; color: #ff3040; }
+.survival__boss.is-super .survival__skull { display: grid; }
+/* super-boss countdown: 5 pips at the bottom */
+.survival__track {
+  position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5;
+  display: flex; align-items: center; gap: 6px; pointer-events: none;
+}
+.survival__pip { position: relative; width: 44px; height: 8px; border: 1px solid #ffffff40; border-radius: 2px; overflow: hidden; background: rgb(255 255 255 / 0.05); }
+.survival__pip-fill { position: absolute; inset: 0; background: #ff5a63; transform: scaleX(0); transform-origin: left center; transition: transform 0.3s; }
+.survival__pip.is-final .survival__pip-fill { background: #c0102a; }
+.survival__track-skull { display: grid; margin-left: 6px; color: #ffffff60; transition: color 0.3s; }
+.survival__track.is-imminent .survival__track-skull, .survival__track.is-active .survival__track-skull { color: #ff3040; animation: sv-blink 0.5s steps(2) infinite; }
+.survival__track.is-active .survival__pip-fill { background: #ff3040; }
+@media (max-width: 639px) { .survival__pip { width: 30px; } }
