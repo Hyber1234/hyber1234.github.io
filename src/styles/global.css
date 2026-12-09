@@ -863,7 +863,13 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
   background: linear-gradient(to bottom, rgb(0 0 0 / 0), rgb(0 0 0 / 0.75));
 }
 .pcard__text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.pcard__year { font-family: var(--font-mono); font-size: 11px; color: rgb(255 255 255 / 0.6); }
+/* year: an inverted pill in the top-left corner */
+.pcard__year {
+  position: absolute; top: 14px; left: 14px; z-index: 1;
+  padding: 5px 10px; border-radius: 999px;
+  background: #f2f2f0; color: #0a0a0a;
+  font-family: var(--font-mono); font-size: 11px; line-height: 1;
+}
 .pcard__title { font-family: var(--font-display); font-size: clamp(18px, 1.5vw, 26px); letter-spacing: -0.05em; line-height: 1; }
 @media (max-width: 1099px) {
   .projects__grid {
@@ -1057,9 +1063,9 @@ html.home-holding .grid { opacity: 0; visibility: hidden; transition: none; }
 .wave .split-word, .about .split-word { clip-path: inset(-0.7em -0.4em 0 -0.4em); }
 
 /* ---------- Project cards: the same letter roll on hover as the home cards ---------- */
-.pcard .split-char { text-shadow: 0 1.18em 0 currentColor; }
-html.revealed .pcard .split-char { transition: transform 0.55s cubic-bezier(0.4, 0.25, 0.25, 1) calc(var(--i) * 22ms); }
-html.revealed .pcard.is-rolled .split-char { transform: translateY(-1.18em); }
+.pcard__title .split-char { text-shadow: 0 1.18em 0 currentColor; }
+html.revealed .pcard__title .split-char { transition: transform 0.55s cubic-bezier(0.4, 0.25, 0.25, 1) calc(var(--i) * 22ms); }
+html.revealed .pcard.is-rolled .pcard__title .split-char { transform: translateY(-1.18em); }
 /* rolled letters leave through the top of their window, so it clips tightly there */
 .pcard .split-word { clip-path: inset(-0.12em -0.4em 0 -0.4em); }
 

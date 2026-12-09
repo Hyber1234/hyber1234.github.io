@@ -164,9 +164,9 @@ const socials = [
         {projects.map((p, i) => (
           <a class="pcard" href={`/projects/${p.slug}/`} style={`--k:${i}`} data-tilt>
             <img class="pcard__img" data-tilt-img src={uw(p.cover, 800)} srcset={ss(p.cover, [400, 600, 800, 1200])} sizes="(max-width: 1099px) 50vw, 33vw" alt="" loading="lazy" decoding="async" />
+            <span class="pcard__year">{p.year}</span>
             <span class="pcard__foot">
               <span class="pcard__text">
-                <span class="pcard__year">{p.year}</span>
                 <span class="pcard__title">{p.title}</span>
               </span>
             </span>
