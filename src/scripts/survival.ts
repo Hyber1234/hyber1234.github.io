@@ -24,6 +24,7 @@ const html = document.documentElement;
 export const isSurvivalOpen = () => html.classList.contains('survival-open');
 
 const LOGO_RATIO = 49 / 50;
+const DEATH_SIZE = 0.3; // logos die once shrunk to 30 % of their full size
 const WALL = 400;
 const MAX_SPEED = 90;
 const GRACE = 900; // ms (game time) of invulnerability after spawning
@@ -32,9 +33,9 @@ const RULES = {
   LIVES: 3,
   BOSS_EVERY: 500,
   BOSS_TIME: 30000,
-  OVERFLOW_LIMIT: 50,
+  OVERFLOW_LIMIT: 75,
   OVERFLOW_TIME: 3000,
-  OVERFLOW_PURGE_TO: 40, // after an overflow costs a life, the excess is cleared to give room
+  OVERFLOW_PURGE_TO: 60, // after an overflow costs a life, the excess is cleared to give room
   HARD_CAP: 90, // never more bodies than this (performance guard)
   CHECK_EVERY: 30000, // power-up spawn checks (blast every check, life every 2nd)
   BLAST_CHANCE: 0.1,
@@ -216,7 +217,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     for (const [l, amount] of pending) {
       if (!byBody.has(l.body.id)) continue;
       const hp = l.hp - amount;
-      if (hp <= 0.2) { kill(l); continue; }
+      if (hp <= DEATH_SIZE) { kill(l); continue; }
       const f = hp / l.hp;
       Body.scale(l.body, f, f);
       l.hp = hp;
@@ -429,10 +430,13 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
 
   /* =========================================================== blasts */
-  const EXPLOSION = { RADIUS: 240 * RULES.CLICK_BLAST_MULT, FORCE: 48, PARTICLES: 34 };
-  const explode = (x: number, y: number, power = 0, color: RGB = WHITE) => {
+  const EXPLOSION = { RADIUS: 240 * RULES.CLICK_BLAST_MULT, FORCE: 20, PARTICLES: 34 };
+  const BASE_DMG = 0.4; // size lost at the epicentre of a plain click (double the card game's)
+  // damage multiplier per charge tier: <1 s +25 %, 1 s +75 %, 2 s +150 %, full charge +400 %
+  const TIER_DMG = [1.25, 1.75, 2.5, 5];
+  const explode = (x: number, y: number, power = 0, color: RGB = WHITE, mult = 1) => {
     const radius = EXPLOSION.RADIUS * (1 + power * 1.3);
-    const force = EXPLOSION.FORCE * (1 + power * 1.6);
+    const force = EXPLOSION.FORCE * (1 + power * 0.6);
     for (const L of logos) {
       const body = L.body;
       let dx = body.position.x - x, dy = body.position.y - y;
@@ -441,16 +445,16 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       if (d > radius) continue;
       const fall = Math.pow(1 - d / radius, 1.2);
       const k = fall * force;
-      damage(L, fall * (0.2 + power * 0.25));
+      damage(L, fall * BASE_DMG * mult);
       Body.setVelocity(body, { x: body.velocity.x + (dx / d) * k, y: body.velocity.y + (dy / d) * k });
-      Body.setAngularVelocity(body, body.angularVelocity + (Math.random() - 0.5) * 0.4 * fall * (1 + power));
+      Body.setAngularVelocity(body, body.angularVelocity + (Math.random() - 0.5) * 0.2 * fall * (1 + power));
     }
     if (boss) {
       const b = boss.logo.body;
       const d = Math.max(0, Math.hypot(b.position.x - x, b.position.y - y) - boss.logo.w * 0.4);
       if (d < radius) {
         const fall = Math.pow(1 - d / radius, 1.1);
-        bossDamage(fall * (0.2 + power * 0.8) * 10);
+        bossDamage(fall * BASE_DMG * mult * 10);
         const dx = b.position.x - x, dy = b.position.y - y, dd = Math.hypot(dx, dy) || 1;
         Body.setVelocity(b, { x: b.velocity.x + (dx / dd) * fall * 4, y: b.velocity.y + (dy / dd) * fall * 4 });
       }
@@ -508,7 +512,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (!c || !running) return;
     if (s < CHARGE.TAP) { explode(c.x, c.y, 0, WHITE); playBoom(0); return; }
     const tier = tierOf(s);
-    explode(c.x, c.y, s / CHARGE.MAX, TIER_COLORS[tier]);
+    explode(c.x, c.y, s / CHARGE.MAX, TIER_COLORS[tier], TIER_DMG[tier]);
     playBoom(tier);
   };
 
