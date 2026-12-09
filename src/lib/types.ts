@@ -39,12 +39,12 @@ interface Base { id: string; common: BlockCommon }
 export interface TextBlock extends Base { eyebrow: string; showEyebrow: boolean; heading: string; level: 'h2' | 'h3' | 'none'; body: string; width: 'narrow' | 'wide' | 'full'; align: 'left' | 'center' | 'right'; columns: 1 | 2; size: 'body' | 'large' }
 export interface QuoteBlock extends Base { text: string; name: string; role: string; avatar: string; style: 'line' | 'large' | 'card'; showAvatar: boolean; marks: boolean }
 export interface ListBlock extends Base { style: 'bullets' | 'numbers' | 'checks' | 'icons'; items: { title: string; desc: string; icon: string }[]; showDesc: boolean; columns: 1 | 2 | 3; marker: 'accent' | 'white' | 'muted'; stagger: boolean }
-export interface ImageBlock extends Base { src: string; alt: string; width: 'inset' | 'wide' | 'full'; aspect: 'original' | '16:9' | '4:3' | '1:1'; focus: string; caption: string; zoom: boolean; parallax: boolean }
+export interface ImageBlock extends Base { src: string; alt: string; width: 'inset' | 'wide' | 'full'; aspect: 'original' | 'true' | '16:9' | '4:3' | '1:1'; focus: string; caption: string; zoom: boolean; parallax: boolean }
 export interface ImageTextBlock extends Base { media: { kind: 'image' | 'gif' | 'video' | 'embed'; src: string; poster: string }; position: 'left' | 'right' | 'top'; ratio: '1/3' | '1/2' | '2/3'; valign: 'top' | 'center' | 'bottom'; eyebrow: string; heading: string; body: string; stack: boolean }
-export interface CarouselBlock extends Base { eyebrow: string; slides: MediaRef[]; size: 's' | 'm' | 'l' | 'full'; shape: 'original' | 'landscape' | 'square' | 'portrait'; autoplay: boolean; speed: number; arrows: boolean; dots: boolean; loop: boolean }
+export interface CarouselBlock extends Base { eyebrow: string; slides: MediaRef[]; size: 's' | 'm' | 'l' | 'full'; shape: 'original' | 'true' | 'landscape' | 'square' | 'portrait'; autoplay: boolean; speed: number; arrows: boolean; dots: boolean; loop: boolean }
 export interface GalleryBlock extends Base { images: MediaRef[]; layout: 'mosaic' | 'grid' | 'masonry'; columns: 2 | 3 | 4; phoneColumns: 1 | 2; gap: 'tight' | 'normal' | 'loose'; lightbox: boolean }
 export interface GifBlock extends Base { src: string; poster: string; playback: 'always' | 'hover' | 'view'; speed: number; frame: 'none' | 'rounded' | 'device'; caption: string }
-export interface VideoBlock extends Base { source: 'upload' | 'youtube' | 'vimeo'; url: string; poster: string; aspect: '16:9' | '4:3' | '1:1' | '9:16'; autoplay: boolean; loop: boolean; controls: boolean }
+export interface VideoBlock extends Base { source: 'upload' | 'youtube' | 'vimeo'; url: string; poster: string; aspect: 'true' | '16:9' | '4:3' | '1:1' | '9:16'; autoplay: boolean; loop: boolean; controls: boolean }
 export interface CompareBlock extends Base { before: string; after: string; beforeLabel: string; afterLabel: string; start: number; direction: 'x' | 'y'; hint: boolean }
 export interface TimelineBlock extends Base { eyebrow: string; steps: { label: string; title: string; text: string; image: string }[]; direction: 'horizontal' | 'vertical'; markers: 'dots' | 'numbers' | 'icons'; highlight: number; stepImages: boolean; drawLine: boolean }
 export interface StatsBlock extends Base { eyebrow: string; items: { value: string; label: string }[]; style: 'cards' | 'plain' | 'divided'; columns: 2 | 3 | 4; countUp: boolean; color: 'white' | 'accent' }
@@ -116,6 +116,8 @@ export const SOCIAL_PLATFORMS: Record<string, { label: string; icon: string; hos
 };
 
 export const FONTS = {
-  heading: ['Syne', 'Space Grotesk', 'Unbounded', 'Bricolage Grotesque', 'Instrument Serif', 'Inter Tight'],
-  body: ['Inter Tight', 'Inter', 'Manrope', 'DM Sans', 'Instrument Sans', 'IBM Plex Sans'],
+  heading: ['Syne', 'Poppins', 'Space Grotesk', 'Unbounded', 'Bricolage Grotesque', 'Instrument Serif', 'Inter Tight'],
+  body: ['Inter Tight', 'Poppins', 'Inter', 'Manrope', 'DM Sans', 'Instrument Sans', 'IBM Plex Sans'],
+  /** CMS interface only (stored per browser, never published) */
+  cms: ['Inter Tight', 'Poppins', 'Inter', 'Manrope', 'DM Sans'],
 };

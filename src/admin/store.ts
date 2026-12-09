@@ -35,7 +35,7 @@ interface State {
   future: Draft[];
   toasts: Toast[];
   publish: PublishState | null;
-  prefs: { optimise: boolean; warnLeave: boolean };
+  prefs: { optimise: boolean; warnLeave: boolean; uiFont: string };
 }
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -46,7 +46,7 @@ const draftKey = (s: Session) => `cms-draft:${s.repo}:${s.branch}`;
 const loadSession = (): Session | null => {
   try { return JSON.parse(localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY) || 'null'); } catch { return null; }
 };
-const loadPrefs = () => { try { return { optimise: true, warnLeave: true, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { return { optimise: true, warnLeave: true }; } };
+const loadPrefs = () => { try { return { optimise: true, warnLeave: true, uiFont: 'Inter Tight', ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { return { optimise: true, warnLeave: true, uiFont: 'Inter Tight' }; } };
 
 export const state: State = {
   session: loadSession(),

@@ -42,7 +42,7 @@ function PublishDialog({ onClose }: { onClose: () => void }) {
       <Modal onClose={busy ? () => {} : onClose}>
         <h2>{done ? 'Your changes are live' : p.phase === 'failed' ? 'Build failed' : busy ? 'Publishing…' : 'Building the site…'}</h2>
         <div class="steps">
-          <div class="row" style={{ alignItems: 'center', gap: '10px' }}>{done ? <I n="circle-check" s={18} cls="ok-ic" /> : p.phase === 'failed' ? <I n="circle-x" s={18} /> : <span class="spin" />}<span class="grow">{p.step}</span></div>
+          <div class="step-line">{done ? <I n="circle-check" s={18} cls="ok-ic" /> : p.phase === 'failed' ? <I n="circle-x" s={18} /> : <span class="spin" />}<span class="grow ellipsis">{p.step}</span></div>
           <div class="progress"><i style={{ width: `${p.phase === 'committing' ? Math.round(p.progress * 70) : p.phase === 'building' ? 85 : 100}%` }} /></div>
           <p>{p.phase === 'building' ? 'GitHub Pages is rebuilding the site — usually 40–60 seconds. You can close this and keep working.' : done ? 'Visitors now see the new version (refresh if a tab was already open).' : p.phase === 'failed' ? 'The commit was saved but the site build failed. Open the build log to see why.' : 'Uploading files and saving one commit to GitHub.'}</p>
         </div>
@@ -238,7 +238,7 @@ export function App() {
   else page = <ProjectsPage />;
 
   return (
-    <div class="cms-app">
+    <div class="cms-app" style={{ '--ui': `'${s.prefs.uiFont}'` } as Record<string, string>}>
       {!full && <Sidebar route={route} />}
       {full ? page : <main class="cms-main">{page}</main>}
       {pub && <PublishDialog onClose={() => setPub(false)} />}

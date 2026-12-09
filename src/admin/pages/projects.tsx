@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { useStore, edit, setSite, state } from '../store';
 import type { Project } from '../../lib/types';
 import { I, Btn, Card, Pill, Seg, Select, Toggle, useOutside, thumb, ago, Field, Text } from '../ui';
@@ -17,12 +17,28 @@ export const isLive = (slug: string) => !!state.remote?.projects.find((x) => x.s
 
 function RowMenu({ p, onDelete }: { p: Project; onDelete: () => void }) {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number }>({ right: 0 });
   const ref = useOutside(open, () => setOpen(false));
+  // the menu is position:fixed so the table's rounded, clipped container can't cut it off;
+  // it opens upwards when there isn't room below, and closes if the page scrolls
+  const toggle = (e: MouseEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const right = Math.max(8, innerWidth - r.right);
+    setPos(r.bottom + 290 > innerHeight ? { bottom: innerHeight - r.top + 6, right } : { top: r.bottom + 6, right });
+    setOpen(!open);
+  };
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); };
+  }, [open]);
   return (
     <div ref={ref} style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
-      <Btn kind="ghost" sm icon="ellipsis" aria-label={`Actions for ${p.title}`} onClick={() => setOpen(!open)} />
+      <Btn kind="ghost" sm icon="ellipsis" aria-label={`Actions for ${p.title}`} aria-haspopup="menu" aria-expanded={open} onClick={toggle} />
       {open && (
-        <div class="cms-menu" style={{ right: 0, top: '34px' }}>
+        <div class="cms-menu" role="menu" style={{ position: 'fixed', zIndex: 150, right: `${pos.right}px`, ...(pos.top != null ? { top: `${pos.top}px` } : { bottom: `${pos.bottom}px` }) }}>
           <a href={`#/projects/${p.slug}/content`}><I n="pencil" s={15} />Edit page</a>
           <a href={`#/projects/${p.slug}/basics`}><I n="file-text" s={15} />Edit basics</a>
           {isLive(p.slug) ? <a href={siteUrl(`/projects/${p.slug}/`)} target="_blank" rel="noopener"><I n="external-link" s={15} />View on site</a> : <button type="button" disabled style={{ opacity: 0.45 }}><I n="external-link" s={15} />Not on the site yet</button>}

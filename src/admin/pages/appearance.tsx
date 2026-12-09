@@ -1,4 +1,4 @@
-import { useStore, edit, state } from '../store';
+import { useStore, edit, state, setPref } from '../store';
 import { FONTS, type Site } from '../../lib/types';
 import { I, Btn, Card, Field, Toggle, Slider, Seg, Select, thumb } from '../ui';
 import { TopBar, Header } from '../app';
@@ -19,7 +19,7 @@ export function AppearancePage() {
   const s = useStore();
   const ap = s.draft!.site.appearance;
   const set = <K extends keyof Site['appearance']>(k: K, v: Site['appearance'][K]) => edit((d) => { d.site.appearance[k] = v; }, `ap.${String(k)}`);
-  [...FONTS.heading, ...FONTS.body].forEach(loadFont);
+  [...FONTS.heading, ...FONTS.body, ...FONTS.cms].forEach(loadFont);
   const changed = JSON.stringify(ap) !== JSON.stringify(state.remote?.site.appearance);
   return (
     <div class="cms-page">
@@ -69,6 +69,13 @@ export function AppearancePage() {
                 );
               })}
             </div>
+          </Card>
+          <Card title="CMS interface font" sub="Only changes this editor — your published site keeps the fonts above">
+            <div class="row" style={{ alignItems: 'center' }}>
+              <span style={{ fontFamily: `'${s.prefs.uiFont}'`, fontSize: '20px', fontWeight: 600, flex: 'none' }}>Aa Editor</span>
+              <Select value={s.prefs.uiFont} onChange={(f) => { loadFont(f); setPref('uiFont', f); }} options={FONTS.cms.map((f) => ({ value: f, label: f }))} icon="type" />
+            </div>
+            <span class="small faint">Saved in this browser and remembered next time you sign in. Labels and badges use Poppins.</span>
           </Card>
           <Card title="Motion">
             <Toggle on={ap.intro} onChange={(v) => set('intro', v)} label="Intro animation" desc="Logo video and outline draw on first visit" />

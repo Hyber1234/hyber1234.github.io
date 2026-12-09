@@ -242,3 +242,13 @@ figcaption { font-size: 13px; color: var(--muted); }
 .cms-preview-bar { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 9001; display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 16px; border-radius: 999px; background: #ffb547; color: #1a1000; font: 600 13px var(--font-ui); box-shadow: 0 8px 30px rgb(0 0 0 / 0.4); }
 .cms-preview-bar a { color: #1a1000; background: rgb(0 0 0 / 0.12); padding: 5px 10px; border-radius: 999px; text-decoration: none; }
 .socials.no-lines .socials__link { flex: 1 1 0; }
+
+/* "True size": media at its own pixel size and proportions (never upscaled, never cropped) */
+.blk-image.is-true { text-align: center; }
+.blk-image.is-true .blk-image__frame { display: inline-block; max-width: 100%; vertical-align: top; background: none; }
+.blk-image.is-true .blk-image__frame img { width: auto; max-width: 100%; height: auto; }
+.blk-image.is-true figcaption { text-align: left; }
+.blk-car.sh-true .blk-car__slide { width: auto; }
+.blk-car.sh-true .blk-car__slide img { width: auto; max-width: min(88vw, 1200px); height: auto; max-height: clamp(260px, 42vw, 560px); aspect-ratio: auto; object-fit: contain; }
+.blk-video.is-true { aspect-ratio: auto; display: flex; justify-content: center; background: none; }
+.blk-video.is-true video { position: static; width: auto; max-width: 100%; height: auto; object-fit: contain; border-radius: var(--radius); background: #000; }

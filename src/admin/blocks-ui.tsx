@@ -2,7 +2,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Block, Project } from '../lib/types';
-import { updateProject } from './store';
+import { updateProject, resolveMedia } from './store';
 import { I, Field, Text, Area, Seg, SegField, Toggle, Slider, MediaField, MediaStrip, Note, Select, FocusGrid, fileName } from './ui';
 import { LIST_ICONS, youtubeId, vimeoId, embedUrl, embedKind, sanitize } from '../lib/render';
 
@@ -38,6 +38,25 @@ export function RichEditor({ value, onChange }: { value: string; onChange: (html
         onInput={() => onChange(sanitize(ref.current!.innerHTML))}
         onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); link(); } }}
         onPaste={(e) => { e.preventDefault(); const t = e.clipboardData?.getData('text/plain') ?? ''; document.execCommand('insertText', false, t); }} />
+    </div>
+  );
+}
+
+/* ---------- actual media dimensions ---------- */
+function MediaDims({ url, mode, video }: { url: string; mode: string; video?: boolean }) {
+  const [d, setD] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    setD(null);
+    const src = resolveMedia(url);
+    if (video) { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => setD({ w: v.videoWidth, h: v.videoHeight }); v.src = src; return; }
+    const im = new Image(); im.onload = () => setD({ w: im.naturalWidth, h: im.naturalHeight }); im.src = src;
+  }, [url]);
+  const g = (a: number, b: number): number => (b ? g(b, a % b) : a);
+  const ratio = d ? (() => { const k = g(d.w, d.h); const rw = d.w / k, rh = d.h / k; return rw <= 32 ? `${rw}:${rh}` : (d.w / d.h).toFixed(2) + ':1'; })() : '';
+  return (
+    <div class="mfield" style={{ padding: '8px 10px' }}>
+      <I n="ruler" s={14} />
+      <span class="mfield__text"><span class="mfield__name">{d ? `${d.w} × ${d.h} px · ${ratio}` : 'Reading size…'}</span><span class="mfield__meta">{mode === 'true' ? 'Shown at this size (scaled down only if the page is narrower)' : 'Actual size of the file'}</span></span>
     </div>
   );
 }
@@ -133,10 +152,11 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
       </Sec>
       <Sec label="Layout">
         <SegField label="Width" value={b.width} onChange={S('width')} options={[{ value: 'inset', label: 'Inset' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full bleed' }]} />
-        <SegField label="Aspect" value={b.aspect} onChange={S('aspect')} options={[{ value: 'original', label: 'Original' }, { value: '16:9', label: '16:9' }, { value: '4:3', label: '4:3' }, { value: '1:1', label: '1:1' }]} />
-        {b.aspect !== 'original' && <div class="toggle-row"><div><b>Crop focus</b><span>Which part stays in view when cropped</span></div><FocusGrid value={b.focus} onChange={S('focus')} /></div>}
+        <SegField label="Aspect" value={b.aspect} onChange={S('aspect')} options={[{ value: 'true', label: 'True size', title: 'Original pixel size and proportions — never cropped or upscaled' }, { value: 'original', label: 'Fit width' }, { value: '16:9', label: '16:9' }, { value: '4:3', label: '4:3' }, { value: '1:1', label: '1:1' }]} />
+        {b.src && <MediaDims url={b.src} mode={b.aspect} />}
+        {b.aspect !== 'original' && b.aspect !== 'true' && <div class="toggle-row"><div><b>Crop focus</b><span>Which part stays in view when cropped</span></div><FocusGrid value={b.focus} onChange={S('focus')} /></div>}
         <Toggle on={b.zoom} onChange={S('zoom')} label="Click to zoom" desc="Opens the image full screen" />
-        <Toggle on={b.parallax} onChange={S('parallax')} label="Parallax on scroll" desc="Image drifts slightly slower than the page" />
+        {b.aspect !== 'true' && <Toggle on={b.parallax} onChange={S('parallax')} label="Parallax on scroll" desc="Image drifts slightly slower than the page" />}
       </Sec>
     </>;
     case 'imageText': return <>
@@ -187,7 +207,9 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
           <MediaField label="Poster image" value={b.poster} onChange={S('poster')} meta={!b.poster && b.source === 'youtube' && youtubeId(b.url) ? 'Using the YouTube thumbnail' : undefined} />
         </Sec>
         <Sec label="Playback">
-          <SegField label="Aspect" value={b.aspect} onChange={S('aspect')} options={[{ value: '16:9', label: '16:9' }, { value: '4:3', label: '4:3' }, { value: '1:1', label: '1:1' }, { value: '9:16', label: '9:16' }]} />
+          <SegField label="Aspect" value={b.aspect} onChange={S('aspect')} options={[...(b.source === 'upload' ? [{ value: 'true' as const, label: 'True size', title: 'The video at its own size and proportions' }] : []), { value: '16:9', label: '16:9' }, { value: '4:3', label: '4:3' }, { value: '1:1', label: '1:1' }, { value: '9:16', label: '9:16' }]} />
+          {b.source === 'upload' && b.url && b.aspect === 'true' && <MediaDims url={b.url} mode="true" video />}
+          {b.source !== 'upload' && b.aspect === 'true' && <Note>YouTube and Vimeo don't report their size — showing 16:9.</Note>}
           <Toggle on={b.autoplay} onChange={S('autoplay')} label="Autoplay muted" desc="Starts silently when the page loads" />
           <Toggle on={b.loop} onChange={S('loop')} label="Loop" />
           <Toggle on={b.controls} onChange={S('controls')} label="Show controls" />
@@ -282,7 +304,8 @@ function CarouselSettings({ b, set, S }: { b: Extract<Block, { type: 'carousel' 
     </Sec>
     <Sec label="Layout">
       <SegField label="Slide size" value={b.size} onChange={S('size')} options={[{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }, { value: 'full', label: 'Full' }]} />
-      <SegField label="Image shape" value={b.shape} onChange={S('shape')} options={[{ value: 'original', label: 'Original' }, { value: 'landscape', label: 'Landscape' }, { value: 'square', label: 'Square' }, { value: 'portrait', label: 'Portrait' }]} />
+      <SegField label="Image shape" value={b.shape} onChange={S('shape')} options={[{ value: 'true', label: 'True size', title: 'Each image keeps its own proportions, no cropping' }, { value: 'original', label: 'Original' }, { value: 'landscape', label: 'Landscape' }, { value: 'square', label: 'Square' }, { value: 'portrait', label: 'Portrait' }]} />
+      {b.shape === 'true' && b.slides[0] && <MediaDims url={b.slides[sel]?.src ?? b.slides[0].src} mode="true" />}
     </Sec>
     <Sec label="Behaviour">
       <Toggle on={b.autoplay} onChange={S('autoplay')} label="Autoplay" desc="Moves on its own, pauses on hover" />

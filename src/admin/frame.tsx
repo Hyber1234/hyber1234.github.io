@@ -24,9 +24,9 @@ body { padding: var(--pad, 16px); min-height: 100%; }
 .cms-editing .is-sel [contenteditable="true"]:hover { box-shadow: 0 0 0 1px rgba(80,236,255,.35); }
 .cms-editing .is-sel [contenteditable="true"]:focus { outline: none; box-shadow: 0 0 0 2px rgba(80,236,255,.6); }
 .cms-hidden-ph { position: relative; opacity: .45; }
-.ov { position: absolute; z-index: 50; font-family: 'Inter Tight', system-ui, sans-serif; }
+.ov { position: absolute; z-index: 50; font-family: 'Poppins', system-ui, sans-serif; }
 .ov-bar { display: flex; align-items: center; gap: 4px; padding: 5px 6px; border-radius: 9px; background: #50ecff; color: #031417; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
-.ov-bar b { font: 600 11px 'Inter Tight', sans-serif; padding: 0 4px; white-space: nowrap; }
+.ov-bar b { font: 600 11px 'Poppins', sans-serif; padding: 0 4px; white-space: nowrap; }
 .ov-bar button { width: 22px; height: 22px; display: grid; place-items: center; border: 0; padding: 0; border-radius: 6px; background: #031417; color: #50ecff; cursor: pointer; }
 .ov-bar button:hover { background: #10343a; }
 .ov-bar button.danger { color: #ff8a90; }
@@ -37,13 +37,13 @@ body { padding: var(--pad, 16px); min-height: 100%; }
 .ov-rich { display: flex; gap: 2px; padding: 4px; border-radius: 9px; background: #1c1c21; border: 1px solid rgba(255,255,255,.15); box-shadow: 0 8px 20px rgba(0,0,0,.6); }
 .ov-rich button { width: 28px; height: 28px; display: grid; place-items: center; border: 0; padding: 0; border-radius: 6px; background: none; color: #f2f2f0; cursor: pointer; }
 .ov-rich button:hover { background: rgba(255,255,255,.1); }
-.ov-tag { padding: 3px 8px; border-radius: 7px; background: rgba(0,0,0,.75); color: #ffb547; font: 600 10px 'JetBrains Mono', monospace; letter-spacing: .05em; }
+.ov-tag { padding: 3px 8px; border-radius: 7px; background: rgba(0,0,0,.75); color: #ffb547; font: 600 10px 'Poppins', sans-serif; letter-spacing: .05em; }
 `;
 
 export function frameDoc(site: Site) {
   const ap = site.appearance;
   const fam = (f: string, w: string) => `family=${f.replace(/ /g, '+')}:wght@${w}`;
-  const fonts = `https://fonts.googleapis.com/css2?${[fam(ap.bodyFont, '400;500;600'), fam(ap.headingFont, ap.headingFont === 'Instrument Serif' ? '400' : '700'), 'family=JetBrains+Mono'].join('&')}&display=swap`;
+  const fonts = `https://fonts.googleapis.com/css2?${[fam(ap.bodyFont, '400;500;600'), fam(ap.headingFont, ap.headingFont === 'Instrument Serif' ? '400' : '700'), 'family=JetBrains+Mono', 'family=Poppins:wght@500;600'].join('&')}&display=swap`;
   const bg = `radial-gradient(ellipse at 20% 0%, ${ap.palette[1]} 0%, ${ap.palette[0]} 55%), ${ap.palette[0]}`;
   return `<!doctype html><html class="revealed skip-intro logo-landed view-open view-project no-wave" style="--accent:${ap.accent};--font-ui:'${ap.bodyFont}', system-ui, sans-serif;--font-display:'${ap.headingFont}', var(--font-ui)"><head><meta charset="utf-8"><link rel="stylesheet" href="${fonts}"><link rel="stylesheet" href="${globalCss}"><link rel="stylesheet" href="${blocksCss}"><style>${FRAME_CSS}</style></head><body><div class="frame-bg" style="background:${bg}"></div><div id="root" style="position:relative"></div></body></html>`;
 }

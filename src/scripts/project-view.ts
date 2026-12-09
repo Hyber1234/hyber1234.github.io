@@ -54,6 +54,47 @@ export function createProjectView(): ProjectViewController | null {
 
   let slug: string | null = articles.find((a) => !a.hidden)?.dataset.slug ?? null;
   let open = view.classList.contains('is-active');
+
+  /* The project scrolls inside .pview__scroll (so it never slides under the header). Wheel and
+     touch input over the empty space around it (side margins, the header) is forwarded to that
+     scroller, so the page scrolls the same wherever the pointer is. Listeners live on .page —
+     not window — so scrolling inside the view itself stays off the main thread. */
+  const page = document.querySelector<HTMLElement>('.page');
+  const live = () => view.classList.contains('is-active') && !view.classList.contains('is-staging');
+  page?.addEventListener('wheel', (e) => {
+    if (!live() || e.ctrlKey) return;
+    const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * scroller.clientHeight : e.deltaY;
+    if (!dy) return;
+    e.preventDefault();
+    scroller.scrollBy({ top: dy, left: 0 });
+  }, { passive: false });
+  let ty = 0, tv = 0, tt = 0, coast = 0;
+  page?.addEventListener('touchstart', (e) => {
+    if (!live()) return;
+    cancelAnimationFrame(coast);
+    ty = e.touches[0].clientY; tv = 0; tt = performance.now();
+  }, { passive: true });
+  page?.addEventListener('touchmove', (e) => {
+    if (!live()) return;
+    const y = e.touches[0].clientY, now = performance.now();
+    const dy = ty - y;
+    tv = dy / Math.max(1, now - tt);
+    ty = y; tt = now;
+    if (e.cancelable) e.preventDefault();
+    scroller.scrollTop += dy;
+  }, { passive: false });
+  page?.addEventListener('touchend', () => {
+    if (!live() || reduce) return;
+    // momentum, like a native fling
+    let v = tv * 16, last = performance.now();
+    const step = (now: number) => {
+      const k = (now - last) / 16; last = now;
+      scroller.scrollTop += v * k;
+      v *= Math.pow(0.95, k);
+      if (Math.abs(v) > 0.3) coast = requestAnimationFrame(step);
+    };
+    if (Math.abs(v) > 1) coast = requestAnimationFrame(step);
+  });
   let token = 0; // newer navigation cancels the follow-ups of an older one
 
   // sections rise (and their text waves in) as they scroll into view

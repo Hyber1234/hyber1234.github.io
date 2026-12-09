@@ -282,9 +282,22 @@ function Builder({ p, device }: { p: Project; device: Device }) {
     };
     doc.addEventListener('click', click);
     doc.addEventListener('keydown', onKey as never);
+    // the canvas iframe is as tall as the page, so it never scrolls itself: send wheel input to the
+    // canvas scroller (zoom gestures and horizontally scrollable blocks keep their own behaviour)
+    const wheel = (e: WheelEvent) => {
+      if (e.ctrlKey) return;
+      const t = e.target as Element;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && t.closest?.('.blk-car__track')) return;
+      const el = canvasRef.current;
+      if (!el) return;
+      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1;
+      e.preventDefault();
+      el.scrollBy({ top: e.deltaY * k, left: e.deltaX * k });
+    };
+    doc.addEventListener('wheel', wheel, { passive: false });
     const sc = () => doc.querySelectorAll('.ov-rich').forEach((x) => x.remove());
     doc.addEventListener('selectionchange', () => { const s2 = doc.getSelection(); if (!s2 || s2.isCollapsed) sc(); });
-    return () => { doc.removeEventListener('click', click); doc.removeEventListener('keydown', onKey as never); };
+    return () => { doc.removeEventListener('click', click); doc.removeEventListener('keydown', onKey as never); doc.removeEventListener('wheel', wheel); };
   }, [doc]);
 
   /* ---- keyboard ---- */

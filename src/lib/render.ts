@@ -42,9 +42,10 @@ export const R = (u: string) => resolve(u || '');
 let altOf: (u: string) => string = () => '';
 /** default alt text from the media library (used when a block has none) */
 export const setAltResolver = (fn: (u: string) => string) => { altOf = fn; };
-export function img(src: string, o: { sizes?: string; cls?: string; alt?: string; pos?: string; lazy?: boolean; attrs?: string; ws?: number[] } = {}) {
+export function img(src: string, o: { sizes?: string; cls?: string; alt?: string; pos?: string; lazy?: boolean; attrs?: string; ws?: number[]; natural?: boolean } = {}) {
   if (!src) return '';
   const r = R(src);
+  if (o.natural) return `<img${o.cls ? ` class="${o.cls}"` : ''} src="${esc(r)}" alt="${esc(o.alt || altOf(src))}"${o.lazy === false ? '' : ' loading="lazy"'} decoding="async"${o.attrs ? ' ' + o.attrs : ''}>`;
   const ss = r === src ? srcset(src, o.ws) : '';
   return `<img${o.cls ? ` class="${o.cls}"` : ''} src="${esc(r === src ? sized(src, 1200) : r)}"${ss ? ` srcset="${ss}" sizes="${esc(o.sizes ?? '100vw')}"` : ''} alt="${esc(o.alt || altOf(src))}"${o.pos ? ` style="object-position:${esc(o.pos)}"` : ''}${o.lazy === false ? '' : ' loading="lazy"'} decoding="async"${o.attrs ? ' ' + o.attrs : ''}>`;
 }
@@ -151,15 +152,16 @@ export function renderBlock(b: Block): string {
       return `${open()}<${tag} class="blk-list l-${b.style} c-${b.columns} m-${b.marker}${b.stagger ? ' l-stagger' : ''}">${items}</${tag}></section>`;
     }
     case 'image': {
-      const ar = b.aspect === 'original' ? '' : ` style="aspect-ratio:${b.aspect.replace(':', '/')}"`;
-      return `${open()}<figure class="blk-image w-${b.width}${b.parallax ? ' is-parallax' : ''}"><div class="blk-image__frame${b.zoom ? ' is-zoom' : ''}"${ar}>${img(b.src, { alt: b.alt, pos: b.focus, sizes: b.width === 'inset' ? 'min(100vw, 960px)' : 'min(100vw, 1440px)', attrs: b.zoom ? 'data-zoom' : '' })}</div>${b.caption ? `<figcaption>${esc(b.caption)}</figcaption>` : ''}</figure></section>`;
+      const tru = b.aspect === 'true';
+      const ar = b.aspect === 'original' || tru ? '' : ` style="aspect-ratio:${b.aspect.replace(':', '/')}"`;
+      return `${open()}<figure class="blk-image w-${b.width}${b.parallax && !tru ? ' is-parallax' : ''}${tru ? ' is-true' : ''}"><div class="blk-image__frame${b.zoom ? ' is-zoom' : ''}"${ar}>${img(b.src, { alt: b.alt, pos: tru ? undefined : b.focus, natural: tru, sizes: b.width === 'inset' ? 'min(100vw, 960px)' : 'min(100vw, 1440px)', attrs: b.zoom ? 'data-zoom' : '' })}</div>${b.caption ? `<figcaption>${esc(b.caption)}</figcaption>` : ''}</figure></section>`;
     }
     case 'imageText': {
       const m = media(b.media.kind, b.media.src, b.media.poster, '(max-width: 639px) 100vw, 50vw');
       return `${open()}<div class="blk-split p-${b.position} r-${b.ratio.replace('/', '-')} v-${b.valign}${b.stack ? ' is-stack' : ''}"><div class="blk-split__media">${m}</div><div class="blk-split__text">${eyebrow(b.eyebrow)}${b.heading ? `<h2 class="blk-heading">${esc(b.heading)}</h2>` : ''}<div class="blk-rich">${rich(b.body)}</div></div></div></section>`;
     }
     case 'carousel': {
-      const slides = b.slides.map((s, i) => `<figure class="blk-car__slide" data-i="${i}">${img(s.src, { alt: s.alt, sizes: '(max-width: 639px) 85vw, 40vw', ws: [480, 800, 1200] })}${s.caption ? `<figcaption>${esc(s.caption)}</figcaption>` : ''}</figure>`).join('');
+      const slides = b.slides.map((s, i) => `<figure class="blk-car__slide" data-i="${i}">${img(s.src, { alt: s.alt, sizes: '(max-width: 639px) 85vw, 40vw', ws: [480, 800, 1200], natural: b.shape === 'true' })}${s.caption ? `<figcaption>${esc(s.caption)}</figcaption>` : ''}</figure>`).join('');
       const nav = b.arrows ? `<span class="blk-car__nav"><button type="button" class="blk-car__btn" data-dir="-1" aria-label="Previous">${icon('chevronLeft', 16)}</button><button type="button" class="blk-car__btn" data-dir="1" aria-label="Next">${icon('chevronRight', 16)}</button></span>` : '';
       const dots = b.dots && b.slides.length > 1 ? `<div class="blk-car__dots">${b.slides.map((_, i) => `<button type="button" class="blk-car__dot${i ? '' : ' is-on'}" data-go="${i}" aria-label="Slide ${i + 1}"></button>`).join('')}</div>` : '';
       return `${open()}<div class="blk-car z-${b.size} sh-${b.shape}" data-autoplay="${b.autoplay ? b.speed : 0}" data-loop="${b.loop ? 1 : 0}">${b.eyebrow || nav ? `<div class="blk-car__head">${eyebrow(b.eyebrow)}${nav}</div>` : ''}<div class="blk-car__track">${slides || '<div class="blk-empty">Add slides</div>'}</div>${dots}</div></section>`;
@@ -184,7 +186,8 @@ export function renderBlock(b: Block): string {
       return `${open()}<figure class="blk-gif f-${b.frame}"><div class="blk-gif__frame">${inner}</div>${b.caption ? `<figcaption>${esc(b.caption)}</figcaption>` : ''}</figure></section>`;
     }
     case 'video': {
-      const ar = `style="aspect-ratio:${b.aspect.replace(':', '/')}"`;
+      const tru = b.aspect === 'true' && b.source === 'upload';
+      const ar = tru ? 'class="blk-video is-true"' : `class="blk-video" style="aspect-ratio:${(b.aspect === 'true' ? '16:9' : b.aspect).replace(':', '/')}"`;
       let inner = '<div class="blk-empty">Add a video</div>';
       if (b.source === 'upload' && b.url) inner = `<video src="${esc(R(b.url))}"${b.poster ? ` poster="${esc(R(b.poster))}"` : ''}${b.controls ? ' controls' : ''}${b.loop ? ' loop' : ''}${b.autoplay ? ' autoplay muted' : ''} playsinline preload="metadata"></video>`;
       else if (b.url) {
@@ -202,7 +205,7 @@ export function renderBlock(b: Block): string {
             : `<button type="button" class="blk-video__poster" data-src="${esc(src + (src.includes('autoplay=1') ? '' : (q.toString() ? '&' : '') + 'autoplay=1'))}" aria-label="Play video">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy">` : ''}<span class="blk-video__play">${icon('play', 22)}</span></button>`;
         } else inner = '<div class="blk-empty">Invalid video link</div>';
       }
-      return `${open()}<div class="blk-video" ${ar}>${inner}</div></section>`;
+      return `${open()}<div ${ar}>${inner}</div></section>`;
     }
     case 'compare': {
       return `${open()}<div class="blk-compare d-${b.direction}${b.hint ? ' has-hint' : ''}" style="--pos:${b.start}%">${img(b.after, { cls: 'blk-compare__after' })}<div class="blk-compare__before">${img(b.before)}</div><span class="blk-compare__line"></span><span class="blk-compare__handle" role="slider" tabindex="0" aria-label="Compare" aria-valuenow="${b.start}" aria-valuemin="0" aria-valuemax="100">${icon('move', 16)}</span>${b.beforeLabel ? `<span class="blk-compare__label is-a">${esc(b.beforeLabel)}</span>` : ''}${b.afterLabel ? `<span class="blk-compare__label is-b">${esc(b.afterLabel)}</span>` : ''}</div></section>`;

@@ -2,9 +2,9 @@
    Portfolio CMS (/admin) — desktop-first admin UI, matching the pen.dev design.
    ========================================================================== */
 .cms-app, .cms-app * { box-sizing: border-box; }
-html.cms-html, html.cms-html body { margin: 0; height: 100%; background: #08080a; color: #f2f2f0; font-family: 'Inter Tight', system-ui, sans-serif; -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
+html.cms-html, html.cms-html body { margin: 0; height: 100%; background: #08080a; color: #f2f2f0; font-family: var(--ui, 'Inter Tight'), system-ui, sans-serif; -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
 html.cms-html body { overflow: hidden; }
-.cms-app { --bg: #08080a; --side: #0d0d10; --card: #111114; --input: #0b0b0e; --line: #ffffff14; --line2: #ffffff1f; --text: #f2f2f0; --muted: #ffffffb3; --dim: #ffffff80; --faint: #ffffff59; --ghost: #ffffff4d; --accent: #50ecff; --ok: #46f08c; --warn: #ffb547; --bad: #ff5a63; --mono: 'JetBrains Mono', ui-monospace, monospace; --display: 'Syne', 'Inter Tight', sans-serif;
+.cms-app { --bg: #08080a; --side: #0d0d10; --card: #111114; --input: #0b0b0e; --line: #ffffff14; --line2: #ffffff1f; --text: #f2f2f0; --muted: #ffffffb3; --dim: #ffffff80; --faint: #ffffff59; --ghost: #ffffff4d; --accent: #50ecff; --ok: #46f08c; --warn: #ffb547; --bad: #ff5a63; --mono: 'Poppins', system-ui, sans-serif; font-family: var(--ui, 'Inter Tight'), system-ui, sans-serif; --display: 'Syne', 'Inter Tight', sans-serif;
   display: flex; height: 100vh; min-width: 1100px; font-size: 13px; color: var(--text); }
 .cms-app :where(button) { font: inherit; color: inherit; }
 .cms-app :where(input, textarea, select) { font: inherit; color: var(--text); }
@@ -73,7 +73,7 @@ html.cms-html body { overflow: hidden; }
 .btn--block { width: 100%; }
 .link-btn { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; }
 .link-btn:hover { text-decoration: underline; }
-.spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: cms-spin 0.7s linear infinite; flex: none; }
+.spin, .row > .spin { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: cms-spin 0.7s linear infinite; flex: none; }
 @keyframes cms-spin { to { transform: rotate(360deg); } }
 
 /* ---------- cards & forms ---------- */
@@ -201,8 +201,10 @@ html.cms-html body { overflow: hidden; }
 .change__text b { font-size: 13px; font-weight: 600; }
 .change__text span { font-size: 12px; color: var(--dim); }
 .steps { display: flex; flex-direction: column; gap: 8px; }
-.progress { height: 4px; border-radius: 2px; background: #ffffff14; overflow: hidden; }
-.progress i { display: block; height: 100%; background: var(--accent); transition: width 0.3s; }
+.progress { flex: none; width: 100%; height: 4px; border-radius: 2px; background: #ffffff14; overflow: hidden; }
+.progress i { display: block; height: 100%; max-width: 100%; background: var(--accent); transition: width 0.4s ease; }
+.step-line { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.step-line > :not(.grow) { flex: none; }
 
 /* ---------- sign in ---------- */
 .signin { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 40%, #0e4a52 0%, #0c3b42 25%, #071414 70%); }
