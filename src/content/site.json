@@ -117,10 +117,10 @@
       "#A6D6F3",
       "#C4E1F2"
     ],
-    "speed": 1.41,
+    "speed": 2.2,
     "grain": 0.045,
-    "opacity": 0.3,
-    "halftone": false,
+    "opacity": 1,
+    "halftone": true,
     "glassStrength": 0.36,
     "frost": 22.8,
     "refraction": 16,
