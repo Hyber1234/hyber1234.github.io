@@ -8,6 +8,7 @@ import { initRouter, homeHidden } from './router';
 import { initWaves } from './text';
 import { fxOff } from './fx';
 import { initPerfOverlay } from './perf-overlay';
+import { initCursor } from './cursor';
 import { getKnobs, onKnobs, startGovernor } from './perf';
 
 initPointerEffects();
@@ -64,6 +65,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
 // the logo playground starts when the page is revealed, so the logos drop in on cue
 document.querySelectorAll<HTMLButtonElement>('.heart').forEach(initHeart);
 initPerfOverlay();
+initCursor();
 initWaves(); // global wave text entrance (text.ts) — before the views start
 initRouter();
 // hero headline: fitted before the intro so its size never jumps

@@ -1,0 +1,48 @@
+/**
+ * Custom cursor (mouse / trackpad only): a white dot that
+ * stretches along its direction of travel when it moves fast and rounds back when it
+ * slows. It sits exactly on the pointer (no trailing lag); only its shape responds to
+ * speed. One composited element, animated only while it moves.
+ */
+export function initCursor() {
+  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  const dot = document.createElement('div');
+  dot.className = 'cursor';
+  dot.setAttribute('aria-hidden', 'true');
+  document.body.append(dot);
+  const html = document.documentElement;
+
+  let x = -100, y = -100, px = -100, py = -100;
+  let vx = 0, vy = 0; // smoothed velocity, px per frame
+  let raf = 0, moved = false;
+  const MAX = 1.1; // longest stretch (× the dot's size)
+
+  const frame = () => {
+    const dx = moved ? x - px : 0, dy = moved ? y - py : 0;
+    moved = false;
+    px = x; py = y;
+    vx += (dx - vx) * 0.35;
+    vy += (dy - vy) * 0.35;
+    const speed = Math.hypot(vx, vy);
+    const s = Math.min(speed / 28, MAX);
+    const angle = Math.atan2(vy, vx);
+    dot.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${angle}rad) scale(${1 + s}, ${1 / (1 + s * 0.45)})`;
+    raf = speed > 0.05 ? requestAnimationFrame(frame) : 0;
+  };
+  const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
+
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') { dot.classList.remove('is-on'); return; }
+    if (!html.classList.contains('has-cursor')) { html.classList.add('has-cursor'); px = e.clientX; py = e.clientY; }
+    x = e.clientX; y = e.clientY; moved = true;
+    dot.classList.add('is-on');
+    kick();
+  }, { passive: true });
+  // bigger over things you can click
+  document.addEventListener('pointerover', (e) => {
+    const t = e.target as Element | null;
+    dot.classList.toggle('is-link', !!t?.closest?.('a, button, [role="button"], .heart, .pcard, .nav-card, .email, .playground, .mockups'));
+  }, { passive: true });
+  html.addEventListener('pointerleave', () => dot.classList.remove('is-on'));
+  window.addEventListener('blur', () => dot.classList.remove('is-on'));
+}

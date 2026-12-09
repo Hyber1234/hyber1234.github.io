@@ -133,11 +133,12 @@ export function initPointerEffects() {
 
   /* ---------- Text roll on hover (rolls back on leave) ---------- */
   if (reduceMotion) return;
-  document.querySelectorAll<HTMLElement>('.card:not(.hero)').forEach((card) => {
+  document.querySelectorAll<HTMLElement>('.card:not(.hero), .pcard').forEach((card) => {
     card.addEventListener('pointerenter', (e) => {
       if (e.pointerType === 'touch') return;
       if (!document.documentElement.classList.contains('revealed')) return;
-      if (!card.querySelector('.split-char:not(.wave .split-char)')) return; // nothing built to roll here
+      // only text built to roll (home card titles; project cards carry the copy too)
+      if (!card.matches('.pcard') && !card.querySelector('.split-char:not(.wave .split-char)')) return;
       card.classList.add('is-rolled');
     });
     card.addEventListener('pointerleave', () => card.classList.remove('is-rolled'));

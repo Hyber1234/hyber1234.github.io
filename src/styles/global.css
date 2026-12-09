@@ -344,7 +344,7 @@ html.revealing :is(
 .hero__headline.is-one-line br { display: none; }
 /* letters get knocked around by the cursor (hero.ts): no clipping once the intro is done,
    and no roll copy underneath */
-html.revealed .hero .split-word { overflow: visible; }
+html.revealed .hero .split-word { overflow: visible; clip-path: none; }
 .hero .split-char { text-shadow: none; }
 
 /* ---------- Logo playground (physics) ---------- */
@@ -729,10 +729,10 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 .about__facts dd { margin: 0; font-size: 15px; font-weight: 600; }
 .about__skills { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .about__skills li {
-  padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; color: var(--muted);
+  padding: 6px 12px; border: 1px solid #ffffff40; border-radius: 999px; font-size: 13px; color: var(--muted);
   transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s, border-color 0.2s;
 }
-.about__skills li:hover { transform: translateY(-4px); color: var(--text); border-color: var(--border-hover); }
+.about__skills li:hover { transform: translateY(-4px); color: var(--text); border-color: #ffffffb3; }
 .about__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 8px; }
 .about__resume {
   display: inline-flex; align-items: center; gap: 10px;
@@ -1048,14 +1048,33 @@ html.home-holding .grid { opacity: 0; visibility: hidden; transition: none; }
 /* intro outlines: drawn in, then fade away (there are no real borders to hand over to) */
 .reveal-layer.is-leaving { opacity: 0; transition: opacity 0.6s ease; }
 
-/* ---------- Custom cursor ----------
-   A gradient arrow in the background's colours (cyan → icy blue → pale), fully opaque, with a
-   soft white glow. Static image cursors: drawn by the system, so zero lag and zero cost.
-   Mouse/trackpad only; functional cursors (grab, grabbing) are kept where they mean something. */
-@media (pointer: fine) {
-  html { --cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0.1' y1='0.05' x2='0.95' y2='0.8'%3E%3Cstop offset='0' stop-color='%232CB4D2'/%3E%3Cstop offset='0.6' stop-color='%23A6D6F3'/%3E%3Cstop offset='1' stop-color='%23C4E1F2'/%3E%3C/linearGradient%3E%3Cfilter id='b' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='1.4'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M5 4 L27 15.5 L16.6 17.2 L12.4 27.6 Z' fill='%23fff' opacity='0.55' filter='url(%23b)'/%3E%3Cpath d='M5 4 L27 15.5 L16.6 17.2 L12.4 27.6 Z' fill='url(%23g)' stroke='%23fff' stroke-opacity='0.85' stroke-width='1' stroke-linejoin='round'/%3E%3C/svg%3E") 5 4; cursor: var(--cursor), auto; }
-  @supports (cursor: -webkit-image-set(url("x.png") 1x) 1 1, auto) {
-    html { --cursor: -webkit-image-set(url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0.1' y1='0.05' x2='0.95' y2='0.8'%3E%3Cstop offset='0' stop-color='%232CB4D2'/%3E%3Cstop offset='0.6' stop-color='%23A6D6F3'/%3E%3Cstop offset='1' stop-color='%23C4E1F2'/%3E%3C/linearGradient%3E%3Cfilter id='b' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='1.4'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M5 4 L27 15.5 L16.6 17.2 L12.4 27.6 Z' fill='%23fff' opacity='0.55' filter='url(%23b)'/%3E%3Cpath d='M5 4 L27 15.5 L16.6 17.2 L12.4 27.6 Z' fill='url(%23g)' stroke='%23fff' stroke-opacity='0.85' stroke-width='1' stroke-linejoin='round'/%3E%3C/svg%3E") 1x, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0.1' y1='0.05' x2='0.95' y2='0.8'%3E%3Cstop offset='0' stop-color='%232CB4D2'/%3E%3Cstop offset='0.6' stop-color='%23A6D6F3'/%3E%3Cstop offset='1' stop-color='%23C4E1F2'/%3E%3C/linearGradient%3E%3Cfilter id='b' x='-50%25' y='-50%25' width='200%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='1.4'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M5 4 L27 15.5 L16.6 17.2 L12.4 27.6 Z' fill='%23fff' opacity='0.55' filter='url(%23b)'/%3E%3Cpath d='M5 4 L27 15.5 L16.6 17.2 L12.4 27.6 Z' fill='url(%23g)' stroke='%23fff' stroke-opacity='0.85' stroke-width='1' stroke-linejoin='round'/%3E%3C/svg%3E") 2x) 5 4; }
-  }
-  a, button, [role="button"], .heart, .header__logo, .pcard, .nav-card, .email, .email__copy, .playground__mute, .pp-next, .about__close { cursor: var(--cursor), pointer; }
+
+/* ---------- Word windows: clip only where letters come from ----------
+   Letters rise from below, so the window only needs to clip at the bottom. A plain
+   overflow:hidden box also cut off the sides of glyphs (tight letter-spacing overhangs) and
+   accents/tall glyphs at the top — that was the "cut-off letters" in the rising text. */
+.split-word { overflow: visible; clip-path: inset(-0.12em -0.4em 0 -0.4em); }
+.wave .split-word, .about .split-word { clip-path: inset(-0.7em -0.4em 0 -0.4em); }
+
+/* ---------- Project cards: the same letter roll on hover as the home cards ---------- */
+.pcard .split-char { text-shadow: 0 1.18em 0 currentColor; }
+html.revealed .pcard .split-char { transition: transform 0.55s cubic-bezier(0.4, 0.25, 0.25, 1) calc(var(--i) * 22ms); }
+html.revealed .pcard.is-rolled .split-char { transform: translateY(-1.18em); }
+/* rolled letters leave through the top of their window, so it clips tightly there */
+.pcard .split-word { clip-path: inset(-0.12em -0.4em 0 -0.4em); }
+
+/* ---------- Custom cursor (mouse / trackpad): a gradient dot that stretches with speed ---------- */
+html.has-cursor, html.has-cursor * { cursor: none !important; }
+.cursor {
+  position: fixed; left: 0; top: 0; z-index: 10000;
+  width: 20px; height: 20px; margin: -10px 0 0 -10px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 10px rgb(255 255 255 / 0.45);
+  pointer-events: none;
+  will-change: transform;
+  opacity: 0;
+  transition: opacity 0.2s ease, width 0.2s ease, height 0.2s ease, margin 0.2s ease;
 }
+.cursor.is-on { opacity: 1; }
+.cursor.is-link { width: 30px; height: 30px; margin: -15px 0 0 -15px; }
