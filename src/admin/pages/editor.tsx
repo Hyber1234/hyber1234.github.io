@@ -98,7 +98,8 @@ const OV_ICONS: Record<string, string> = {
   hide: '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/>',
   show: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   del: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
-  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>', bold: '<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  grip: '<circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/>', bold: '<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>',
   italic: '<line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   mark: '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
@@ -140,7 +141,7 @@ function Builder({ p, device }: { p: Project; device: Device }) {
     blockHtml: (b) => (b.common.hidden ? renderBlock({ ...b, common: { ...b.common, hidden: false } } as Block).replace('class="blk ', 'class="cms-hidden-ph blk ') : renderBlock(b)),
   }), [p, s.uploads]);
   const paint = () => {
-    if (!doc || editing.current) return;
+    if (!doc || editing.current || doc.body.classList.contains('cms-drag-on')) return;
     const root = doc.getElementById('root')!;
     if (root.dataset.html !== html) {
       root.innerHTML = `<article class="pp cms-editing">${html}</article>`;
@@ -162,6 +163,87 @@ function Builder({ p, device }: { p: Project; device: Device }) {
     doc.addEventListener('load', imgs, true);
     return () => doc.removeEventListener('load', imgs, true);
   }, [doc]);
+
+  /** drag a block on the canvas: a ghost follows the pointer, a line shows where it will land,
+      the canvas auto-scrolls near its edges, Escape cancels */
+  const startDrag = (id: string, e: PointerEvent) => {
+    if (!doc || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const root = doc.getElementById('root')!;
+    const art = root.querySelector<HTMLElement>('.pp');
+    const src = art?.querySelector<HTMLElement>(`:scope > [data-block="${id}"]`);
+    if (!art || !src) return;
+    const handle = e.currentTarget as HTMLElement;
+    handle.setPointerCapture(e.pointerId);
+    const rt = () => root.getBoundingClientRect();
+    const sr = src.getBoundingClientRect();
+    const offY = Math.min(e.clientY - sr.top, 110);
+    src.classList.add('cms-dragging');
+    doc.body.classList.add('cms-drag-on');
+    const ghost = doc.createElement('div');
+    ghost.className = 'ov ov-ghost';
+    ghost.style.left = `${sr.left - rt().left}px`;
+    ghost.style.width = `${sr.width}px`;
+    ghost.style.height = `${Math.min(sr.height, 220)}px`;
+    const blk = pRef.current.blocks.find((b) => b.id === id)!;
+    ghost.innerHTML = `<span>${esc(blockLabel(blk))}</span>`;
+    const line = doc.createElement('div');
+    line.className = 'ov ov-drop';
+    root.append(ghost, line);
+    let target = idx(id), lastY = e.clientY, raf = 0;
+    const place = (y: number) => {
+      lastY = y;
+      const r0 = rt();
+      ghost.style.top = `${y - offY - r0.top}px`;
+      const others = Array.from(art.querySelectorAll<HTMLElement>(':scope > [data-block]')).filter((el) => el !== src);
+      let i = 0;
+      for (const el of others) { const r = el.getBoundingClientRect(); if (y > r.top + r.height / 2) i++; }
+      target = i;
+      const prev = others[i - 1]?.getBoundingClientRect();
+      const first = (others[0] ?? src).getBoundingClientRect();
+      const ly = i === 0 ? first.top - 9 : prev!.bottom + 7;
+      line.style.top = `${ly - r0.top}px`;
+    };
+    // keep scrolling while the pointer rests near the top / bottom edge of the canvas
+    const tick = () => {
+      const c = canvasRef.current, f = ref.current;
+      if (c && f) {
+        const fr = f.getBoundingClientRect(), cr = c.getBoundingClientRect();
+        const py = fr.top + lastY * scaleRef.current;
+        const edge = 70;
+        const v = py < cr.top + edge ? -Math.ceil((cr.top + edge - py) / 4) : py > cr.bottom - edge ? Math.ceil((py - cr.bottom + edge) / 4) : 0;
+        if (v) { const before = c.scrollTop; c.scrollTop += v; if (c.scrollTop !== before) place(lastY + (c.scrollTop - before) / scaleRef.current); }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    const finish = (commit: boolean) => {
+      cancelAnimationFrame(raf);
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onUp);
+      handle.removeEventListener('pointercancel', onCancel);
+      doc.removeEventListener('keydown', onEsc, true);
+      ghost.remove(); line.remove();
+      src.classList.remove('cms-dragging');
+      doc.body.classList.remove('cms-drag-on');
+      const from = idx(id);
+      setSel(id);
+      if (commit && target !== from) {
+        editBlocks((bs) => { const f = bs.findIndex((b) => b.id === id); const [m] = bs.splice(f, 1); bs.splice(target, 0, m); });
+        toast(`Moved “${blockLabel(blk)}”.`, 'ok', { label: 'Undo', run: undo });
+      } else paintRef.current();
+    };
+    const onMove = (ev: PointerEvent) => place(ev.clientY);
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    const onEsc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); finish(false); } };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onCancel);
+    doc.addEventListener('keydown', onEsc, true);
+    place(e.clientY);
+    raf = requestAnimationFrame(tick);
+  };
 
   /** selection outline, toolbar, insert points and inline editing inside the frame */
   const decorate = () => {
@@ -194,6 +276,23 @@ function Builder({ p, device }: { p: Project; device: Device }) {
       });
       root.append(ins);
     }
+    // drag handle on every block (visible on hover / when selected): drag to reorder on the canvas
+    const rootLeft = root.getBoundingClientRect().left;
+    els.forEach((el) => {
+      const er = el.getBoundingClientRect();
+      const g = doc.createElement('button');
+      g.type = 'button';
+      g.className = 'ov ov-grip' + (el.dataset.block === sid ? ' is-hot' : '');
+      g.dataset.grip = el.dataset.block!;
+      g.title = 'Drag to move this block';
+      g.setAttribute('aria-label', 'Drag to move this block');
+      g.style.top = `${er.top - rootTop + Math.max(4, Math.min(er.height / 2 - 15, 40))}px`;
+      g.style.left = `${Math.max(0, er.left - rootLeft - 34)}px`;
+      g.innerHTML = SVG(OV_ICONS.grip);
+      g.addEventListener('pointerdown', (e) => startDrag(el.dataset.block!, e));
+      g.addEventListener('click', (e) => e.stopPropagation());
+      root.append(g);
+    });
     if (!target) return;
     target.classList.add('is-sel');
     const r = target.getBoundingClientRect();
@@ -205,8 +304,9 @@ function Builder({ p, device }: { p: Project; device: Device }) {
       bar.style.top = `${Math.max(0, r.top - rootTop - 34)}px`;
       bar.style.left = `${r.left - root.getBoundingClientRect().left + 12}px`;
       const i = idx(b.id);
-      bar.innerHTML = `<b>${esc(META[b.type].label)}</b>` + [['up', 'Move up (⌘↑)', i === 0], ['down', 'Move down (⌘↓)', i === pRef.current.blocks.length - 1], ['copy', 'Duplicate (⌘D)'], [b.common.hidden ? 'show' : 'hide', b.common.hidden ? 'Show on the site' : 'Hide from the site'], ['del', 'Delete (⌫)']]
+      bar.innerHTML = `<button type="button" data-act="drag" class="drag" title="Drag to move">${SVG(OV_ICONS.grip)}</button><b>${esc(META[b.type].label)}</b>` + [['up', 'Move up (⌘↑)', i === 0], ['down', 'Move down (⌘↓)', i === pRef.current.blocks.length - 1], ['copy', 'Duplicate (⌘D)'], [b.common.hidden ? 'show' : 'hide', b.common.hidden ? 'Show on the site' : 'Hide from the site'], ['del', 'Delete (⌫)']]
         .map(([k, t, dis]) => `<button type="button" data-act="${k}" title="${t}"${dis ? ' disabled style="opacity:.35"' : ''}${k === 'del' ? ' class="danger"' : ''}>${SVG(OV_ICONS[k as string])}</button>`).join('');
+      bar.querySelector<HTMLElement>('[data-act="drag"]')!.addEventListener('pointerdown', (e) => startDrag(b.id, e));
       bar.addEventListener('click', (e) => {
         e.stopPropagation();
         const act = (e.target as Element).closest<HTMLElement>('button')?.dataset.act;
@@ -295,6 +395,14 @@ function Builder({ p, device }: { p: Project; device: Device }) {
       el.scrollBy({ top: e.deltaY * k, left: e.deltaX * k });
     };
     doc.addEventListener('wheel', wheel, { passive: false });
+    // show the drag handle of the block under the pointer
+    const hover = (ev: MouseEvent) => {
+      if (doc.body.classList.contains('cms-drag-on')) return;
+      const t = ev.target as Element;
+      const id = t.closest?.<HTMLElement>('[data-block]')?.dataset.block ?? t.closest?.<HTMLElement>('[data-grip]')?.dataset.grip;
+      doc.querySelectorAll<HTMLElement>('.ov-grip').forEach((g) => g.classList.toggle('is-hover', g.dataset.grip === id));
+    };
+    doc.addEventListener('mouseover', hover);
     const sc = () => doc.querySelectorAll('.ov-rich').forEach((x) => x.remove());
     doc.addEventListener('selectionchange', () => { const s2 = doc.getSelection(); if (!s2 || s2.isCollapsed) sc(); });
     return () => { doc.removeEventListener('click', click); doc.removeEventListener('keydown', onKey as never); doc.removeEventListener('wheel', wheel); };

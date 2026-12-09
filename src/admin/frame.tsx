@@ -34,6 +34,17 @@ body { padding: var(--pad, 16px); min-height: 100%; }
 .ov-ins:hover, .ov-ins.is-on { opacity: 1; }
 .ov-ins i { flex: 1; height: 2px; border-radius: 1px; background: #50ecff; }
 .ov-ins button { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; background: #50ecff; color: #031417; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.ov-grip { width: 26px; height: 30px; display: grid; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; background: #1c1c21; color: #f2f2f0; cursor: grab; opacity: 0; transition: opacity .15s, background .15s; touch-action: none; }
+.ov-grip.is-hover, .ov-grip.is-hot { opacity: 1; }
+.ov-grip:hover { background: #50ecff; color: #031417; border-color: #50ecff; }
+.ov-bar button.drag { background: transparent; color: #031417; cursor: grab; touch-action: none; }
+.ov-bar button.drag:hover { background: rgba(3,20,23,.15); }
+.cms-drag-on, .cms-drag-on * { cursor: grabbing !important; user-select: none !important; }
+.cms-drag-on .ov-ins, .cms-drag-on .ov-bar, .cms-drag-on .ov-grip { opacity: 0 !important; pointer-events: none; }
+.cms-dragging { opacity: .3; outline: 2px dashed rgba(80,236,255,.6) !important; outline-offset: 2px; }
+.ov-ghost { z-index: 60; pointer-events: none; border-radius: 14px; background: rgba(80,236,255,.10); border: 2px solid #50ecff; box-shadow: 0 18px 50px rgba(0,0,0,.55); display: flex; align-items: flex-start; padding: 12px; }
+.ov-ghost span { padding: 5px 10px; border-radius: 8px; background: #50ecff; color: #031417; font: 600 12px 'Poppins', sans-serif; }
+.ov-drop { left: 0; right: 0; height: 4px; margin-top: -2px; border-radius: 2px; background: #50ecff; box-shadow: 0 0 0 4px rgba(80,236,255,.18); z-index: 59; pointer-events: none; }
 .ov-rich { display: flex; gap: 2px; padding: 4px; border-radius: 9px; background: #1c1c21; border: 1px solid rgba(255,255,255,.15); box-shadow: 0 8px 20px rgba(0,0,0,.6); }
 .ov-rich button { width: 28px; height: 28px; display: grid; place-items: center; border: 0; padding: 0; border-radius: 6px; background: none; color: #f2f2f0; cursor: pointer; }
 .ov-rich button:hover { background: rgba(255,255,255,.1); }
