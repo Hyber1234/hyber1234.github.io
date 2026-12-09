@@ -458,7 +458,7 @@
     "display": {
       "hero": "full",
       "heroHeight": "tall",
-      "shade": 45,
+      "shade": 41,
       "showYear": true,
       "showTags": true,
       "showStatement": false,
@@ -521,8 +521,115 @@
         "phoneColumns": 2,
         "gap": "normal",
         "lightbox": true
+      },
+      {
+        "id": "b2adg8gthr",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "video",
+        "source": "upload",
+        "url": "/media/logo-v9-a-flipbook-cl8si.mp4",
+        "poster": "",
+        "aspect": "1:1",
+        "autoplay": false,
+        "loop": true,
+        "controls": true
       }
     ],
-    "updated": "2025-01-05T00:00:00.000Z"
+    "updated": "2026-12-09T11:47:11.007Z"
+  },
+  {
+    "slug": "rudescore",
+    "title": "Rudescore",
+    "year": "2025",
+    "status": "draft",
+    "homeCover": false,
+    "cover": "/media/image-162-ujw8u.webp",
+    "coverFocus": "50% 50%",
+    "tags": [],
+    "statement": "",
+    "body": "",
+    "role": "",
+    "services": "",
+    "live": null,
+    "display": {
+      "hero": "full",
+      "heroHeight": "tall",
+      "shade": 45,
+      "showYear": true,
+      "showTags": true,
+      "showStatement": false,
+      "cardYear": true,
+      "sections": {
+        "overview": true,
+        "facts": true,
+        "live": true,
+        "next": true
+      },
+      "next": "auto",
+      "nextStyle": "image"
+    },
+    "seo": {
+      "title": "",
+      "description": "",
+      "noindex": false,
+      "shareTitle": "",
+      "shareText": "",
+      "shareImage": ""
+    },
+    "blocks": [
+      {
+        "id": "b2f99t2egh",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "text",
+        "eyebrow": "The brief",
+        "showEyebrow": true,
+        "heading": "A heading for this section",
+        "level": "h2",
+        "body": "<p>Write about the problem, the approach and what you learned. Select text to make it <b>bold</b>, <i>italic</i> or a link.</p>",
+        "width": "narrow",
+        "align": "left",
+        "columns": 1,
+        "size": "body"
+      },
+      {
+        "id": "b2f99tps1s",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "gallery",
+        "images": [],
+        "layout": "grid",
+        "columns": 3,
+        "phoneColumns": 2,
+        "gap": "normal",
+        "lightbox": true
+      }
+    ],
+    "updated": "2026-12-09T11:49:17.105Z"
   }
 ]
