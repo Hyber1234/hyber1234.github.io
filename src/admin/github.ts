@@ -51,6 +51,7 @@ export class GitHub {
       try { msg = (await res.json()).message || msg; } catch { /* not json */ }
       if (res.status === 401) msg = 'GitHub rejected the access token (expired or revoked). Sign in again.';
       if (res.status === 403 && /rate limit/i.test(msg)) msg = 'GitHub rate limit reached — wait a minute and try again.';
+      else if (res.status === 403 && /not accessible by (personal access|integration)/i.test(msg)) msg = 'Your access token can read the site but not save to it. On GitHub, edit the token → Repository permissions → set “Contents” to “Read and write” (and make sure this repository is selected), then sign in again.';
       if (res.status === 404) msg = `Not found on GitHub: ${msg}`;
       throw new GitHubError(msg, res.status);
     }
@@ -74,6 +75,8 @@ export class GitHub {
       throw e;
     }
   }
+  /** proves the token can write: creates a tiny unreferenced blob (harmless, garbage-collected by GitHub) */
+  canWrite() { return this.req(`/repos/${this.s.repo}/git/blobs`, { method: 'POST', body: JSON.stringify({ content: 'cms write check', encoding: 'utf-8' }) }).then(() => true); }
   headSha() { return this.req<{ object: { sha: string } }>(`/repos/${this.s.repo}/git/ref/heads/${this.s.branch}`).then((r) => r.object.sha); }
 
   /** one commit with any number of changed / added / deleted files */

@@ -125,6 +125,7 @@ export async function signIn(token: string, repo: string, branch: string, rememb
   if (!info.permissions?.push) throw new Error(`This token can read ${repo} but can't write to it. Give it “Contents: Read and write” access.`);
   const s: Session = { token, repo, branch: branch || info.default_branch, login: user.login, avatar: user.avatar_url, name: user.name || user.login };
   await new GitHub(s).getFile(SITE_PATH).catch(() => { throw new Error(`${SITE_PATH} wasn't found on branch “${s.branch}”.`); });
+  await g.canWrite();
   (remember ? localStorage : sessionStorage).setItem(SESSION_KEY, JSON.stringify(s));
   if (!remember) localStorage.removeItem(SESSION_KEY);
   state.session = s;
@@ -173,6 +174,7 @@ export async function load() {
     state.past = []; state.future = [];
     state.status = 'ready';
     try { const u = await g.user(); state.session = { ...state.session!, login: u.login, avatar: u.avatar_url, name: u.name || u.login }; } catch { /* keep */ }
+    g.canWrite().catch((e) => toast(errText(e), 'err'));
   } catch (e) {
     state.status = 'error';
     state.error = errText(e);
