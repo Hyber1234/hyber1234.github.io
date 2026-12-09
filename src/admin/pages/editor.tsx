@@ -153,10 +153,12 @@ function Builder({ p, device }: { p: Project; device: Device }) {
     decorate();
   };
   // repaint after every render (cheap when nothing changed; skipped while typing on the canvas)
+  const paintRef = useRef(paint); paintRef.current = paint;
   useEffect(() => { paint(); });
   useEffect(() => {
     if (!doc) return;
-    const imgs = () => paint();
+    let t = 0;
+    const imgs = () => { clearTimeout(t); t = window.setTimeout(() => paintRef.current(), 60); };
     doc.addEventListener('load', imgs, true);
     return () => doc.removeEventListener('load', imgs, true);
   }, [doc]);
@@ -368,6 +370,7 @@ function AddMenu({ x, y, onPick, onClose }: { x: number; y: number; onPick: (t: 
   const [q, setQ] = useState('');
   const [hi, setHi] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { requestAnimationFrame(() => ref.current?.querySelector<HTMLInputElement>('input')?.focus()); }, []);
   useEffect(() => {
     const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
     setTimeout(() => document.addEventListener('mousedown', h));
@@ -509,7 +512,7 @@ function BasicsTab({ p }: { p: Project }) {
         </div>
         <div class="row">
           <Field label="Live link label"><Text value={p.live?.label ?? ''} icon="link" placeholder="e.g. northwind.design" onInput={(v) => upd((x) => { x.live = v || x.live?.href ? { label: v, href: x.live?.href ?? '' } : null; }, 'livel')} /></Field>
-          <Field label="Live link URL" error={p.live?.href && !isUrl(p.live.href) ? 'Use a full URL starting with https://' : ''}><Text value={p.live?.href ?? ''} mono placeholder="https://" bad={!!p.live?.href && !isUrl(p.live.href)} onInput={(v) => upd((x) => { x.live = v || x.live?.label ? { label: x.live?.label ?? '', href: v } : null; }, 'liveh')} /></Field>
+          <Field label="Live link URL" error={p.live?.href && p.live.href !== '#' && !isUrl(p.live.href) ? 'Use a full URL starting with https://' : ''}><Text value={p.live?.href ?? ''} mono placeholder="https://" bad={!!p.live?.href && p.live.href !== '#' && !isUrl(p.live.href)} onInput={(v) => upd((x) => { x.live = v || x.live?.label ? { label: x.live?.label ?? '', href: v } : null; }, 'liveh')} /></Field>
         </div>
         <Field label="Tags"><TagInput value={p.tags} onChange={(v) => upd((x) => { x.tags = v; })} /></Field>
       </Card>

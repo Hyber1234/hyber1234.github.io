@@ -135,7 +135,7 @@ function Sidebar({ route }: { route: string[] }) {
     <aside class="cms-side">
       <a class="cms-brand" href={siteUrl('/')} target="_blank" rel="noopener" title="Open the live site">
         <span class="cms-logo">G</span>
-        <span><b>Portfolio CMS</b><span>{LIVE_URL.replace('https://', '')} ↗</span></span>
+        <span><b class="cms-brand__name">Portfolio CMS</b><span class="cms-brand__site">{LIVE_URL.replace('https://', '')} ↗</span></span>
       </a>
       <nav class="cms-group">
         <span class="cms-group__label">Content</span>

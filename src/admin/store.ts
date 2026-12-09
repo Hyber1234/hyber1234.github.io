@@ -445,7 +445,7 @@ export function validate(d: Draft): string[] {
     if (slugs.has(p.slug)) out.push(`Two projects use the slug “${p.slug}”.`);
     slugs.add(p.slug);
     if (p.status === 'published' && !p.cover) out.push(`“${p.title}” needs a cover image before it can be published.`);
-    if (p.live?.href && !isUrl(p.live.href)) out.push(`“${p.title}”: the live link isn't a valid URL.`);
+    if (p.live?.href && p.live.href !== '#' && !isUrl(p.live.href)) out.push(`“${p.title}”: the live link isn't a valid URL.`);
   }
   if (!isEmail(d.site.contact.email)) out.push('The contact email address is not valid.');
   if (!d.site.meta.title.trim()) out.push('The site title is empty (Settings).');
