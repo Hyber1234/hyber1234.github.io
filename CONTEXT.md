@@ -3,64 +3,87 @@
 Hand-off notes for continuing work in a new chat. Read this first.
 
 ## What it is
-A one-screen bento-grid portfolio (dark, glass, playful), designed in pen.dev and built in Astro.
+A bento-grid portfolio (dark, glass, playful), designed in pen.dev and built in Astro. One shell with in-place views: home grid, Projects panel, About panel, project pages.
 
 - **Live:** https://hyber1234.github.io
-- **Repo:** https://github.com/Hyber1234/hyber1234.github.io (branch `main`)
+- **Repo:** https://github.com/Hyber1234/hyber1234.github.io (branch `main`, repo root = `site/`)
 - **Deploy:** every push to `main` → GitHub Actions (`.github/workflows/deploy.yml`, `withastro/action`) → GitHub Pages, ~40s.
 - **Owner:** Gordan Golubović (GitHub `Hyber1234`, gordangolubovic007@gmail.com)
 
 ## Locations (Windows)
 - Project folder: `C:\Users\Hyber\Downloads\bento-portfolio\`
-  - `bento-portfolio.pen` — pen.dev design file (frames `Home — Desktop`, `Home — Tablet`, `Home — Phone`, component `Nav Card`; also browser preview nodes "Home · Desktop/Tablet/Phone")
-  - `site/` — the Astro project (this repo)
-  - `shaders/` — shaders used by the design file
-- Source assets the user supplied: `C:\Users\Hyber\Downloads\logo_v9_B_smooth.mp4` (→ `site/public/intro.mp4`), Powerr font zip (unused — Powerr never registered in pen.dev; site uses Google fonts).
+  - `bento-portfolio.pen` — pen.dev design file. Old home frames (`Home — Desktop/Tablet/Phone`), `Projects — Desktop` + `Projects — Catalogue` (variation), `Project — Lumen Studio`, browser preview nodes (`Home · Desktop` qfAyb, `Home · Phone` Wc692, `Home · Tablet` BrVQW), shader rectangles: `Grain Gradient Background` (EYO2k), two `Tinted Glass` rects (cjQ7L panel preset, cczJW lines-bar preset).
+  - `site/` — the Astro project (git repo)
+  - `shaders/` — shaders used by the design file (`grain-gradient.glsl`, `tinted-glass.glsl`, `diagonal-stripes.glsl`, …)
+  - `perf-lab/` — puppeteer + Edge performance/test scripts (not in git, see below)
+- Source asset: `C:\Users\Hyber\Downloads\logo_v9_B_smooth.mp4` (→ `site/public/intro.mp4`).
 
 ## Tooling notes
-- Node is at `C:\Program Files\nodejs` and gh at `C:\Program Files\GitHub CLI` — prefix PATH in bash:
-  `export PATH="/c/Program Files/nodejs:/c/Program Files/GitHub CLI:$PATH"`
-- gh is authenticated (repo + workflow scopes); git pushes over HTTPS via gh.
-- Dev server: `cd site && npm run dev -- --port 4321` (run in background; log to `../dev.log`). Astro dev toolbar is disabled.
-- Checks before pushing: `npx astro check` (0 errors) and `npm run build`.
-- Workflow the user expects: make change → check/build → `git commit` → `git push` → wait for the Pages run (`gh run watch …`).
-- pen.dev browser preview quirks: off-screen preview nodes throttle requestAnimationFrame (animations look frozen); screenshots/captures often trigger a reload ("waitForRepaint" error in dev.log). For tests, load the page in an `<iframe>` inside the preview and inspect it, or reason with math.
+- Prefix PATH in bash: `export PATH="/c/Program Files/nodejs:/c/Program Files/GitHub CLI:$PATH"`
+- gh is authenticated; git pushes over HTTPS.
+- Dev server: `cd site && npm run dev -- --port 4321` (background, log to `../dev.log`).
+- Before pushing: `npx astro check` (0 errors) + `npm run build`. Workflow: change → check/build → commit → push → `gh run list -L1` (~40–55 s).
+- Files have CRLF/LF mixes: when patching with scripts, normalise `\r\n` → `\n` first. Heredocs containing a line `EOF`/`%%EOF` break; write patch scripts to a file. In git-bash, set `MSYS_NO_PATHCONV=1` when passing `/paths` to node.
+- pen.dev browser preview nodes are unreliable (rAF throttled off-screen, "capture already running"). Use `perf-lab` instead:
+  - `lab.cjs <dist> <cpuThrottle> <label> [mobile]` — desktop/mobile scene timings.
+  - `mlab.cjs <dist> <gpu|swift> <thr> <query> <heartLit> <ablate|profile|journey|governor>` — mobile (390×844@3, touch); swift = SwiftShader weak-GPU proxy.
+  - `shot.cjs <dist> <out.png> <path> [js]` — screenshot after reveal. `loaf.cjs`/`mloaf.cjs` (long-animation-frame attribution), `mbench.cjs`, `hov.cjs`, `rev.cjs` (transition timeline), `chk.cjs`, `shine.cjs`.
 
 ## Stack
-Astro 7 (static, no framework), TypeScript, plain CSS (`src/styles/global.css`, tokens in `:root`), matter-js (physics), WebGL2 (fluid sim), Web Audio (synthesized sounds — no audio files). Icons: `@phosphor-icons/core` + `lucide-static` via `src/components/Icon.astro`. Fonts (Google): Syne 700 (display/titles), Inter Tight (UI), JetBrains Mono (eyebrow, overscroll msg), Press Start 2P (game score).
+Astro (static), TypeScript, plain CSS (`src/styles/global.css`), matter-js (logo game), WebGL2 background + glass, Web Audio (synthesised sounds). Icons via `src/components/Icon.astro` (phosphor + lucide). Fonts: Syne 700, Inter Tight, JetBrains Mono, Press Start 2P (game score).
 
 ## File map (`site/src`)
-- `pages/index.astro` — all markup; intro overlay, liquid canvas, header (logo + X/triangle deco), grid columns (About me, logo playground, hero, Projects, mockups carousel, email box, socials + stripes).
-- `components/NavCard.astro` — photo card (About me / Projects), title in Syne.
-- `components/Icon.astro` — inline SVG icons.
-- `styles/global.css` — everything else. Breakpoints: desktop ≥1100 (3 columns), tablet <1100 (2-col grid areas), phone <640. Page is exactly `100dvh`, no scroll on any device.
-- `scripts/main.ts` — wires everything (copy email, stripes shader, fluid bg, overscroll, intro, playground, logo hover, mute button, pointer effects).
-- `scripts/intro.ts` — load sequence (see below). `TIMING` constants.
-- `scripts/fluid.ts` — WebGL2 Navier–Stokes fluid background + glass panels (header, hero, social buttons) drawn in its display shader. `CONFIG`, `GLASS_SELECTOR`.
-- `scripts/liquid.ts` + `public/liquid.glsl` — fallback procedural liquid if WebGL2 fluid fails.
-- `scripts/playground.ts` — logo physics mini-game. `EXPLOSION`, `CHARGE`, `TIER_COLORS`, `TRAIL`, `HEALTH`, `GOLDEN`.
-- `scripts/audio.ts` — all sounds (tick, hit, charge hum, charge-full chime, boom tiers, death, nuke) + game mute (`localStorage 'playground-muted'`).
-- `scripts/carousel.ts` — mockups carousel: auto drift, drag/flick/wheel with momentum, prize-wheel pointer + click per image gap.
-- `scripts/overscroll.ts` — rubber-band at page bottom showing "Nothing down here :P" (one per trackpad gesture).
-- `scripts/logo-hover.ts` — header logo hover: frames extracted from intro.mp4 (black→alpha), reverse morph to front-facing H, blink loop, morph back on leave/click. `CLIP`, `SPEED`.
-- `scripts/proximity.ts` — cursor border spotlight (`--mx/--my/--glow` per card), 3D tilt of About/Projects photos, letter-roll on card hover. `GLOW`, `TILT`.
-- `public/` — `intro.mp4`, `about.webp` (user's photo), `favicon.svg` (logo, adapts to light/dark), `diagonal-stripes.glsl`, `liquid.glsl`.
-- `src/logo.svg` — the user's logo (exported from pen.dev vector `r3p2Y`).
+- `components/Shell.astro` — the whole site markup (home grid, Projects panel, About panel, all project articles). `pages/index.astro` = `<Shell />`; `pages/projects/[slug].astro` = `<Shell project={slug} />` (starts with that project open, no intro). Inline head script opens `/#about` / `/#projects` directly.
+- `data/projects.ts` — 6 projects (PLACEHOLDER copy/images/links).
+- `components/NavCard.astro` (About me / Projects photo cards), `HeartFire.astro`, `Icon.astro`.
+- `scripts/main.ts` — wiring (cursor, waves, router, hero, intro, playground, logo hover, carousel, background, overscroll, stripes shader + WebGL1 grain fallback, perf overlay).
+- `scripts/router.ts` — in-place navigation via pushState (`/`, `/#projects`, `/#about`, `/projects/<slug>/`). `homeHidden()` pauses home loops; `viewchange` event. Transitions: home⇄panel FLIP; between views fade; Projects→project card flight; project→next project flight; project→Projects hero flies back to its card; project→home hero flies into the home Projects card while the home grid is held (`html.home-holding`).
+- `scripts/projects-panel.ts`, `scripts/about.ts`, `scripts/project-view.ts` — view controllers (open/close modes, staging `.is-staging`, `flyClone`).
+- `scripts/fluid.ts` — background renderer: draws the **grain gradient** (BG const = canvas values) into a surface texture each frame, then composites **tinted glass** panels (two presets, see below). Also first-visit GPU calibration, GPU timer queries, frozen mode, `__fx` switches / `__fxProfile`. (The old fluid sim is gone; name kept.)
+- `scripts/perf.ts` — adaptive governor (see Performance). `scripts/perf-overlay.ts` (`?perf`), `scripts/fx.ts` (`window.__fx`).
+- `scripts/text.ts` — global wave text entrance (letters; long paragraphs word-mode).
+- `scripts/proximity.ts` — cursor border shine (`.shine` leaf element per card), full-outline glow on link cards (`.nav-card`, `.pcard`), 3D image tilt (`[data-tilt]`/`[data-tilt-img]`), letter roll on hover (home card titles + project card titles).
+- `scripts/cursor.ts` — custom cursor: white 20px dot (30px over links), soft drop shadow, stretches along its direction when moving fast (mouse/trackpad only; `html.has-cursor` hides system cursor).
+- `scripts/hero.ts` (headline fit + letter scatter), `heart.ts` (shader heart on fire), `intro.ts` (load sequence; outline draw now fades out), `playground.ts`, `carousel.ts`, `audio.ts`, `overscroll.ts` (listeners on `.page`), `logo-hover.ts`.
+- `public/` — `intro.mp4`, `about.webp`, `favicon.svg`, `diagonal-stripes.glsl`, `grain-gradient.glsl` (WebGL1 fallback copy), `resume.pdf` (placeholder).
 
-## Feature summary
-- **Intro:** logo clip plays centred, cut at 2.05s (full logo) → logo flies/shrinks into header logo spot (screen blend) → card borders draw from top-middle both ways (SVG overlay, all finish together) → images fade + text letter-by-letter rise → liquid bg fades in (2s). `<html>` phase classes: `intro → drawing → revealing → revealed` (+ `logo-landed`). Click/key skips.
-- **Background:** real fluid sim, subtle mouse/click interaction, glass (refraction, heavy frost, rim light) on header/hero/socials.
-- **Cards:** transparent except mockups/logo box/stripes (solid `--bg`/`--card`). Borders `--border #ffffff40`. Cursor spotlight lights only nearby border portions. Hero text cyan accent on "Web & UI/UX" (`--accent #50ecff`).
-- **Mockups carousel:** images fill width with natural proportions (desktop vertical), horizontal strip on tablet/phone; momentum incl. touch release velocity; wheel clicks synced to image gaps with a flapper pointer (visible only while hand-driven).
-- **Mini-game (logo box):** 15 logos on desktop (count/size scale with box area), drag/throw, hover nudge, collision knocks, health = size (dies at 20%, red pulse + shards + death sound), score `000` top-left (+1, +10 gold), respawn waves scaled to survivors, random silent explosions, click empty space = blast, hold = charge (white→yellow→orange→cyan at 3s, shaky ring + hum, tiered booms), quick tap on a logo = blast, speed trails, golden logo (1/20, triple HP, kill within 5s → nuke half box width, big boom). Mute button top-right. Dev helper: `window.__playground.spawnGolden()` (dev only).
-- **Email box:** white, copy-to-clipboard button. **Socials:** LinkedIn/Behance/Instagram icon buttons + animated diagonal-stripes box.
+## Current look (latest state)
+- **Background:** grain gradient (teal heatmap lobes, halftone dots, film grain), drifts on its own clock; no cursor/touch interaction. Values: speed 1.41, grain 0.045, grainSize 1, grainSpeed 1.54, opacity 0.3, halftone 1, dotSpacing 6.64, colours #071414/#0C3B42/#2CB4D2/#A6D6F3/#C4E1F2.
+- **Glass:** tinted glass from `shaders/tinted-glass.glsl`. Preset 0 (header, hero, socials, project Overview): tint #010F12, strength .36, frost 22.8, refraction 16, bevel 19.6, rim .08, darken .2, sheen .024, grain .0135. Preset 1 (`.socials__stripes` lines bar): strength .4, frost 23.4, refraction 28, rim .03, darken .12, grain .025.
+- **Diagonal lines bar:** pill (999px radius), spacing 27.52 (CSS px), thickness .05, speed 19, line #6E6E6E.
+- **No static strokes anywhere** (`--border*` = transparent); the proximity shine and link-card full-outline glow remain. About skill tags keep a #ffffff40 border.
+- **Carousel container:** transparent (no bg).
+- **Project cards:** year as an inverted pill top-left, title bottom-left, no arrows; hover = full outline glow + title letter roll + 3D tilt.
+- **Projects banner** has the proximity shine (`data-glow`); its text hides immediately when returning home.
+- **Word windows** clip only at the bottom (`clip-path`) so rising letters aren't cut at the sides/top; `.pcard .split-word` clips tight at the top for the roll.
+- **Overview card text** no longer vanishes on hover (the text roll excludes wave text).
+- Project content column 1440px (`--pp-side: max(var(--pad), (100vw - 1440px)/2)`), header narrows to match.
+
+### Halftone rework (canvas only — NOT yet synced to the site)
+- `shaders/grain-gradient.glsl` (used by `EYO2k`) got a new halftone modelled on an ink-print reference: a domain-warped, flowing dot screen, noise-driven patches that blend coarse (stretched) dots with fine dots, plus stochastic stipple. Helper `htLayer()`; the halftone block in `main()` replaced the old fixed 45° grid.
+- Colours unchanged — the halftone only modulates the teal heatmap.
+- New sliders: `u_coarse` (14), `u_fine` (4), `u_scaleMix` (0.5), `u_scaleNoise` (1.2), `u_warp` (40), `u_stretch` (1.4), `u_angle` (30°), `u_stipple` (0.5), `u_contrast` (EYO2k 1.2), `u_bright` (0), `u_rough` (0.25). `u_dotSpacing` unused.
+- EYO2k current values: u_speed 2.1, u_grain 0.045, u_grainSize 1, u_grainSpeed 1.54, u_opacity 0.56, u_halftone 1, colours #040a0a/#0C3B42/#2CB4D2/#A6D6F3/#c4e1f2.
+- To ship: copy the shader into `site/public/` and port the new uniforms + halftone block into the surface shader / `BG` const in `site/src/scripts/fluid.ts` (sizes there are CSS px via `uPx`), then check/build/push.
+
+## Global design rules
+- **Wave text entrance:** ALL newly appearing text uses the intro's letter-by-letter wave (letter-rise 650 ms). `scripts/text.ts` (WAVE_SELECTOR, WORD_SELECTOR, playWave/resetWave/ensureWaves). Add new text selectors there.
+- **Card transitions are sequenced:** the flying photo lands first, then the destination's content comes in.
+- No static strokes; hover glow/shine only.
+
+## Performance
+- `perf.ts` governor: everyone starts full (except software GL). First visit: fluid.ts times real frames (budget 8 ms) and seeds the starting GPU rung. Then measures frame pacing vs max(refresh, 60 fps) and steps down only the saturated ladder — GPU (frost taps, render scale 0.75→0.4, frozen background) or CPU (trails/particles, pointer effects ≤60 Hz, word-wave, game 45 Hz); probes back up after smooth runs. Remembered in localStorage `perf-level-v3`. Override `?quality=high|low|off`. Inspect `window.__perf.state()`; on a phone open `?perf` for an overlay.
+- Verified fixes so far: leaf `.shine` element, non-passive listeners scoped to `.page`, single shaded surface for glass, tilt layers only while moving, settled waves, idle text splitting, srcsets, content-visibility on closed views, game canvas only touched when drawn, no background rendering during intro.
+- Not physically tested on the user's phone; ask for `?perf` numbers if lag is reported.
+
+## Features (unchanged basics)
+- Intro: logo clip → flies to header → outlines draw then fade → images + letter-wave text → background fades in. Skipped when entering a view URL.
+- Mini-game (logo box): drag/throw, health, score, charge blasts, golden logo, mute (no score/sound on touch devices).
+- Mockups carousel: drift, drag/flick with momentum (touch tuned), wheel ticks.
+- Heart: shader fire toggle in header. About panel: photo hand-off, wave text, xylophone tag hovers, resume download.
 
 ## Placeholders still to replace (ask the user)
-- Email `hello@alexrowan.design` (index.astro `email` const).
-- Social URLs (generic homepages) in index.astro `socials`.
-- About me / Projects links go to `#about` / `#projects` (no pages yet).
-- Mockup/Projects images are Unsplash stock.
-
-## Design file notes (pen.dev)
-- Design frames are older than the site in places (site has evolved further); the site is the source of truth now.
-- Variables: bg, card, inset, border, border-soft, text, muted, faint, accent, glow.
+- Projects data (`src/data/projects.ts`): titles, copy, images, links (all six share one gallery set).
+- About panel copy/facts/skills (`Shell.astro` `about` const), `public/resume.pdf`.
+- Social URLs (generic homepages) in `Shell.astro` `socials`.
+- Mockup/project images are Unsplash stock.
