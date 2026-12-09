@@ -17,6 +17,7 @@ import {
   isGameMuted, setGameMuted, onGameMuteChange,
 } from './audio';
 import { getKnobs } from './perf';
+import { setCursorResist } from './cursor';
 
 const { Engine, Bodies, Body, Composite, Mouse, MouseConstraint, Events, Query } = Matter;
 
@@ -38,11 +39,11 @@ const RULES = {
   OVERFLOW_PURGE_TO: 60, // overflow extras cleared before the life loss wipes the rest
   HARD_CAP: 90, // never more bodies than this (performance guard)
   CHECK_EVERY: 30000, // power-up spawn checks (blast every check, life every 2nd)
-  BLAST_CHANCE: 0.1,
+  BLAST_CHANCE: 0.3,
   LIFE_CHANCE: 0.1,
   PU_TIME: 5000,
   PU_MAX_FILL: 1.2, // inner circle may overshoot the threshold by 20 %
-  PU_BLAST_MULT: 3, // power blast radius = 300 % of the target's displayed diameter
+  RED_AFTER: 1500, // red hunters only spawn once the score reaches this
   CLICK_BLAST_MULT: 1.5, // standard blasts are 50 % larger in fullscreen
 };
 
@@ -52,6 +53,8 @@ const RED: RGB = [255, 56, 64];
 const GOLD: RGB = [255, 210, 60];
 const BLAST_C: RGB = [255, 150, 40];
 const LIFE_C: RGB = [70, 240, 140];
+const PURPLE: RGB = [170, 80, 255];
+const HUNTER: RGB = [255, 60, 60];
 const TIER_COLORS: RGB[] = [[255, 255, 255], [255, 214, 74], [255, 140, 56], [80, 236, 255]];
 const rgba = (c: RGB, a: number) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -77,7 +80,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   type Logo = {
     el: HTMLElement; body: Matter.Body; base: number; hp: number; w: number; h: number;
     born: number; tough: number; golden: boolean; goldUntil: number; cruise: number; boss: boolean;
-    green: boolean; rainbow: boolean; nextJink: number;
+    green: boolean; rainbow: boolean; nextJink: number; red: boolean; purple: boolean; swarm: boolean;
   };
   type Boss = { logo: Logo; hp: number; max: number; end: number; index: number; lastFlash: number; lastTick: number };
   type PU = {
@@ -85,7 +88,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     fill: number; holds: Map<number, { x: number; y: number }>; resolved: boolean;
   };
   type Particle = { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: RGB; glow: boolean };
-  type Ring = { x: number; y: number; age: number; radius: number; color: RGB; dur: number; flash: number; width: number; top: boolean };
+  type Ring = { x: number; y: number; age: number; radius: number; color: RGB; dur: number; flash: number; width: number; top: boolean; implode?: boolean };
   type Charge = { x: number; y: number; t0: number; id: number; hum: ReturnType<typeof startChargeHum>; full: boolean };
 
   let width = 0, height = 0;
@@ -98,7 +101,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   let boss: Boss | null = null;
   let bossCount = 0, nextBossAt = RULES.BOSS_EVERY;
   let pu: PU | null = null;
-  let boosts = 0; // green logos collected (+50 % damage each, max 5)
+  let boosts = 0; // green logos collected (+50 % damage each, uncapped)
+  let swarmCenter: { x: number; y: number } | null = null; // red ring lock
+  let ptrX = 0, ptrY = 0; // last pointer position in stage coords
+  let resistRef: (x: number, y: number) => { dx: number; dy: number } = () => ({ dx: 0, dy: 0 });
   let frenzyUntil = 0; // rainbow reward: instant max-charge blasts until this game time
   const dmgMult = () => 1 + 0.5 * boosts;
   const frenzy = () => running && gt < frenzyUntil;
@@ -152,7 +158,18 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
 
   /* ============================================================= logos */
   const tierClass = (t: number) => (t >= 3.4 ? 't3' : t >= 2.4 ? 't2' : t >= 1.6 ? 't1' : '');
-  const makeLogo = (base: number, x: number, y: number, opts: { boss?: boolean; golden?: boolean } = {}) => {
+  const makeLogo = (base: number, x: number, y: number, opts: { boss?: boolean; golden?: boolean; red?: boolean; purple?: boolean; swarm?: boolean } = {}) => {
+    // special rolls: purple 1/200, rainbow 1/100, green 1/100, red 1/20 (score ≥ 1500), golden 1/30
+    const roll = Math.random();
+    const forced = opts.boss || opts.golden || opts.red || opts.purple;
+    const purple = !!opts.purple || (!forced && roll < 1 / 200);
+    const rainbow = !forced && !purple && roll < 1 / 200 + 1 / 100;
+    const green = !forced && !purple && !rainbow && roll < 1 / 200 + 2 / 100;
+    const red = !!opts.red || (!forced && !purple && !rainbow && !green && score >= RULES.RED_AFTER && roll < 1 / 200 + 2 / 100 + 1 / 20);
+    const golden = !opts.boss && !purple && !rainbow && !green && !red && (opts.golden || Math.random() < 1 / 30);
+    // specials are bigger and tougher: green/rainbow +75 % size & health, purple 2× size/mass & 3× hp, red 2× hp
+    if (green || rainbow) base = Math.round(base * 1.75);
+    if (purple) base = Math.round(base * 2);
     const e = document.createElement('span');
     e.className = 'survival__logo';
     e.innerHTML = svgMarkup;
@@ -165,25 +182,22 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       restitution: opts.boss ? 0.6 : 0.92,
       friction: 0,
       frictionAir: opts.boss ? 0.02 : 0.006,
-      density: opts.boss ? 0.012 : 0.0018,
+      density: (opts.boss ? 0.012 : 0.0018) * (purple ? 2 : 1),
       angle: (Math.random() - 0.5) * Math.PI,
     });
-    // special logos: rainbow 1/100, green 1/50 (only while boosts can still be collected), golden 1/30
-    const roll = Math.random();
-    const rainbow = !opts.boss && !opts.golden && roll < 1 / 100;
-    const green = !opts.boss && !opts.golden && !rainbow && boosts < 5 && roll < 1 / 100 + 1 / 50;
-    const golden = !opts.boss && !rainbow && !green && (opts.golden || Math.random() < 1 / 30);
-    const tough = opts.boss ? 1 : toughNow();
+    const tough = opts.boss ? 1 : toughNow() * (purple ? 3 : red ? 2 : green || rainbow ? 1.75 : 1);
     const l: Logo = {
       el: e, body, base, hp: 1, w, h, born: gt, tough, golden, goldUntil: gt + GRACE + 5000,
-      cruise: opts.boss ? 0.8 : rainbow ? 4.5 : cruiseNow(), boss: !!opts.boss,
-      green, rainbow, nextJink: 0,
+      cruise: opts.boss ? 0.8 : rainbow ? 4.5 : red ? 2.4 : purple ? 0.8 : cruiseNow(), boss: !!opts.boss,
+      green, rainbow, nextJink: 0, red, purple, swarm: !!opts.swarm,
     };
     if (golden) e.classList.add('is-golden');
     if (green) e.classList.add('is-green');
     if (rainbow) e.classList.add('is-rainbow');
+    if (red) e.classList.add('is-red');
+    if (purple) e.classList.add('is-purple');
     const tc = tierClass(tough);
-    if (tc && !green && !rainbow) e.classList.add(tc);
+    if (tc && !green && !rainbow && !red && !purple) e.classList.add(tc);
     if (opts.boss) e.classList.add('is-boss');
     byBody.set(body.id, l);
     Composite.add(engine.world, body);
@@ -206,6 +220,27 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const a = Math.atan2(height / 2 - y, width / 2 - x) + (Math.random() - 0.5) * 1.2;
     Body.setVelocity(l.body, { x: Math.cos(a) * l.cruise, y: Math.sin(a) * l.cruise });
     l.el.classList.add('is-spawning');
+    // 1 in 10 red spawns is an ambush: 10 hunters ring the player and pin the cursor
+    if (l.red && !swarmCenter && Math.random() < 0.1) startSwarm(l);
+  };
+  const startSwarm = (first: Logo) => {
+    const cx = clamp(ptrX || width / 2, 130, width - 130);
+    const cy = clamp(ptrY || height / 2, 130, height - 130);
+    swarmCenter = { x: cx, y: cy };
+    first.swarm = true;
+    const ring = [first];
+    for (let i = 1; i < 10; i++) {
+      if (logos.length >= RULES.HARD_CAP) break;
+      ring.push(makeLogo(randomBase(), cx, cy, { red: true, swarm: true }));
+    }
+    ring.forEach((l, i) => {
+      const a = (i / ring.length) * Math.PI * 2;
+      Body.setPosition(l.body, { x: cx + Math.cos(a) * 85, y: cy + Math.sin(a) * 85 });
+      Body.setVelocity(l.body, { x: 0, y: 0 });
+      l.el.classList.add('is-spawning');
+    });
+    playBossSpawn();
+    toast('SURROUNDED! KILL THEM ALL', 'is-bad');
   };
 
   const removeLogo = (l: Logo) => {
@@ -255,12 +290,17 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const pts = goldKill ? 50 : 5 * Math.floor(l.tough);
     addScore(pts, l.body.position.x, l.body.position.y, goldKill);
     if (goldKill) goldNuke(l.body.position.x, l.body.position.y);
-    if (l.green && boosts < 5) {
+    if (l.green) {
       boosts++;
       playLifeGain();
       burst(l.body.position.x, l.body.position.y, 90, LIFE_C, 30);
-      toast(`+50% DAMAGE (${boosts}/5)`, 'is-good');
+      toast(`+50% DAMAGE (x${boosts})`, 'is-good');
       updateBuffs();
+    }
+    if (l.purple) blackHole(l.body.position.x, l.body.position.y);
+    if (l.swarm && swarmCenter && !logos.some((o) => o.swarm)) {
+      swarmCenter = null;
+      toast('FREE!', 'is-good');
     }
     if (l.rainbow) {
       frenzyUntil = gt + 5000;
@@ -270,7 +310,31 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       endCharge();
     }
   };
-  const isSpecial = (l: Logo) => l.boss || l.green || l.rainbow || (l.golden && gt < l.goldUntil);
+  const isSpecial = (l: Logo) => l.boss || l.green || l.rainbow || l.red || l.purple || (l.golden && gt < l.goldUntil);
+  // purple payoff: a black hole swallows everything within half the screen's long side
+  const blackHole = (x: number, y: number) => {
+    const radius = Math.max(width, height) * 0.5;
+    playNuke();
+    shake();
+    rings.push({ x, y, age: 0, radius, color: PURPLE, dur: 0.7, flash: 0, width: 5, top: true, implode: true });
+    rings.push({ x, y, age: -0.1, radius: radius * 0.7, color: WHITE, dur: 0.6, flash: 0, width: 2, top: true, implode: true });
+    rings.push({ x, y, age: 0.25, radius: radius * 0.3, color: PURPLE, dur: 0.5, flash: radius * 0.35, width: 3, top: true });
+    // matter spiralling in
+    const n = Math.min(90, Math.max(0, 700 - particles.length));
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, d = radius * (0.3 + Math.random() * 0.7);
+      const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
+      const v = 6 + Math.random() * 8, max = d / (v * 60);
+      particles.push({ x: px, y: py, vx: -Math.cos(a) * v, vy: -Math.sin(a) * v, life: max, max, size: 1 + Math.random() * 2, color: Math.random() < 0.4 ? WHITE : PURPLE, glow: true });
+    }
+    const doomed = logos.filter((o) => Math.hypot(o.body.position.x - x, o.body.position.y - y) <= radius);
+    const chain = doomed.filter((o) => o.purple);
+    doomed.filter((o) => !o.purple).forEach((o) => kill(o));
+    const id = run;
+    if (chain.length) window.setTimeout(() => { if (id === run && running) chain.forEach((o) => kill(o)); }, 0);
+    if (boss && Math.hypot(boss.logo.body.position.x - x, boss.logo.body.position.y - y) <= radius + boss.logo.w * 0.35) endBoss(true);
+    toast('BLACK HOLE', 'is-purple');
+  };
   const goldNuke = (x: number, y: number) => {
     const radius = Math.min(width, height) * 0.3;
     playNuke();
@@ -340,6 +404,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
 
   /* ============================================================== boss */
+  // gaps grow as the run pays out more: boss n arrives at 250·n·(n+1) → 500, 1500, 3000, 5000 …
+  const bossThreshold = (n: number) => (RULES.BOSS_EVERY / 2) * n * (n + 1);
   const spawnBoss = () => {
     bossCount++;
     const base = Math.round(clamp(Math.min(width, height) * 0.26, 110, 240));
@@ -348,7 +414,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const l = makeLogo(base, x, y, { boss: true });
     const max = Math.round((28 + (bossCount - 1) * 14 + score / 45) * 1.5);
     boss = { logo: l, hp: max, max, end: gt + RULES.BOSS_TIME, index: bossCount, lastFlash: 0, lastTick: -1 };
-    nextBossAt = (Math.floor(score / RULES.BOSS_EVERY) + 1) * RULES.BOSS_EVERY;
+    nextBossAt = bossThreshold(bossCount + 1);
     playBossSpawn();
     toast(`BOSS ${bossCount} INCOMING`, 'is-boss');
     burst(x, y, base * 1.4, RED, 40);
@@ -362,7 +428,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el.boss.hidden = true;
     const { x, y } = b.logo.body.position;
     removeLogo(b.logo);
-    nextBossAt = Math.max(nextBossAt, (Math.floor(score / RULES.BOSS_EVERY) + 1) * RULES.BOSS_EVERY);
+    nextBossAt = Math.max(nextBossAt, bossThreshold(bossCount + 1));
     if (defeated) {
       burst(x, y, b.logo.base * 2.2, WHITE, 120);
       burst(x, y, b.logo.base * 1.6, RED, 0);
@@ -412,7 +478,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     p.resolved = true;
     pu = null; // slot is free immediately
     if (p.fill >= 1) {
-      if (p.kind === 'blast') powerBlast(p.x, p.y, p.R * 2 * RULES.PU_BLAST_MULT);
+      if (p.kind === 'blast') powerBlast(p.x, p.y, Math.hypot(width, height)); // whole map
       else { burst(p.x, p.y, p.R * 3, LIFE_C, 60); gainLife(); }
     } else {
       playPowerFail();
@@ -572,8 +638,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       g.fillRect(r.x - r.flash, r.y - r.flash, r.flash * 2, r.flash * 2);
     }
     g.beginPath();
-    g.arc(r.x, r.y, 6 + ease * r.radius, 0, Math.PI * 2);
-    g.strokeStyle = rgba(r.color, 0.6 * (1 - t));
+    g.arc(r.x, r.y, r.implode ? 6 + (1 - ease) * r.radius : 6 + ease * r.radius, 0, Math.PI * 2);
+    g.strokeStyle = rgba(r.color, r.implode ? 0.7 * Math.min(1, t * 4) * (1 - t * 0.5) : 0.6 * (1 - t));
     g.lineWidth = r.width * (1 - t) + 0.5;
     g.stroke();
   };
@@ -628,7 +694,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const r = p.R * p.fill;
     if (r > 0.5) {
       g.beginPath();
-      g.arc(p.x, p.y + p.R - r, r, 0, Math.PI * 2);
+      g.arc(p.x, p.y, r, 0, Math.PI * 2);
       g.fillStyle = rgba(c, charged ? 0.55 + pulse * 0.25 : 0.45);
       g.fill();
     }
@@ -764,6 +830,25 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const stepGolden = () => {
     for (const l of logos) {
       if (l.golden && gt > l.goldUntil) { l.golden = false; l.el.classList.remove('is-golden'); }
+      // red hunters steer hard toward the pointer
+      if (l.red && l.body !== grab.body && gt - l.born > GRACE) {
+        const dx = ptrX - l.body.position.x, dy = ptrY - l.body.position.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const sp = l.swarm && swarmCenter ? 1.2 : 3.2;
+        const tx = l.swarm && swarmCenter ? (swarmCenter.x + (l.body.position.x - swarmCenter.x) / (Math.hypot(l.body.position.x - swarmCenter.x, l.body.position.y - swarmCenter.y) || 1) * 85 - l.body.position.x) : dx / d * sp;
+        const ty = l.swarm && swarmCenter ? (swarmCenter.y + (l.body.position.y - swarmCenter.y) / (Math.hypot(l.body.position.x - swarmCenter.x, l.body.position.y - swarmCenter.y) || 1) * 85 - l.body.position.y) : dy / d * sp;
+        Body.setVelocity(l.body, { x: lerp(l.body.velocity.x, tx, 0.08), y: lerp(l.body.velocity.y, ty, 0.08) });
+      }
+      // purple logos shed violet particles
+      if (l.purple && gt >= l.nextJink) {
+        l.nextJink = gt + 70;
+        const a = Math.random() * Math.PI * 2, max = 0.5 + Math.random() * 0.5;
+        particles.push({
+          x: l.body.position.x + Math.cos(a) * l.w * 0.45, y: l.body.position.y + Math.sin(a) * l.h * 0.45,
+          vx: Math.cos(a) * 0.8, vy: Math.sin(a) * 0.8, life: max, max,
+          size: 0.8 + Math.random() * 1.4, color: PURPLE, glow: true,
+        });
+      }
       // rainbow logos dart off in a new random direction every few hundred ms
       if (l.rainbow && gt >= l.nextJink && l.body !== grab.body) {
         l.nextJink = gt + 250 + Math.random() * 450;
@@ -865,7 +950,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const startRun = () => {
     clearRun();
     gt = 0; score = 0; lives = RULES.LIVES; lostLife = false; kills = 0; boosts = 0; frenzyUntil = 0;
-    bossCount = 0; nextBossAt = RULES.BOSS_EVERY; checkIndex = 1; nextSpawn = 1200;
+    bossCount = 0; nextBossAt = bossThreshold(1); checkIndex = 1; nextSpawn = 1200; swarmCenter = null;
     over = false; paused = false; running = true;
     for (const k in hudCache) delete hudCache[k];
     el.boss.hidden = true;
@@ -947,6 +1032,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     enteredFs = false;
     html.classList.add('survival-open');
     root.hidden = false;
+    setCursorResist((x, y) => resistRef(x, y));
     requestFs();
     window.dispatchEvent(new Event('viewchange')); // the card game & other home loops pause
     requestAnimationFrame(() => {
@@ -966,6 +1052,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     root.hidden = true;
     root.classList.remove('is-over');
     html.classList.remove('survival-open');
+    setCursorResist(null);
     exitFs();
     enteredFs = false;
     window.dispatchEvent(new Event('viewchange')); // home loops resume
@@ -1097,10 +1184,33 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     });
 
     /* ---------- pointer routing: power-up presses never reach the attack controls ---------- */
+    // red hunters drag the pointer toward themselves; a swarm pins it to its centre.
+    // The stage fills the viewport, so stage coords == cursor viewport coords.
+    const resistAt = (x: number, y: number) => {
+      if (!running) return { dx: 0, dy: 0 };
+      if (swarmCenter) return { dx: swarmCenter.x - x, dy: swarmCenter.y - y };
+      let dx = 0, dy = 0;
+      for (const l of logos) {
+        if (!l.red) continue;
+        const lx = l.body.position.x - x, ly = l.body.position.y - y;
+        const d = Math.hypot(lx, ly);
+        if (d > 240 || d < 1) continue;
+        const k = (1 - d / 240) * 45;
+        dx += (lx / d) * k;
+        dy += (ly / d) * k;
+      }
+      const m = Math.hypot(dx, dy);
+      if (m > 60) { dx = (dx / m) * 60; dy = (dy / m) * 60; }
+      return { dx, dy };
+    };
     const local = (cx: number, cy: number) => {
       const r = stage.getBoundingClientRect();
-      return { x: clamp(cx - r.left, 0, r.width), y: clamp(cy - r.top, 0, r.height) };
+      const x = clamp(cx - r.left, 0, r.width), y = clamp(cy - r.top, 0, r.height);
+      ptrX = x; ptrY = y;
+      const o = resistAt(x, y);
+      return { x: clamp(x + o.dx, 0, r.width), y: clamp(y + o.dy, 0, r.height) };
     };
+    resistRef = resistAt;
     const puPointers = new Set<number>();
     // capture phase on the root runs before matter's own listeners on the stage
     root.addEventListener('pointerdown', (e) => {
@@ -1151,6 +1261,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     });
     window.addEventListener('pointermove', (e) => {
       if (!open) return;
+      { const r = stage.getBoundingClientRect(); ptrX = clamp(e.clientX - r.left, 0, r.width); ptrY = clamp(e.clientY - r.top, 0, r.height); }
       if (puPointers.has(e.pointerId) && pu) {
         const h = pu.holds.get(e.pointerId);
         if (h) { const p = local(e.clientX, e.clientY); h.x = p.x; h.y = p.y; }

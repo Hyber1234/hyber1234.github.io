@@ -4,6 +4,9 @@
  * slows. It sits exactly on the pointer (no trailing lag); only its shape responds to
  * speed. One composited element, animated only while it moves.
  */
+/** hook used by the survival game to resist / pin the cursor; null restores normal tracking */
+export let setCursorResist: (fn: ((x: number, y: number) => { dx: number; dy: number }) | null) => void = () => {};
+
 export function initCursor() {
   if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
   const dot = document.createElement('div');
@@ -13,6 +16,9 @@ export function initCursor() {
   const html = document.documentElement;
 
   let x = -100, y = -100, px = -100, py = -100;
+  // survival mode: red logos drag the cursor (viewport coords in, offset out)
+  let resist: ((x: number, y: number) => { dx: number; dy: number }) | null = null;
+  setCursorResist = (fn) => { resist = fn; kick(); };
   let vx = 0, vy = 0; // smoothed velocity, px per frame
   let raf = 0, moved = false;
   const MAX = 1.1; // longest stretch (× the dot's size)
@@ -26,8 +32,10 @@ export function initCursor() {
     const speed = Math.hypot(vx, vy);
     const s = Math.min(speed / 28, MAX);
     const angle = Math.atan2(vy, vx);
-    dot.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${angle}rad) scale(${1 + s}, ${1 / (1 + s * 0.45)})`;
-    raf = speed > 0.05 ? requestAnimationFrame(frame) : 0;
+    const r = resist ? resist(x, y) : null;
+    const rx = x + (r?.dx ?? 0), ry = y + (r?.dy ?? 0);
+    dot.style.transform = `translate3d(${rx}px, ${ry}px, 0) rotate(${angle}rad) scale(${1 + s}, ${1 / (1 + s * 0.45)})`;
+    raf = speed > 0.05 || resist ? requestAnimationFrame(frame) : 0;
   };
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
 

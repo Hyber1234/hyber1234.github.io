@@ -1270,3 +1270,6 @@ html.survival-open, html.survival-open body { overflow: hidden; overscroll-behav
 .survival__boost { color: #46f08c; }
 .survival__frenzy { color: #50ecff; animation: sv-blink 0.4s steps(2) infinite; }
 .survival__toast.is-frenzy { color: #50ecff; }
+.survival__logo.is-red { color: #ff3c3c; filter: drop-shadow(0 0 8px rgb(255 60 60 / 0.85)); }
+.survival__logo.is-purple { color: #aa50ff; filter: drop-shadow(0 0 12px rgb(170 80 255 / 0.9)); }
+.survival__toast.is-purple { color: #aa50ff; }
