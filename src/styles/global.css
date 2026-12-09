@@ -1259,3 +1259,14 @@ html.survival-open, html.survival-open body { overflow: hidden; overscroll-behav
   .survival__actions { flex-direction: column; width: min(280px, 80vw); }
   .survival__action { min-width: 0; width: 100%; }
 }
+.survival__logo.is-green { color: #46f08c; filter: drop-shadow(0 0 8px rgb(70 240 140 / 0.8)); }
+.survival__logo.is-rainbow { color: #ff4d6d; animation: sv-rainbow 0.8s linear infinite; }
+@keyframes sv-rainbow {
+  from { filter: hue-rotate(0deg) drop-shadow(0 0 8px rgb(255 77 109 / 0.9)); }
+  to { filter: hue-rotate(360deg) drop-shadow(0 0 8px rgb(255 77 109 / 0.9)); }
+}
+.survival__buffs { display: flex; gap: 10px; font-size: 9px; }
+.survival__buffs > [hidden] { display: none; }
+.survival__boost { color: #46f08c; }
+.survival__frenzy { color: #50ecff; animation: sv-blink 0.4s steps(2) infinite; }
+.survival__toast.is-frenzy { color: #50ecff; }
