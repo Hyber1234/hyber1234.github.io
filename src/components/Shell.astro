@@ -13,7 +13,7 @@ import Icon from './Icon.astro';
 import NavCard from './NavCard.astro';
 import HeartFire from './HeartFire.astro';
 import { site, publishedProjects } from '../lib/content';
-import { renderArticle, sized, srcset, esc, setAltResolver } from '../lib/render';
+import { renderArticle, renderCard, sized, srcset, esc, setAltResolver } from '../lib/render';
 import { SOCIAL_PLATFORMS } from '../lib/types';
 import logoRaw from '../logo.svg?raw';
 
@@ -177,19 +177,7 @@ const cardHover = pp.hover;
         </div>
       </div>
       <div class="projects__grid">
-        {projects.map((p, i) => (
-          <a class="pcard" href={`/projects/${p.slug}/`} style={`--k:${i}`} data-tilt={cardHover === 'tilt' ? '' : undefined}>
-            <img class="pcard__img" data-tilt-img src={sized(p.cover, 800)} srcset={ss(p.cover, [400, 600, 800, 1200])} sizes="(max-width: 1099px) 50vw, 33vw" alt="" loading="lazy" decoding="async" style={`object-position:${p.coverFocus}`} />
-            {pp.fields.year && p.display.cardYear && <span class="pcard__year">{p.year}</span>}
-            <span class="pcard__foot">
-              <span class="pcard__text">
-                {pp.fields.title && <span class="pcard__title">{p.title}</span>}
-                {pp.fields.tags && p.tags.length > 0 && <span class="pcard__tags">{p.tags.join(' · ')}</span>}
-                {pp.fields.statement && p.statement && <span class="pcard__statement">{p.statement}</span>}
-              </span>
-            </span>
-          </a>
-        ))}
+        {projects.map((p, i) => <Fragment set:html={renderCard(p, i, pp, { tilt: cardHover === 'tilt' })} />)}
       </div>
     </section>
 

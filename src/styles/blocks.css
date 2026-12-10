@@ -244,7 +244,7 @@ figcaption { font-size: 13px; color: var(--muted); }
 .projects--catalogue .projects__grid { grid-template-columns: 1fr !important; grid-template-rows: none !important; grid-auto-rows: 120px !important; overflow-y: auto; }
 .projects--catalogue .pcard { aspect-ratio: auto !important; height: 120px; }
 .projects--catalogue .pcard__img { width: 220px; right: auto; border-radius: calc(var(--radius) - 6px); }
-.projects--catalogue .pcard__foot { left: 240px; }
+.projects--catalogue .pcard__foot { left: 240px; top: 0; padding-top: 18px; align-items: center; background: none; }
 .projects--catalogue .pcard__year { left: auto; right: 20px; }
 
 /* owner-only "Edit" shortcut on the live site (shown when signed in to the CMS) */

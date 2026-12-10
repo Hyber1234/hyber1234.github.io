@@ -1,25 +1,22 @@
 [
   {
-    "slug": "lumen-studio",
-    "title": "Lumen Studio",
+    "slug": "gang-exposed",
+    "title": "gang.exposed",
     "year": "2025",
     "status": "published",
     "homeCover": false,
-    "cover": "https://images.unsplash.com/photo-1524190764808-ec02814a854e?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+    "cover": "/media/gang-exposed-cover.webp",
     "coverFocus": "50% 50%",
     "tags": [
-      "Website",
+      "Branding",
       "UI/UX",
-      "Development"
+      "Web Design"
     ],
-    "statement": "A calm, light-filled website for an architecture studio — built so the buildings do the talking.",
+    "statement": "",
     "body": "Placeholder copy: describe the brief, the problem and how you approached it. Two or three sentences about the structure, the visual direction and the interactions you designed and built.",
     "role": "Design & development",
-    "services": "Website, UI/UX",
-    "live": {
-      "label": "lumenstudio.com",
-      "href": "#"
-    },
+    "services": "Branding, UI/UX, Web Design",
+    "live": null,
     "display": {
       "hero": "full",
       "heroHeight": "tall",
@@ -105,24 +102,29 @@
         "drawLine": true
       }
     ],
-    "updated": "2026-12-09T20:10:32.945Z"
+    "updated": "2026-12-10T20:41:58.000Z",
+    "logo": "/media/gang-exposed-logo.svg",
+    "logoPosition": "left",
+    "logoSize": "m",
+    "logoHero": true
   },
   {
-    "slug": "pulse-banking",
-    "title": "Pulse Banking",
+    "slug": "fulfilled",
+    "title": "fulfilled",
     "year": "2025",
     "status": "published",
     "homeCover": false,
-    "cover": "https://images.unsplash.com/photo-1609921141835-710b7fa6e438?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+    "cover": "/media/fulfilled-cover.webp",
     "coverFocus": "50% 50%",
     "tags": [
-      "Product UI",
-      "Mobile"
+      "Illustration",
+      "UI/UX",
+      "Web Design"
     ],
-    "statement": "A banking app that makes everyday money feel simple, with the important numbers always one glance away.",
+    "statement": "",
     "body": "Placeholder copy: describe the brief, the problem and how you approached it. Two or three sentences about the structure, the visual direction and the interactions you designed and built.",
     "role": "Product design",
-    "services": "Mobile app, UI/UX",
+    "services": "Illustration, UI/UX, Web Design",
     "live": null,
     "display": {
       "hero": "full",
@@ -192,24 +194,30 @@
         "lightbox": true
       }
     ],
-    "updated": "2025-01-09T00:00:00.000Z"
+    "updated": "2026-12-10T20:41:58.000Z",
+    "logo": "/media/fulfilled-logo.svg",
+    "logoPosition": "left",
+    "logoSize": "m",
+    "logoHero": true
   },
   {
-    "slug": "northwind",
-    "title": "Northwind",
+    "slug": "hypetally",
+    "title": "Hypetally",
     "year": "2024",
     "status": "published",
     "homeCover": false,
-    "cover": "https://images.unsplash.com/photo-1649451844952-5a6a1b221f7a?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+    "cover": "/media/hypetally-cover.webp",
     "coverFocus": "50% 50%",
     "tags": [
-      "Design system",
-      "UI/UX"
+      "UI/UX",
+      "Discord Bot",
+      "Web Design",
+      "Motion Design"
     ],
-    "statement": "A design system that keeps a growing product consistent — tokens, components and docs in one place.",
+    "statement": "",
     "body": "Placeholder copy: describe the brief, the problem and how you approached it. Two or three sentences about the structure, the visual direction and the interactions you designed and built.",
     "role": "Design systems",
-    "services": "Design system, Documentation",
+    "services": "UI/UX, Discord Bot, Web Design, Motion Design",
     "live": null,
     "display": {
       "hero": "full",
@@ -279,24 +287,29 @@
         "lightbox": true
       }
     ],
-    "updated": "2025-01-08T00:00:00.000Z"
+    "updated": "2026-12-10T20:41:58.000Z",
+    "logo": "/media/hypetally-logo.svg",
+    "logoPosition": "left",
+    "logoSize": "m",
+    "logoHero": true
   },
   {
-    "slug": "atlas-travel",
-    "title": "Atlas Travel",
-    "year": "2024",
+    "slug": "rudescore",
+    "title": "Rudescore",
+    "year": "2025",
     "status": "published",
     "homeCover": false,
-    "cover": "https://images.unsplash.com/photo-1709721821603-8f0f11ce3e0d?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+    "cover": "/media/rudescore-cover.webp",
     "coverFocus": "50% 50%",
     "tags": [
-      "Website",
-      "UI/UX"
+      "Dashboard",
+      "UI/UX",
+      "Discord Bot"
     ],
-    "statement": "A travel booking site that turns planning a trip into browsing places you actually want to go.",
+    "statement": "",
     "body": "Placeholder copy: describe the brief, the problem and how you approached it. Two or three sentences about the structure, the visual direction and the interactions you designed and built.",
     "role": "Design & development",
-    "services": "Website, UI/UX",
+    "services": "Dashboard, UI/UX, Discord Bot",
     "live": null,
     "display": {
       "hero": "full",
@@ -366,24 +379,30 @@
         "lightbox": true
       }
     ],
-    "updated": "2025-01-07T00:00:00.000Z"
+    "updated": "2026-12-10T20:41:58.000Z",
+    "logo": "/media/rudescore-logo.svg",
+    "logoPosition": "left",
+    "logoSize": "m",
+    "logoHero": true
   },
   {
-    "slug": "kite-analytics",
-    "title": "Kite Analytics",
-    "year": "2024",
+    "slug": "cs2dle",
+    "title": "CS2DLE",
+    "year": "2025",
     "status": "published",
     "homeCover": false,
-    "cover": "https://images.unsplash.com/photo-1788610830616-d536bc462af9?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+    "cover": "/media/cs2dle-cover.webp",
     "coverFocus": "50% 50%",
     "tags": [
-      "Dashboard",
-      "Product UI"
+      "Database",
+      "UI/UX",
+      "Web Design",
+      "Game Design"
     ],
-    "statement": "An analytics dashboard that puts the one number that matters first and the detail one click away.",
+    "statement": "",
     "body": "Placeholder copy: describe the brief, the problem and how you approached it. Two or three sentences about the structure, the visual direction and the interactions you designed and built.",
     "role": "Product design",
-    "services": "Dashboard, UI/UX",
+    "services": "Database, UI/UX, Web Design, Game Design",
     "live": null,
     "display": {
       "hero": "full",
@@ -453,24 +472,30 @@
         "lightbox": true
       }
     ],
-    "updated": "2025-01-06T00:00:00.000Z"
+    "updated": "2026-12-10T20:41:58.000Z",
+    "logo": "/media/cs2dle-logo.svg",
+    "logoPosition": "left",
+    "logoSize": "m",
+    "logoHero": true
   },
   {
-    "slug": "grain-and-co",
-    "title": "Grain & Co.",
-    "year": "2023",
+    "slug": "appy",
+    "title": "Appy",
+    "year": "2024",
     "status": "published",
     "homeCover": true,
-    "cover": "https://images.unsplash.com/photo-1648187958671-f8dc71c4104c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+    "cover": "/media/appy-cover.webp",
     "coverFocus": "50% 50%",
     "tags": [
-      "E-commerce",
-      "Website"
+      "Dashboard",
+      "UI/UX",
+      "Discord Bot",
+      "Web Design"
     ],
-    "statement": "An online shop for a small coffee roaster, with the warmth of their shop and a checkout that gets out of the way.",
+    "statement": "",
     "body": "Placeholder copy: describe the brief, the problem and how you approached it. Two or three sentences about the structure, the visual direction and the interactions you designed and built.",
     "role": "Design & development",
-    "services": "E-commerce, Website",
+    "services": "Dashboard, UI/UX, Discord Bot, Web Design",
     "live": null,
     "display": {
       "hero": "full",
@@ -559,6 +584,10 @@
         "fullscreen": true
       }
     ],
-    "updated": "2026-12-09T10:18:22.912Z"
+    "updated": "2026-12-10T20:41:58.000Z",
+    "logo": "/media/appy-logo.svg",
+    "logoPosition": "left",
+    "logoSize": "m",
+    "logoHero": true
   }
 ]

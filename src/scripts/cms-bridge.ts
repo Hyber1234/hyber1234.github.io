@@ -5,7 +5,7 @@
  *  - an owner-only "Edit" chip (only when signed in to the CMS in this browser) that opens
  *    the CMS on the section you're looking at.
  */
-import { renderArticle, setMediaResolver } from '../lib/render';
+import { renderArticle, renderCard, setMediaResolver } from '../lib/render';
 import type { Project, Site } from '../lib/types';
 import { initBlocks } from './blocks';
 
@@ -41,6 +41,9 @@ export function applyPreview() {
   document.documentElement.style.setProperty('--accent', s.appearance.accent);
   // project pages: re-render every published article from the draft
   const pub = data.projects.filter((p) => p.status === 'published');
+  // Projects grid: same card renderer as the build (titles, order, covers, logos, tags)
+  const grid = document.querySelector<HTMLElement>('.projects__grid');
+  if (grid) grid.innerHTML = pub.map((p, i) => renderCard(p, i, s.projectsPage, { tilt: s.projectsPage.hover === 'tilt' })).join('');
   document.querySelectorAll<HTMLElement>('.pp').forEach((a) => {
     const p = data!.projects.find((x) => x.slug === a.dataset.slug);
     if (p) a.innerHTML = renderArticle(p, pub);

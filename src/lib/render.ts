@@ -3,7 +3,7 @@
  * page builder canvas and the draft preview (?preview). One source of truth means what you
  * see in the builder is exactly what ships.
  */
-import type { Block, Project, BlockCommon, MediaRef } from './types';
+import type { Block, Project, BlockCommon, MediaRef, Site } from './types';
 
 export const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -234,6 +234,22 @@ export function renderBlock(b: Block): string {
   return '';
 }
 
+/* ---------- project card (Projects grid) ----------
+   One renderer for the static build, the CMS card previews and ?preview, so a card looks the
+   same everywhere. The logo is a small mark beside (or above) the title, sized relative to
+   the title so it scales with the card. */
+export const logoHtml = (p: Project, cls: string) => (p.logo ? `<img class="${cls}" src="${esc(R(p.logo))}" alt="" decoding="async" draggable="false">` : '');
+const logoMods = (p: Project, base: string) => (p.logo ? ` ${base}--logo ${base}--logo-${p.logoPosition ?? 'left'} ${base}--logo-${p.logoSize ?? 'm'}` : '');
+export function renderCard(p: Project, i: number, pp: Site['projectsPage'], o: { tilt?: boolean; eager?: boolean; style?: string; attrs?: string } = {}): string {
+  const f = pp.fields;
+  const text = `${f.title ? `<span class="pcard__title">${esc(p.title)}</span>` : ''}${f.tags && p.tags.length ? `<span class="pcard__tags">${esc(p.tags.join(' · '))}</span>` : ''}${f.statement && p.statement ? `<span class="pcard__statement">${esc(p.statement)}</span>` : ''}`;
+  const cover = img(p.cover, { cls: 'pcard__img', sizes: '(max-width: 1099px) 50vw, 33vw', pos: p.coverFocus, ws: [400, 600, 800, 1200], lazy: !o.eager, attrs: 'data-tilt-img' });
+  return `<a class="pcard${logoMods(p, 'pcard')}" href="/projects/${esc(p.slug)}/" style="--k:${i}${o.style ? ';' + o.style : ''}"${o.tilt ? ' data-tilt' : ''}${o.attrs ? ' ' + o.attrs : ''}>${cover}${f.year && p.display.cardYear ? `<span class="pcard__year">${esc(p.year)}</span>` : ''}<span class="pcard__foot"><span class="pcard__id">${logoHtml(p, 'pcard__logo')}<span class="pcard__text">${text}</span></span></span></a>`;
+}
+const heroTitle = (p: Project) => (p.logo && p.logoHero !== false
+  ? `<div class="pp-titlerow${logoMods(p, 'pp-titlerow')}">${logoHtml(p, 'pp-logo')}<h1 class="pp-title">${esc(p.title)}</h1></div>`
+  : `<h1 class="pp-title">${esc(p.title)}</h1>`);
+
 /* ---------- whole article ---------- */
 export function nextProject(p: Project, all: Project[]): Project | undefined {
   const pub = all.filter((x) => x.status === 'published' && x.slug !== p.slug);
@@ -250,7 +266,7 @@ export function renderArticle(p: Project, all: Project[], opts: { eager?: boolea
   const tags = [...(d.showTags ? p.tags.map((t) => `<li>${esc(t)}</li>`) : []), d.showYear ? `<li class="pp-tags__year">${esc(p.year)}</li>` : ''].join('');
   const hero = `<section class="pp-hero pp-reveal pp-hero--${d.hero} pp-hero--h-${d.heroHeight}" data-glow style="--shade:${(d.shade ?? 45) / 100}">
     ${img(p.cover, { cls: 'pp-hero__img', sizes: 'min(100vw, 1440px)', pos: p.coverFocus, lazy: !opts.eager, attrs: opts.eager ? 'fetchpriority="high"' : '' })}
-    <div class="pp-hero__shade"><div class="pp-hero__text"><a class="pp-back" href="/#projects">${icon('arrowLeft', 16)} All projects</a><h1 class="pp-title">${esc(p.title)}</h1>${d.showStatement && p.statement ? `<p class="pp-hero__statement">${esc(p.statement)}</p>` : ''}</div>${tags ? `<ul class="pp-tags">${tags}</ul>` : ''}</div></section>`;
+    <div class="pp-hero__shade"><div class="pp-hero__text"><a class="pp-back" href="/#projects">${icon('arrowLeft', 16)} All projects</a>${heroTitle(p)}${d.showStatement && p.statement ? `<p class="pp-hero__statement">${esc(p.statement)}</p>` : ''}</div>${tags ? `<ul class="pp-tags">${tags}</ul>` : ''}</div></section>`;
   const facts = d.sections.facts ? `<dl class="pp-facts">${p.role ? `<div><dt>Role</dt><dd>${esc(p.role)}</dd></div>` : ''}${p.services ? `<div><dt>Services</dt><dd>${esc(p.services)}</dd></div>` : ''}<div><dt>Year</dt><dd>${esc(p.year)}</dd></div>${d.sections.live && p.live?.href ? `<div><dt>Live site</dt><dd><a href="${esc(p.live.href)}" target="_blank" rel="noopener">${esc(p.live.label || p.live.href)} ↗</a></dd></div>` : ''}</dl>` : '';
   const overview = d.sections.overview ? `<section class="card pp-overview pp-reveal"><div class="pp-overview__lead"><p class="pp-eyebrow">Overview</p>${p.statement ? `<p class="pp-statement">${esc(p.statement)}</p>` : ''}${p.body ? `<p class="pp-body-copy">${esc(p.body)}</p>` : ''}</div>${facts}</section>` : '';
   const blocks = p.blocks.map(opts.blockHtml ?? renderBlock).join('');

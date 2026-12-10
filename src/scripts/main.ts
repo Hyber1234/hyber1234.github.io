@@ -14,6 +14,7 @@ import { initCursor } from './cursor';
 import { getKnobs, onKnobs, startGovernor } from './perf';
 
 const cursorFx = !document.documentElement.classList.contains('no-cursor-fx');
+applyPreview(); // ?preview: show the CMS draft before anything reads the DOM (cards, tilt, waves)
 if (cursorFx) initPointerEffects();
 import { isGameMuted, setGameMuted, onGameMuteChange } from './audio';
 
@@ -69,7 +70,6 @@ document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
 document.querySelectorAll<HTMLButtonElement>('.heart').forEach(initHeart);
 initPerfOverlay();
 if (cursorFx) initCursor();
-applyPreview(); // ?preview: show the CMS draft before anything reads the DOM
 initBlocks();
 initEditChip();
 initWaves(); // global wave text entrance (text.ts) — before the views start

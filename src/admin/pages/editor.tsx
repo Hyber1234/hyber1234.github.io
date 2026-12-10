@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useStore, state, updateProject, edit, undo, redo, previewPayload, toast, SLUG_RE, isUrl } from '../store';
 import type { Block, BlockType, Project } from '../../lib/types';
-import { renderArticle, renderBlock, esc, sized } from '../../lib/render';
+import { renderArticle, renderBlock, renderCard, esc, sized } from '../../lib/render';
 import { I, Btn, Card, Field, Text, Area, Seg, SegField, Toggle, Slider, MediaField, TagInput, Select, FocusGrid, Note, thumb, ago, Pill } from '../ui';
 import { nav, siteUrl, PublishButton, ChangesStatus } from '../app';
 import { CATALOG, META, newBlock, blockLabel, blockKind } from '../blocks-def';
@@ -214,7 +214,8 @@ function FormLayout({ children, side }: { children: ComponentChildren; side: Com
 const heroHtml = (p: Project) => `<article class="pp">${renderArticle({ ...p, blocks: [], display: { ...p.display, sections: { ...p.display.sections, next: false } } }, publishedList(p))}</article>`;
 const cardHtml = (p: Project) => {
   const s = state.draft!.site.projectsPage;
-  return `<div class="projects is-open hover-${s.hover}" style="position:relative;visibility:visible;opacity:1;inset:auto"><div style="display:grid;grid-template-columns:1fr;height:320px"><a class="pcard" style="opacity:1;transform:none;height:320px"><img class="pcard__img" src="${esc(thumb(p.cover, 900))}" style="object-position:${esc(p.coverFocus)}">${s.fields.year && p.display.cardYear ? `<span class="pcard__year">${esc(p.year)}</span>` : ''}<span class="pcard__foot"><span class="pcard__text">${s.fields.title ? `<span class="pcard__title">${esc(p.title)}</span>` : ''}${s.fields.tags ? `<span class="pcard__tags">${esc(p.tags.join(' · '))}</span>` : ''}${s.fields.statement ? `<span class="pcard__statement">${esc(p.statement)}</span>` : ''}</span></span></a></div></div>`;
+  // the real card renderer (same as the site), at the size a card has on a desktop grid
+  return `<div class="projects is-open hover-${s.hover}" style="position:relative;visibility:visible;opacity:1;inset:auto"><div style="display:grid;grid-template-columns:1fr;height:320px">${renderCard(p, 0, s, { eager: true, style: 'opacity:1;transform:none;height:320px', attrs: 'onclick="return false"' })}</div></div>`;
 };
 
 function BasicsTab({ p }: { p: Project }) {
@@ -264,10 +265,28 @@ function BasicsTab({ p }: { p: Project }) {
         </div>
         {!p.cover && <Note kind="warn">Add a cover image — a project can't be published without one.</Note>}
       </Card>
+      <LogoCard p={p} upd={upd} />
       <Card title="Visibility">
         <Toggle on={p.status === 'published'} onChange={(v) => upd((x) => { x.status = v ? 'published' : 'draft'; })} label="Published" desc={p.status === 'published' ? 'Visible on the site after you publish' : 'Draft — hidden from the site'} />
       </Card>
     </FormLayout>
+  );
+}
+
+/** project logo: a small mark beside the title on the project card (and optionally the hero) */
+function LogoCard({ p, upd }: { p: Project; upd: (fn: (x: Project) => void, key?: string) => void }) {
+  const has = !!p.logo;
+  return (
+    <Card title="Logo" sub="A small mark shown beside the title on the project card. SVG or a transparent PNG works best.">
+      <MediaField value={p.logo ?? ''} onChange={(v) => upd((x) => { if (v) { x.logo = v; x.logoPosition ??= 'left'; x.logoSize ??= 'm'; x.logoHero ??= true; } else delete x.logo; })} meta={has ? undefined : 'No logo · drop an SVG or PNG, or browse'} />
+      {has && <>
+        <div class="row">
+          <SegField label="Position" value={p.logoPosition ?? 'left'} onChange={(v) => upd((x) => { x.logoPosition = v; })} options={[{ value: 'left', label: 'Beside title' }, { value: 'top', label: 'Above title' }]} />
+          <SegField label="Size" value={p.logoSize ?? 'm'} onChange={(v) => upd((x) => { x.logoSize = v; })} options={[{ value: 's', label: 'Small' }, { value: 'm', label: 'Medium' }, { value: 'l', label: 'Large' }]} />
+        </div>
+        <Toggle on={p.logoHero !== false} onChange={(v) => upd((x) => { x.logoHero = v; })} label="Show on the project page" desc="Beside the big title in the hero" />
+      </>}
+    </Card>
   );
 }
 

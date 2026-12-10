@@ -34,15 +34,17 @@ body { padding: var(--pad, 16px); min-height: 100%; }
 .ov-ins:hover, .ov-ins.is-on { opacity: 1; }
 .ov-ins i { flex: 1; height: 2px; border-radius: 1px; background: #50ecff; }
 .ov-ins button { transform: scale(var(--ovs, 1)); width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; background: #50ecff; color: #031417; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
-.ov-grip { transform: scale(var(--ovs, 1)); transform-origin: right center; width: 26px; height: 30px; display: grid; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; background: #1c1c21; color: #f2f2f0; cursor: grab; opacity: 0; transition: opacity .15s, background .15s; touch-action: none; }
-.ov-grip.is-hover, .ov-grip.is-hot { opacity: 1; }
-.ov-grip:hover { background: #50ecff; color: #031417; border-color: #50ecff; }
-.ov-bar button.drag { background: transparent; color: #031417; cursor: grab; touch-action: none; }
-.ov-bar button.drag:hover { background: rgba(3,20,23,.15); }
+.cms-editing .pp > [data-block] { cursor: grab; }
+.cms-editing .pp > [data-block] [contenteditable="true"] { cursor: text; }
 .cms-drag-on, .cms-drag-on * { cursor: grabbing !important; user-select: none !important; }
-.cms-drag-on .ov-ins, .cms-drag-on .ov-bar, .cms-drag-on .ov-grip { opacity: 0 !important; pointer-events: none; }
-.cms-dragging { opacity: .55; outline: calc(3px * var(--ovs, 1)) dashed #50ecff !important; outline-offset: 4px; background: rgba(80,236,255,.05); }
-.ov-dragchip { z-index: 70; pointer-events: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 9px; background: #50ecff; color: #031417; font: 600 12px 'Poppins', sans-serif; white-space: nowrap; box-shadow: 0 10px 30px rgba(0,0,0,.5); transform: scale(var(--ovs, 1)); transform-origin: top left; }
+.cms-drag-on .ov { opacity: 0 !important; pointer-events: none !important; }
+.pp.cms-lifting { position: relative; }
+/* the slot the picked-up block will land in: holds its exact size, shown as a soft outline */
+.cms-slot { outline: calc(2px * var(--ovs, 1)) dashed rgba(80,236,255,.75) !important; outline-offset: 2px; border-radius: 14px; background: rgba(80,236,255,.05) !important; box-shadow: none !important; }
+.cms-slot > *, .cms-slot::before, .cms-slot::after { visibility: hidden !important; }
+/* the picked-up block itself: a live copy of the real block that follows the pointer */
+.cms-lift { position: absolute !important; z-index: 80; margin: 0 !important; pointer-events: none !important; will-change: translate; transform-origin: 50% 0; opacity: 1 !important; border-radius: 14px; box-shadow: 0 28px 70px rgba(0,0,0,.6), 0 0 0 calc(2px * var(--ovs, 1)) #50ecff; }
+.cms-lift [contenteditable] { -webkit-user-modify: read-only; }
 .ov-ghost { z-index: 60; pointer-events: none; border-radius: 14px; background: rgba(80,236,255,.10); border: 2px solid #50ecff; box-shadow: 0 18px 50px rgba(0,0,0,.55); display: flex; align-items: flex-start; padding: 12px; }
 .ov-ghost span { padding: 5px 10px; border-radius: 8px; background: #50ecff; color: #031417; font: 600 12px 'Poppins', sans-serif; }
 .ov-drop { left: 0; right: 0; height: 4px; margin-top: -2px; border-radius: 2px; background: #50ecff; box-shadow: 0 0 0 4px rgba(80,236,255,.18); z-index: 59; pointer-events: none; }

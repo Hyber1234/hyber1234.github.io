@@ -1,8 +1,10 @@
 /**
  * Project page builder canvas: Desktop, Tablet and Phone previews side by side on a free
  * pan / zoom canvas, all rendering the same content live. Blocks are selected, edited inline,
- * and dragged with a live placement preview (the real layout reflows while you drag, in all
- * three previews), so the drop result is exactly what you saw.
+ * and moved by pressing and dragging the block itself: the real block is picked up and follows
+ * the pointer while the other blocks glide out of the way (FLIP, like Figma auto layout) in all
+ * three previews, so the drop lands exactly where the preview showed it. Clicking empty canvas
+ * deselects.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useStore, state, updateProject, undo, redo, toast } from '../store';
@@ -25,6 +27,9 @@ const GAP = 160;
 const PAD = 60;
 const LABEL_H = 56;
 const ZMIN = 0.08, ZMAX = 2;
+/** screen pixels the pointer must travel before a press on a block turns into a drag */
+const DRAG_THRESHOLD = 5;
+const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 
 const INLINE: Partial<Record<BlockType, [string, string, boolean?][]>> = {
   text: [['.blk-eyebrow', 'eyebrow'], ['.blk-heading', 'heading'], ['.blk-rich', 'body', true]],
@@ -46,7 +51,6 @@ const OV_ICONS: Record<string, string> = {
   show: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   del: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
-  grip: '<circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/>',
   bold: '<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>',
   italic: '<line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
@@ -92,6 +96,7 @@ export function Builder({ p }: { p: Project }) {
   const [docVer, setDocVer] = useState(0);
   const [zoomPct, setZoomPct] = useState(30);
   const [spaceDown, setSpaceDown] = useState(false);
+  const spaceDownRef = useRef(false); spaceDownRef.current = spaceDown;
   const [, setRerender] = useState(0);
   const canvasRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
@@ -101,6 +106,8 @@ export function Builder({ p }: { p: Project }) {
   const fitted = useRef(false);
   const editingDev = useRef<Dev | null>(null);
   const dragging = useRef(false);
+  /** swallow the click that follows a drag or pan, so it doesn't change the selection */
+  const suppressClick = useRef(0);
   const selRef = useRef(sel); selRef.current = sel;
   const activeRef = useRef(active); activeRef.current = active;
   const pRef = useRef(p); pRef.current = p;
@@ -197,13 +204,21 @@ export function Builder({ p }: { p: Project }) {
   }, [heights]);
 
   /** drag-to-pan using screen coordinates (works for drags that start inside a preview too) */
-  const startPan = (e: PointerEvent, target: Element) => {
+  const startPan = (e: PointerEvent, target: Element, onClick?: () => void) => {
     e.preventDefault();
     let lx = e.screenX, ly = e.screenY;
+    const sx = e.screenX, sy = e.screenY;
+    let moved = false;
     target.setPointerCapture?.(e.pointerId);
     canvasRef.current?.classList.add('is-panning');
-    const mv = (ev: PointerEvent) => { pan(ev.screenX - lx, ev.screenY - ly); lx = ev.screenX; ly = ev.screenY; };
-    const up = () => {
+    const mv = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.screenX - sx, ev.screenY - sy) > 3) moved = true;
+      pan(ev.screenX - lx, ev.screenY - ly); lx = ev.screenX; ly = ev.screenY;
+    };
+    const up = (ev: Event) => {
+      // a press that didn't move is a click on empty space
+      if (!moved && ev.type === 'pointerup' && onClick) onClick();
+      if (moved) suppressClick.current = performance.now();
       target.removeEventListener('pointermove', mv as EventListener);
       target.removeEventListener('pointerup', up);
       target.removeEventListener('pointercancel', up);
@@ -219,7 +234,8 @@ export function Builder({ p }: { p: Project }) {
     // empty canvas, the gaps between previews and the preview labels pan; middle button pans anywhere
     if (e.button === 1 || (e.button === 0 && (spaceDown || t === canvasRef.current || t === worldRef.current || t.closest('.bdev__label') || t.classList.contains('bdev') || t.classList.contains('bshield')))) {
       setMenu(null);
-      startPan(e, t.closest('.bshield') ?? canvasRef.current!);
+      const empty = e.button === 0 && !spaceDown && !t.closest('.bdev__chip');
+      startPan(e, t.closest('.bshield') ?? canvasRef.current!, empty ? () => setSel(null) : undefined);
     }
   };
   useEffect(() => {
@@ -294,9 +310,13 @@ export function Builder({ p }: { p: Project }) {
     doc.addEventListener('pointerdown', (e) => {
       if (e.button === 1) { startPan(e, doc.documentElement); return; }
       if (activeRef.current !== d) setActive(d);
+      if (e.button === 0 && !e.altKey) armDrag(d, doc, e);
     }, true);
+    // images and links inside blocks must not start the browser's own drag
+    doc.addEventListener('dragstart', (e) => e.preventDefault());
     doc.addEventListener('click', (e) => {
       const t = e.target as Element;
+      if (performance.now() - suppressClick.current < 350) { e.stopPropagation(); return; }
       if (t.closest('.ov')) return;
       const blk = t.closest<HTMLElement>('[data-block]');
       const ps = t.closest<HTMLElement>('[data-pseudo]');
@@ -314,17 +334,11 @@ export function Builder({ p }: { p: Project }) {
       const { r, rect } = ratioOf(d);
       onWheelAtRef.current(e, rect.left + e.clientX * r, rect.top + e.clientY * r);
     }, { passive: false });
-    doc.addEventListener('mouseover', (ev) => {
-      if (dragging.current) return;
-      const t = ev.target as Element;
-      const id = t.closest?.<HTMLElement>('[data-block]')?.dataset.block ?? t.closest?.<HTMLElement>('[data-grip]')?.dataset.grip;
-      doc.querySelectorAll<HTMLElement>('.ov-grip').forEach((g) => g.classList.toggle('is-hover', g.dataset.grip === id));
-    });
     doc.addEventListener('selectionchange', () => { const s2 = doc.getSelection(); if (!s2 || s2.isCollapsed) doc.querySelectorAll('.ov-rich').forEach((x) => x.remove()); });
   };
   const onWheelAtRef = useRef(onWheelAt); onWheelAtRef.current = onWheelAt;
 
-  /** selection outline, toolbar, insert points, drag handles and inline editing in one preview */
+  /** selection outline, toolbar, insert points and inline editing in one preview */
   const decorate = (doc: Document, d: Dev) => {
     const root = doc.getElementById('root')!;
     root.querySelectorAll('.ov').forEach((e) => e.remove());
@@ -355,22 +369,6 @@ export function Builder({ p }: { p: Project }) {
       });
       root.append(ins);
     }
-    // a drag handle beside every block (shown on hover / for the selected block)
-    els.forEach((el) => {
-      const er = el.getBoundingClientRect();
-      const g = doc.createElement('button');
-      g.type = 'button';
-      g.className = 'ov ov-grip' + (el.dataset.block === sid ? ' is-hot' : '');
-      g.dataset.grip = el.dataset.block!;
-      g.title = 'Drag to move this block';
-      g.setAttribute('aria-label', 'Drag to move this block');
-      g.style.top = `${er.top - rr.top + Math.max(4, Math.min(er.height / 2 - 15, 40))}px`;
-      g.style.left = `${Math.max(2, er.left - rr.left - 34)}px`;
-      g.innerHTML = SVG(OV_ICONS.grip);
-      g.addEventListener('pointerdown', (e) => startDrag(d, el.dataset.block!, e));
-      g.addEventListener('click', (e) => e.stopPropagation());
-      root.append(g);
-    });
     if (!target) return;
     target.classList.add('is-sel');
     const r = target.getBoundingClientRect();
@@ -383,9 +381,8 @@ export function Builder({ p }: { p: Project }) {
         bar.style.top = `${Math.max(0, r.top - rr.top - 34)}px`;
         bar.style.left = `${r.left - rr.left + 12}px`;
         const i = idx(b.id);
-        bar.innerHTML = `<button type="button" data-act="drag" class="drag" title="Drag to move">${SVG(OV_ICONS.grip)}</button><b>${esc(META[b.type].label)}</b>` + [['up', 'Move up (⌘↑)', i === 0], ['down', 'Move down (⌘↓)', i === pRef.current.blocks.length - 1], ['copy', 'Duplicate (⌘D)'], [b.common.hidden ? 'show' : 'hide', b.common.hidden ? 'Show on the site' : 'Hide from the site'], ['del', 'Delete (⌫)']]
+        bar.innerHTML = `<b>${esc(META[b.type].label)}</b>` + [['up', 'Move up (⌘↑)', i === 0], ['down', 'Move down (⌘↓)', i === pRef.current.blocks.length - 1], ['copy', 'Duplicate (⌘D)'], [b.common.hidden ? 'show' : 'hide', b.common.hidden ? 'Show on the site' : 'Hide from the site'], ['del', 'Delete (⌫)']]
           .map(([k, t, dis]) => `<button type="button" data-act="${k}" title="${t}"${dis ? ' disabled style="opacity:.35"' : ''}${k === 'del' ? ' class="danger"' : ''}>${SVG(OV_ICONS[k as string])}</button>`).join('');
-        bar.querySelector<HTMLElement>('[data-act="drag"]')!.addEventListener('pointerdown', (e) => startDrag(d, b.id, e));
         bar.addEventListener('click', (e) => {
           e.stopPropagation();
           const act = (e.target as Element).closest<HTMLElement>('button')?.dataset.act;
@@ -443,99 +440,172 @@ export function Builder({ p }: { p: Project }) {
     root.append(bar);
   };
 
-  /* ================================================================ drag with live placement preview */
-  const startDrag = (d: Dev, id: string, e: PointerEvent) => {
-    const doc = docs.current[d];
-    if (!doc || e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const root = doc.getElementById('root')!;
-    const art = root.querySelector<HTMLElement>('.pp');
+  /* ================================================================ drag: pick up the real block */
+  /** layout position (ignores running transforms), in the preview document's coordinates */
+  const layoutTop = (el: HTMLElement) => { let t = 0; for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) t += e.offsetTop; return t; };
+  const layoutLeft = (el: HTMLElement) => { let l = 0; for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) l += e.offsetLeft; return l; };
+  const toScreen = (d: Dev, x: number, y: number) => { const { r, rect } = ratioOf(d); return { x: rect.left + x * r, y: rect.top + y * r }; };
+  const toDoc = (d: Dev, sx: number, sy: number) => { const { r, rect } = ratioOf(d); return { x: (sx - rect.left) / r, y: (sy - rect.top) / r }; };
+
+  /** a press on a block: becomes a drag once the pointer travels a few pixels, otherwise it stays a click */
+  const armDrag = (d: Dev, doc: Document, e: PointerEvent) => {
+    if (dragging.current || spaceDownRef.current) return;
+    const t = e.target as Element;
+    const src = t.closest<HTMLElement>('.pp > [data-block]');
+    if (!src || t.closest('.ov, button, input, textarea, select, .blk-cmp')) return;
+    const editable = t.closest<HTMLElement>('[contenteditable="true"]');
+    // text you're already editing keeps normal text selection
+    if (editable && doc.activeElement === editable) return;
+    if (!editable) e.preventDefault(); // no text selection / focus change while pressing a block
+    const start = toScreen(d, e.clientX, e.clientY);
+    // no pointer capture yet: capturing here would retarget the click to <html> and break selection
+    const html = doc.documentElement;
+    const mv = (ev: PointerEvent) => {
+      const p = toScreen(d, ev.clientX, ev.clientY);
+      if (Math.hypot(p.x - start.x, p.y - start.y) < DRAG_THRESHOLD) return;
+      done();
+      if (editable) { editable.blur(); doc.getSelection()?.removeAllRanges(); }
+      beginDrag(d, doc, src.dataset.block!, ev, { x: e.clientX, y: e.clientY });
+    };
+    const done = () => { html.removeEventListener('pointermove', mv); html.removeEventListener('pointerup', done); html.removeEventListener('pointercancel', done); };
+    html.addEventListener('pointermove', mv);
+    html.addEventListener('pointerup', done);
+    html.addEventListener('pointercancel', done);
+  };
+
+  /** FLIP: move DOM nodes, then animate every block from where it was to where it is now */
+  const flip = (art: HTMLElement, mutate: () => void) => {
+    const kids = Array.from(art.children).filter((c): c is HTMLElement => c instanceof HTMLElement && !c.classList.contains('cms-lift'));
+    const first = new Map(kids.map((k) => [k, k.getBoundingClientRect().top]));
+    kids.forEach((k) => k.getAnimations().forEach((a) => a.cancel()));
+    mutate();
+    for (const k of kids) {
+      const dy = (first.get(k) ?? 0) - k.getBoundingClientRect().top;
+      if (Math.abs(dy) < 0.5) continue;
+      // `translate`, not `transform`: the preview pins revealed blocks to transform: none !important
+      k.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration: 260, easing: EASE });
+    }
+  };
+
+  const beginDrag = (d: Dev, doc: Document, id: string, ev: PointerEvent, press: { x: number; y: number }) => {
+    const art = doc.querySelector<HTMLElement>('#root .pp');
     const src = art?.querySelector<HTMLElement>(`:scope > [data-block="${id}"]`);
     if (!art || !src) return;
-    const handle = e.currentTarget as HTMLElement;
-    handle.setPointerCapture(e.pointerId);
     dragging.current = true;
+    setMenu(null);
     const blk = pRef.current.blocks.find((b) => b.id === id)!;
     const allDocs = DEVS.map((dv) => docs.current[dv.id]).filter(Boolean) as Document[];
+    const startOrder = Array.from(art.querySelectorAll<HTMLElement>(':scope > [data-block]')).map((el) => el.dataset.block!);
     for (const dd of allDocs) {
       dd.body.classList.add('cms-drag-on');
-      dd.querySelector(`.pp > [data-block="${id}"]`)?.classList.add('cms-dragging');
+      dd.querySelectorAll('.is-sel').forEach((x) => x.classList.remove('is-sel'));
+      dd.querySelector('.pp > [data-block="' + id + '"]')?.classList.add('cms-slot');
+      (dd.activeElement as HTMLElement | null)?.blur?.();
     }
-    // floating chip that follows the pointer
-    const chip = doc.createElement('div');
-    chip.className = 'ov ov-dragchip';
-    chip.innerHTML = `${SVG(OV_ICONS.grip)}<span>${esc(blockLabel(blk))}</span>`;
-    root.append(chip);
-    const { r: r0, rect: f0 } = ratioOf(d);
-    let screenY = f0.top + e.clientY * r0, screenX = f0.left + e.clientX * r0, raf = 0;
-    const startOrder = Array.from(art.querySelectorAll<HTMLElement>(':scope > [data-block]')).map((el) => el.dataset.block!);
-    /** move the block (in every preview) so the layout shows exactly where it will land */
-    const reorder = (y: number) => {
+    // the picked-up block: a copy of the real block, same width and content, following the pointer
+    art.classList.add('cms-lifting');
+    const lift = src.cloneNode(true) as HTMLElement;
+    lift.classList.remove('cms-slot', 'is-sel');
+    lift.classList.add('cms-lift');
+    lift.removeAttribute('data-block');
+    lift.querySelectorAll('[contenteditable]').forEach((x) => x.removeAttribute('contenteditable'));
+    const artTop = layoutTop(art), artLeft = layoutLeft(art);
+    const srcTop = layoutTop(src), srcLeft = layoutLeft(src);
+    const grab = { x: press.x - srcLeft, y: press.y - srcTop };
+    lift.style.width = `${src.offsetWidth}px`;
+    lift.style.height = `${src.offsetHeight}px`;
+    lift.style.left = '0px';
+    lift.style.top = '0px';
+    art.append(lift);
+    let px = ev.clientX, py = ev.clientY;
+    const pos = () => ({ x: px - grab.x - artLeft, y: py - grab.y - artTop });
+    const setLift = () => { const p = pos(); lift.style.translate = `${p.x}px ${p.y}px`; };
+    setLift();
+    lift.style.scale = '1.02';
+    lift.animate([{ scale: '1', boxShadow: '0 0 0 rgba(0,0,0,0)' }, { scale: '1.02' }], { duration: 180, easing: EASE });
+
+    /** where the block would land for a pointer at y (layout positions, so animations don't jitter it) */
+    const reorder = () => {
       const others = Array.from(art.querySelectorAll<HTMLElement>(':scope > [data-block]')).filter((el) => el !== src && el.offsetParent !== null);
       let i = 0;
-      for (const el of others) { const r = el.getBoundingClientRect(); if (y > r.top + r.height / 2) i++; }
-      const before = others[i] ?? null;
-      const wantBefore = before ? before.dataset.block! : null;
-      const cur = (() => { let n = src.nextElementSibling as HTMLElement | null; while (n && (!n.dataset.block || n.offsetParent === null)) n = n.nextElementSibling as HTMLElement | null; return n?.dataset.block ?? null; })();
-      if (cur === wantBefore) return;
+      for (const el of others) if (py > layoutTop(el) + el.offsetHeight / 2) i++;
+      const wantBefore = others[i]?.dataset.block ?? null;
+      let n = src.nextElementSibling as HTMLElement | null;
+      while (n && (!n.dataset.block || n.offsetParent === null)) n = n.nextElementSibling as HTMLElement | null;
+      if ((n?.dataset.block ?? null) === wantBefore) return;
       for (const dd of allDocs) {
-        const a = dd.querySelector<HTMLElement>('.pp');
+        const a = dd.querySelector<HTMLElement>('#root .pp');
         const me = a?.querySelector<HTMLElement>(`:scope > [data-block="${id}"]`);
         if (!a || !me) continue;
-        const ref = wantBefore ? a.querySelector<HTMLElement>(`:scope > [data-block="${wantBefore}"]`) : (Array.from(a.querySelectorAll<HTMLElement>(':scope > [data-block]')).pop()?.nextElementSibling ?? null);
+        const ref = wantBefore ? a.querySelector<HTMLElement>(`:scope > [data-block="${wantBefore}"]`) : (Array.from(a.querySelectorAll<HTMLElement>(':scope > [data-block]')).pop()?.nextElementSibling as HTMLElement | null ?? null);
         if (ref === me) continue;
-        a.insertBefore(me, wantBefore ? ref : (ref as HTMLElement | null));
+        flip(a, () => a.insertBefore(me, ref));
       }
     };
-    const place = () => {
-      const { r, rect } = ratioOf(d);
-      const y = (screenY - rect.top) / r, x = (screenX - rect.left) / r;
-      const rt = root.getBoundingClientRect();
-      chip.style.top = `${y - rt.top + 14}px`;
-      chip.style.left = `${x - rt.left + 14}px`;
-      reorder(y);
-    };
+    let sx = toScreen(d, px, py).x, sy = toScreen(d, px, py).y, raf = 0;
+    const place = () => { const p = toDoc(d, sx, sy); px = p.x; py = p.y; setLift(); reorder(); };
     // pan the canvas while the pointer rests near its edges
     const tick = () => {
       const c = canvasRef.current?.getBoundingClientRect();
       if (c) {
         const edge = 60;
-        const vy = screenY < c.top + edge ? (c.top + edge - screenY) / 3 : screenY > c.bottom - edge ? -(screenY - c.bottom + edge) / 3 : 0;
-        const vx = screenX < c.left + edge ? (c.left + edge - screenX) / 3 : screenX > c.right - edge ? -(screenX - c.right + edge) / 3 : 0;
+        const vy = sy < c.top + edge ? (c.top + edge - sy) / 3 : sy > c.bottom - edge ? -(sy - c.bottom + edge) / 3 : 0;
+        const vx = sx < c.left + edge ? (c.left + edge - sx) / 3 : sx > c.right - edge ? -(sx - c.right + edge) / 3 : 0;
         if (vx || vy) { pan(vx, vy); place(); }
       }
       raf = requestAnimationFrame(tick);
     };
+    const html = doc.documentElement;
+    const onMove = (e: PointerEvent) => { const s2 = toScreen(d, e.clientX, e.clientY); sx = s2.x; sy = s2.y; place(); };
+    const cleanup = () => {
+      lift.remove();
+      art.classList.remove('cms-lifting');
+      for (const dd of allDocs) { dd.body.classList.remove('cms-drag-on'); dd.querySelectorAll('.cms-slot').forEach((x) => x.classList.remove('cms-slot')); }
+      dragging.current = false;
+      suppressClick.current = performance.now();
+    };
     const finish = (commit: boolean) => {
       cancelAnimationFrame(raf);
-      handle.removeEventListener('pointermove', onMove);
-      handle.removeEventListener('pointerup', onUp);
-      handle.removeEventListener('pointercancel', onCancel);
+      html.removeEventListener('pointermove', onMove);
+      html.removeEventListener('pointerup', onUp);
+      html.removeEventListener('pointercancel', onCancel);
       doc.removeEventListener('keydown', onEsc, true);
-      chip.remove();
+      window.removeEventListener('keydown', onEsc, true);
       const order = Array.from(art.querySelectorAll<HTMLElement>(':scope > [data-block]')).map((el) => el.dataset.block!);
-      for (const dd of allDocs) { dd.body.classList.remove('cms-drag-on'); dd.querySelector('.cms-dragging')?.classList.remove('cms-dragging'); }
-      dragging.current = false;
-      setSel(id);
       const changed = order.join() !== startOrder.join();
-      if (commit && changed) {
-        // commit exactly the order the previews show
-        editBlocks((bs) => { bs.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); });
-        toast(`Moved “${blockLabel(blk)}”.`, 'ok', { label: 'Undo', run: undo });
-      } else {
-        for (const dv of DEVS) { const r = docs.current[dv.id]?.getElementById('root'); if (r) r.dataset.html = ''; }
-        paintRef.current();
+      if (!commit) {
+        // put everything back where it was, animated, then repaint from the data
+        for (const dd of allDocs) {
+          const a = dd.querySelector<HTMLElement>('#root .pp');
+          if (!a) continue;
+          flip(a, () => { const els = startOrder.map((k) => a.querySelector<HTMLElement>(`:scope > [data-block="${k}"]`)).filter(Boolean) as HTMLElement[]; const after = els[els.length - 1]?.nextElementSibling ?? null; els.forEach((el) => a.insertBefore(el, after)); });
+        }
       }
+      // glide the picked-up block into its slot, then hand over to the real layout
+      const slotX = layoutLeft(src) - artLeft, slotY = layoutTop(src) - artTop;
+      const land = lift.animate([{ translate: lift.style.translate, scale: '1.02' }, { translate: `${slotX}px ${slotY}px`, scale: '1' }], { duration: 220, easing: EASE, fill: 'forwards' });
+      land.onfinish = () => {
+        cleanup();
+        setSel(id);
+        if (commit && changed) {
+          // commit exactly the order the previews show
+          editBlocks((bs) => { bs.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); });
+          toast(`Moved “${blockLabel(blk)}”.`, 'ok', { label: 'Undo', run: undo });
+        } else {
+          for (const dv of DEVS) { const r = docs.current[dv.id]?.getElementById('root'); if (r) r.dataset.html = ''; }
+          paintRef.current();
+        }
+      };
     };
-    const onMove = (ev: PointerEvent) => { const { r, rect } = ratioOf(d); screenY = rect.top + ev.clientY * r; screenX = rect.left + ev.clientX * r; place(); };
     const onUp = () => finish(true);
     const onCancel = () => finish(false);
-    const onEsc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); finish(false); } };
-    handle.addEventListener('pointermove', onMove);
-    handle.addEventListener('pointerup', onUp);
-    handle.addEventListener('pointercancel', onCancel);
+    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); finish(false); } };
+    try { html.setPointerCapture(ev.pointerId); } catch { /* not capturable */ }
+    html.addEventListener('pointermove', onMove);
+    html.addEventListener('pointerup', onUp);
+    html.addEventListener('pointercancel', onCancel);
     doc.addEventListener('keydown', onEsc, true);
+    window.addEventListener('keydown', onEsc, true);
     place();
     raf = requestAnimationFrame(tick);
   };
@@ -591,7 +661,7 @@ export function Builder({ p }: { p: Project }) {
         <div class="grow" />
         <div class="card" style={{ padding: '12px', gap: '6px', background: '#ffffff06' }}>
           <b style={{ fontSize: '12px' }}>Canvas</b>
-          <span class="small faint" style={{ lineHeight: 1.7 }}>Drag empty space to pan · wheel or pinch to zoom · <span class="kbd">Space</span> + drag pans anywhere · <span class="kbd">⌘0</span> fit<br /><span class="kbd">/</span> add block · <span class="kbd">⌘D</span> duplicate · <span class="kbd">⌫</span> delete</span>
+          <span class="small faint" style={{ lineHeight: 1.7 }}>Drag a block to move it · click empty space to deselect · drag empty space to pan · wheel or pinch to zoom · <span class="kbd">Space</span> + drag pans anywhere · <span class="kbd">⌘0</span> fit · <span class="kbd">Esc</span> cancels a drag<br /><span class="kbd">/</span> add block · <span class="kbd">⌘D</span> duplicate · <span class="kbd">⌫</span> delete</span>
         </div>
       </aside>
       <div class={`bcanvas ${spaceDown ? 'is-space' : ''}`} ref={canvasRef} onPointerDown={onCanvasDown as never}>
