@@ -390,7 +390,7 @@
     "title": "CS2DLE",
     "year": "2025",
     "status": "published",
-    "homeCover": false,
+    "homeCover": true,
     "cover": "/media/cs2dle-cover.webp",
     "coverFocus": "50% 50%",
     "tags": [
@@ -483,7 +483,7 @@
     "title": "Appy",
     "year": "2024",
     "status": "published",
-    "homeCover": true,
+    "homeCover": false,
     "cover": "/media/appy-cover.webp",
     "coverFocus": "50% 50%",
     "tags": [
