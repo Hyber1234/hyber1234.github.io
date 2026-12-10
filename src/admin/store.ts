@@ -86,7 +86,7 @@ export function toast(text: string, kind: Toast['kind'] = 'ok', action?: Toast['
   const t = { id: ++toastId, kind, text, action };
   state.toasts = [...state.toasts, t];
   emit();
-  setTimeout(() => { state.toasts = state.toasts.filter((x) => x.id !== t.id); emit(); }, kind === 'err' ? 7000 : 4000);
+  setTimeout(() => { state.toasts = state.toasts.filter((x) => x.id !== t.id); emit(); }, kind === 'err' ? 7000 : action && text.length > 80 ? 15000 : 4000);
 }
 export const errText = (e: unknown) => (e instanceof GitHubError || e instanceof Error ? e.message : String(e));
 
@@ -164,8 +164,22 @@ export async function load() {
     state.remote = { site, projects, siteSha: sf.sha, projectsSha: pf.sha, loadedAt: Date.now() };
     state.repoMedia = media.filter((m) => m.type === 'file').map((m) => ({ name: m.name, path: m.path, size: m.size, url: `/media/${m.name}` }));
     // restore the autosaved draft (if it was based on this or an older version, keep it)
-    let saved: { site: Site; projects: Project[]; deletions: string[]; savedAt: number } | null = null;
+    let saved: SavedDraft | null = null;
     try { saved = JSON.parse(localStorage.getItem(draftKey(state.session)) || 'null'); } catch { /* none */ }
+    // A draft saved on top of an older version of the content (published since — from the
+    // CMS in another browser, or by a commit) would hide those changes. Load what's published
+    // instead and set the old draft aside, restorable from the toast.
+    if (saved && (saved.base?.siteSha !== sf.sha || saved.base?.projectsSha !== pf.sha)) {
+      if (same(saved.site, site) && same(saved.projects, projects) && !saved.deletions?.length) saved = null;
+      else {
+        const stale = saved;
+        const bk = `cms-draft-backup:${state.session.repo}:${state.session.branch}`;
+        try { localStorage.setItem(bk, JSON.stringify(stale)); } catch { /* storage full */ }
+        localStorage.removeItem(draftKey(state.session));
+        saved = null;
+        setTimeout(() => toast('The site changed since your last unpublished edits, so the CMS loaded the latest published content. Your older draft was set aside.', 'info', { label: 'Restore old draft', run: () => restoreDraft(stale) }), 600);
+      }
+    }
     state.draft = saved ? { site: saved.site, projects: saved.projects } : clone({ site, projects });
     state.deletions = saved?.deletions ?? [];
     state.savedAt = saved?.savedAt ?? 0;
@@ -191,14 +205,26 @@ function persist() {
     if (!state.session || !state.draft) return;
     state.savedAt = Date.now();
     try {
-      localStorage.setItem(draftKey(state.session), JSON.stringify({ ...state.draft, deletions: state.deletions, savedAt: state.savedAt }));
+      localStorage.setItem(draftKey(state.session), JSON.stringify(draftRecord()));
     } catch {
       toast('Could not autosave — browser storage is full.', 'err');
     }
     emit();
   }, 400);
 }
-export function saveNow() { persist(); clearTimeout(saveTimer); if (state.session && state.draft) { state.savedAt = Date.now(); localStorage.setItem(draftKey(state.session), JSON.stringify({ ...state.draft, deletions: state.deletions, savedAt: state.savedAt })); emit(); } }
+export function saveNow() { persist(); clearTimeout(saveTimer); if (state.session && state.draft) { state.savedAt = Date.now(); localStorage.setItem(draftKey(state.session), JSON.stringify(draftRecord())); emit(); } }
+/** what the autosave stores: the draft plus the published version it was made on top of */
+type SavedDraft = { site: Site; projects: Project[]; deletions: string[]; savedAt: number; base?: { siteSha: string; projectsSha: string } };
+const draftRecord = (): SavedDraft => ({ ...state.draft!, deletions: state.deletions, savedAt: state.savedAt, base: { siteSha: state.remote?.siteSha ?? '', projectsSha: state.remote?.projectsSha ?? '' } });
+/** bring back a draft that was set aside because the published content had moved on */
+export function restoreDraft(d: SavedDraft) {
+  if (!state.session) return;
+  state.past = state.draft ? [...state.past, clone(state.draft)] : state.past;
+  state.draft = { site: d.site, projects: d.projects };
+  state.deletions = d.deletions ?? [];
+  saveNow();
+  toast('Old draft restored. Publishing it will replace the newer published content.', 'info');
+}
 
 let lastKey = '', lastAt = 0;
 /** mutate the draft; edits with the same key within a second merge into one undo step */
