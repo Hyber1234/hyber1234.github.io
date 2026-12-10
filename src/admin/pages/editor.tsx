@@ -7,7 +7,8 @@ import { I, Btn, Card, Field, Text, Area, Seg, SegField, Toggle, Slider, MediaFi
 import { nav, siteUrl, PublishButton, ChangesStatus } from '../app';
 import { CATALOG, META, newBlock, blockLabel, blockKind } from '../blocks-def';
 import { BlockSettings, SharedSettings, makeSetter, setPath, getPath } from '../blocks-ui';
-import { useFrame, MiniFrame, DEVICES, type Device } from '../frame';
+import { MiniFrame, DEVICES, type Device } from '../frame';
+import { Builder, DEVS, visibleOn, type Dev } from './builder';
 import { DeleteProjectDialog, newId } from './dialogs';
 import { projectStatus, isLive } from './projects';
 
@@ -17,7 +18,6 @@ type Tab = 'basics' | 'content' | 'display' | 'seo';
 export function Editor({ slug, tab }: { slug: string; tab: Tab }) {
   const s = useStore();
   const p = s.draft!.projects.find((x) => x.slug === slug);
-  const [device, setDevice] = useState<Device>('desktop');
   const [del, setDel] = useState(false);
   const [preview, setPreview] = useState(false);
   if (!p) return (
@@ -36,7 +36,6 @@ export function Editor({ slug, tab }: { slug: string; tab: Tab }) {
         <Pill kind={st.kind}>{st.label}</Pill>
         <Seg value={tab} onChange={(t) => nav(`/projects/${p.slug}/${t}`)} options={[{ value: 'basics', label: 'Basics' }, { value: 'content', label: 'Content' }, { value: 'display', label: 'Display' }, { value: 'seo', label: 'SEO & sharing' }]} />
         <span class="grow" />
-        {tab === 'content' && <Seg value={device} onChange={setDevice} options={[{ value: 'desktop', icon: 'monitor', title: 'Desktop (1440)' }, { value: 'tablet', icon: 'tablet', title: 'Tablet (834)' }, { value: 'phone', icon: 'smartphone', title: 'Phone (390)' }]} />}
         <Btn icon="undo-2" title="Undo (⌘Z)" disabled={!s.past.length} onClick={undo} />
         <Btn icon="redo-2" title="Redo (⇧⌘Z)" disabled={!s.future.length} onClick={redo} />
         <span class="small faint" style={{ minWidth: '70px' }}>{s.savedAt ? `Saved ${ago(s.savedAt)}` : 'Autosave on'}</span>
@@ -46,7 +45,7 @@ export function Editor({ slug, tab }: { slug: string; tab: Tab }) {
         <ChangesStatus />
         <PublishButton />
       </div>
-      {tab === 'content' && <Builder p={p} device={device} />}
+      {tab === 'content' && <Builder p={p} />}
       {tab === 'basics' && <BasicsTab p={p} />}
       {tab === 'display' && <DisplayTab p={p} />}
       {tab === 'seo' && <SeoTab p={p} />}
@@ -78,404 +77,20 @@ function PreviewOverlay({ p, onClose }: { p: Project; onClose: () => void }) {
   );
 }
 
-/* ======================================================================== builder */
-const INLINE: Partial<Record<BlockType, [string, string, boolean?][]>> = {
-  text: [['.blk-eyebrow', 'eyebrow'], ['.blk-heading', 'heading'], ['.blk-rich', 'body', true]],
-  imageText: [['.blk-eyebrow', 'eyebrow'], ['.blk-heading', 'heading'], ['.blk-rich', 'body', true]],
-  quote: [['blockquote', 'text'], ['figcaption strong', 'name'], ['figcaption span span', 'role']],
-  list: [['.blk-list__txt strong', 'items.#.title'], ['.blk-list__txt span', 'items.#.desc']],
-  carousel: [['.blk-eyebrow', 'eyebrow']],
-  timeline: [['.blk-eyebrow', 'eyebrow'], ['.blk-tl__when', 'steps.#.label'], ['.blk-tl__step strong', 'steps.#.title'], ['.blk-tl__text', 'steps.#.text']],
-  stats: [['.blk-eyebrow', 'eyebrow'], ['.blk-stat__v', 'items.#.value'], ['.blk-stat__l', 'items.#.label']],
-  image: [['figcaption', 'caption']],
-  gif: [['figcaption', 'caption']],
-};
-const CLIP_KEY = 'cms-clipboard';
-const SVG = (d: string) => `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const OV_ICONS: Record<string, string> = {
-  up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>', down: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
-  copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
-  hide: '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/>',
-  show: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
-  del: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
-  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
-  grip: '<circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/>', bold: '<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>',
-  italic: '<line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/>',
-  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
-  mark: '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
-};
-
-function Builder({ p, device }: { p: Project; device: Device }) {
-  const s = useStore();
-  const [sel, setSel] = useState<string | null>(p.blocks[0]?.id ?? null);
-  const [menu, setMenu] = useState<{ index: number; x: number; y: number } | null>(null);
-  const [drag, setDrag] = useState<string | null>(null);
-  const [over, setOver] = useState<{ id: string; pos: 'top' | 'bottom' } | null>(null);
-  const canvasRef = useRef<HTMLDivElement>(null);
-  const [avail, setAvail] = useState(900);
-  useLayoutEffect(() => {
-    const el = canvasRef.current!;
-    const ro = new ResizeObserver(() => setAvail(el.clientWidth - 80));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const width = DEVICES[device];
-  const { ref, doc, h, scale } = useFrame(s.draft!.site, width, avail);
-  const editing = useRef(false);
-  const selRef = useRef(sel); selRef.current = sel;
-  const pRef = useRef(p); pRef.current = p;
-
-  const blocks = p.blocks;
-  const selBlock = blocks.find((b) => b.id === sel) ?? null;
-  const idx = (id: string) => pRef.current.blocks.findIndex((b) => b.id === id);
-  const editBlocks = (fn: (b: Block[]) => void) => updateProject(p.slug, (x) => fn(x.blocks));
-  const move = (id: string, d: number) => editBlocks((bs) => { const i = bs.findIndex((b) => b.id === id); const j = i + d; if (i < 0 || j < 0 || j >= bs.length) return; [bs[i], bs[j]] = [bs[j], bs[i]]; });
-  const dup = (id: string) => { const nid = newId(); editBlocks((bs) => { const i = bs.findIndex((b) => b.id === id); const c = JSON.parse(JSON.stringify(bs[i])); c.id = nid; bs.splice(i + 1, 0, c); }); setSel(nid); toast('Block duplicated.'); };
-  const remove = (id: string) => { const i = idx(id); editBlocks((bs) => { bs.splice(bs.findIndex((b) => b.id === id), 1); }); setSel(pRef.current.blocks[i + 1]?.id ?? pRef.current.blocks[i - 1]?.id ?? null); toast('Block deleted.', 'ok', { label: 'Undo', run: undo }); };
-  const toggleHide = (id: string) => editBlocks((bs) => { const b = bs.find((x) => x.id === id); if (b) b.common.hidden = !b.common.hidden; });
-  const insert = (type: BlockType, at: number) => { const b = newBlock(type); editBlocks((bs) => { bs.splice(at, 0, b); }); setSel(b.id); setMenu(null); };
-  const openMenuAt = (index: number, x: number, y: number) => setMenu({ index, x: Math.min(x, innerWidth - 500), y: Math.min(y, innerHeight - 420) });
-
-  /* ---- render into the frame ---- */
-  const html = useMemo(() => renderArticle(p, publishedList(p), {
-    blockHtml: (b) => (b.common.hidden ? renderBlock({ ...b, common: { ...b.common, hidden: false } } as Block).replace('class="blk ', 'class="cms-hidden-ph blk ') : renderBlock(b)),
-  }), [p, s.uploads]);
-  const paint = () => {
-    if (!doc || editing.current || doc.body.classList.contains('cms-drag-on')) return;
-    const root = doc.getElementById('root')!;
-    if (root.dataset.html !== html) {
-      root.innerHTML = `<article class="pp cms-editing">${html}</article>`;
-      root.dataset.html = html;
-      root.querySelector('.pp-hero')?.setAttribute('data-pseudo', 'hero');
-      root.querySelector('.pp-overview')?.setAttribute('data-pseudo', 'overview');
-      root.querySelector('.pp-next')?.setAttribute('data-pseudo', 'next');
-      root.querySelectorAll('a').forEach((a) => a.addEventListener('click', (e) => e.preventDefault()));
-    }
-    decorate();
-  };
-  // repaint after every render (cheap when nothing changed; skipped while typing on the canvas)
-  const paintRef = useRef(paint); paintRef.current = paint;
-  useEffect(() => { paint(); });
-  useEffect(() => {
-    if (!doc) return;
-    let t = 0;
-    const imgs = () => { clearTimeout(t); t = window.setTimeout(() => paintRef.current(), 60); };
-    doc.addEventListener('load', imgs, true);
-    return () => doc.removeEventListener('load', imgs, true);
-  }, [doc]);
-
-  /** drag a block on the canvas: a ghost follows the pointer, a line shows where it will land,
-      the canvas auto-scrolls near its edges, Escape cancels */
-  const startDrag = (id: string, e: PointerEvent) => {
-    if (!doc || e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const root = doc.getElementById('root')!;
-    const art = root.querySelector<HTMLElement>('.pp');
-    const src = art?.querySelector<HTMLElement>(`:scope > [data-block="${id}"]`);
-    if (!art || !src) return;
-    const handle = e.currentTarget as HTMLElement;
-    handle.setPointerCapture(e.pointerId);
-    const rt = () => root.getBoundingClientRect();
-    const sr = src.getBoundingClientRect();
-    const offY = Math.min(e.clientY - sr.top, 110);
-    src.classList.add('cms-dragging');
-    doc.body.classList.add('cms-drag-on');
-    const ghost = doc.createElement('div');
-    ghost.className = 'ov ov-ghost';
-    ghost.style.left = `${sr.left - rt().left}px`;
-    ghost.style.width = `${sr.width}px`;
-    ghost.style.height = `${Math.min(sr.height, 220)}px`;
-    const blk = pRef.current.blocks.find((b) => b.id === id)!;
-    ghost.innerHTML = `<span>${esc(blockLabel(blk))}</span>`;
-    const line = doc.createElement('div');
-    line.className = 'ov ov-drop';
-    root.append(ghost, line);
-    let target = idx(id), lastY = e.clientY, raf = 0;
-    const place = (y: number) => {
-      lastY = y;
-      const r0 = rt();
-      ghost.style.top = `${y - offY - r0.top}px`;
-      const others = Array.from(art.querySelectorAll<HTMLElement>(':scope > [data-block]')).filter((el) => el !== src);
-      let i = 0;
-      for (const el of others) { const r = el.getBoundingClientRect(); if (y > r.top + r.height / 2) i++; }
-      target = i;
-      const prev = others[i - 1]?.getBoundingClientRect();
-      const first = (others[0] ?? src).getBoundingClientRect();
-      const ly = i === 0 ? first.top - 9 : prev!.bottom + 7;
-      line.style.top = `${ly - r0.top}px`;
-    };
-    // keep scrolling while the pointer rests near the top / bottom edge of the canvas
-    const tick = () => {
-      const c = canvasRef.current, f = ref.current;
-      if (c && f) {
-        const fr = f.getBoundingClientRect(), cr = c.getBoundingClientRect();
-        const py = fr.top + lastY * scaleRef.current;
-        const edge = 70;
-        const v = py < cr.top + edge ? -Math.ceil((cr.top + edge - py) / 4) : py > cr.bottom - edge ? Math.ceil((py - cr.bottom + edge) / 4) : 0;
-        if (v) { const before = c.scrollTop; c.scrollTop += v; if (c.scrollTop !== before) place(lastY + (c.scrollTop - before) / scaleRef.current); }
-      }
-      raf = requestAnimationFrame(tick);
-    };
-    const finish = (commit: boolean) => {
-      cancelAnimationFrame(raf);
-      handle.removeEventListener('pointermove', onMove);
-      handle.removeEventListener('pointerup', onUp);
-      handle.removeEventListener('pointercancel', onCancel);
-      doc.removeEventListener('keydown', onEsc, true);
-      ghost.remove(); line.remove();
-      src.classList.remove('cms-dragging');
-      doc.body.classList.remove('cms-drag-on');
-      const from = idx(id);
-      setSel(id);
-      if (commit && target !== from) {
-        editBlocks((bs) => { const f = bs.findIndex((b) => b.id === id); const [m] = bs.splice(f, 1); bs.splice(target, 0, m); });
-        toast(`Moved “${blockLabel(blk)}”.`, 'ok', { label: 'Undo', run: undo });
-      } else paintRef.current();
-    };
-    const onMove = (ev: PointerEvent) => place(ev.clientY);
-    const onUp = () => finish(true);
-    const onCancel = () => finish(false);
-    const onEsc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); finish(false); } };
-    handle.addEventListener('pointermove', onMove);
-    handle.addEventListener('pointerup', onUp);
-    handle.addEventListener('pointercancel', onCancel);
-    doc.addEventListener('keydown', onEsc, true);
-    place(e.clientY);
-    raf = requestAnimationFrame(tick);
-  };
-
-  /** selection outline, toolbar, insert points and inline editing inside the frame */
-  const decorate = () => {
-    if (!doc) return;
-    const root = doc.getElementById('root')!;
-    root.querySelectorAll('.ov').forEach((e) => e.remove());
-    root.querySelectorAll('.is-sel').forEach((e) => e.classList.remove('is-sel'));
-    root.querySelectorAll('[contenteditable]').forEach((e) => e.removeAttribute('contenteditable'));
-    const art = root.querySelector<HTMLElement>('.pp');
-    if (!art) return;
-    const rootTop = root.getBoundingClientRect().top;
-    const els = Array.from(art.querySelectorAll<HTMLElement>(':scope > [data-block]'));
-    const sid = selRef.current;
-    const target = sid ? (sid === 'hero' || sid === 'overview' || sid === 'next' ? art.querySelector<HTMLElement>(`[data-pseudo="${sid}"]`) : art.querySelector<HTMLElement>(`:scope > [data-block="${sid}"]`)) : null;
-    // insert points between blocks (and after the overview / before next)
-    const anchor = art.querySelector<HTMLElement>('.pp-overview') ?? art.querySelector<HTMLElement>('.pp-hero');
-    const points: { y: number; index: number }[] = [];
-    if (anchor) points.push({ y: anchor.getBoundingClientRect().bottom - rootTop + 8, index: 0 });
-    els.forEach((el, i) => points.push({ y: el.getBoundingClientRect().bottom - rootTop + 8, index: i + 1 }));
-    for (const pt of points) {
-      const ins = doc.createElement('div');
-      ins.className = 'ov ov-ins';
-      ins.style.top = `${pt.y}px`;
-      ins.innerHTML = `<i></i><button type="button" title="Add a block here">${SVG(OV_ICONS.plus)}</button><i></i>`;
-      ins.querySelector('button')!.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const fr = ref.current!.getBoundingClientRect();
-        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        openMenuAt(pt.index, fr.left + (r.left + r.width / 2) * scaleRef.current - 243, fr.top + r.bottom * scaleRef.current + 8);
-      });
-      root.append(ins);
-    }
-    // drag handle on every block (visible on hover / when selected): drag to reorder on the canvas
-    const rootLeft = root.getBoundingClientRect().left;
-    els.forEach((el) => {
-      const er = el.getBoundingClientRect();
-      const g = doc.createElement('button');
-      g.type = 'button';
-      g.className = 'ov ov-grip' + (el.dataset.block === sid ? ' is-hot' : '');
-      g.dataset.grip = el.dataset.block!;
-      g.title = 'Drag to move this block';
-      g.setAttribute('aria-label', 'Drag to move this block');
-      g.style.top = `${er.top - rootTop + Math.max(4, Math.min(er.height / 2 - 15, 40))}px`;
-      g.style.left = `${Math.max(0, er.left - rootLeft - 34)}px`;
-      g.innerHTML = SVG(OV_ICONS.grip);
-      g.addEventListener('pointerdown', (e) => startDrag(el.dataset.block!, e));
-      g.addEventListener('click', (e) => e.stopPropagation());
-      root.append(g);
-    });
-    if (!target) return;
-    target.classList.add('is-sel');
-    const r = target.getBoundingClientRect();
-    if (target.dataset.block) {
-      const b = pRef.current.blocks.find((x) => x.id === sid)!;
-      if (!b) return;
-      const bar = doc.createElement('div');
-      bar.className = 'ov ov-bar';
-      bar.style.top = `${Math.max(0, r.top - rootTop - 34)}px`;
-      bar.style.left = `${r.left - root.getBoundingClientRect().left + 12}px`;
-      const i = idx(b.id);
-      bar.innerHTML = `<button type="button" data-act="drag" class="drag" title="Drag to move">${SVG(OV_ICONS.grip)}</button><b>${esc(META[b.type].label)}</b>` + [['up', 'Move up (⌘↑)', i === 0], ['down', 'Move down (⌘↓)', i === pRef.current.blocks.length - 1], ['copy', 'Duplicate (⌘D)'], [b.common.hidden ? 'show' : 'hide', b.common.hidden ? 'Show on the site' : 'Hide from the site'], ['del', 'Delete (⌫)']]
-        .map(([k, t, dis]) => `<button type="button" data-act="${k}" title="${t}"${dis ? ' disabled style="opacity:.35"' : ''}${k === 'del' ? ' class="danger"' : ''}>${SVG(OV_ICONS[k as string])}</button>`).join('');
-      bar.querySelector<HTMLElement>('[data-act="drag"]')!.addEventListener('pointerdown', (e) => startDrag(b.id, e));
-      bar.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const act = (e.target as Element).closest<HTMLElement>('button')?.dataset.act;
-        if (act === 'up') move(b.id, -1); else if (act === 'down') move(b.id, 1); else if (act === 'copy') dup(b.id); else if (act === 'hide' || act === 'show') toggleHide(b.id); else if (act === 'del') remove(b.id);
-      });
-      root.append(bar);
-      if (b.common.hidden) { const t = doc.createElement('div'); t.className = 'ov ov-tag'; t.style.top = `${r.top - rootTop + 10}px`; t.style.right = '24px'; t.textContent = 'HIDDEN ON THE SITE'; root.append(t); }
-      // inline editing
-      for (const [selector, path, isRich] of INLINE[b.type] ?? []) {
-        target.querySelectorAll<HTMLElement>(selector).forEach((el, n) => {
-          const real = path.replace('#', String(n));
-          if (getPath(b, real) === undefined) return;
-          el.contentEditable = 'true';
-          el.spellcheck = true;
-          el.addEventListener('focus', () => { editing.current = true; });
-          el.addEventListener('blur', () => { editing.current = false; requestAnimationFrame(() => { doc.getElementById('root')!.dataset.html = ''; setRerender((x) => x + 1); }); });
-          el.addEventListener('input', () => {
-            const v = isRich ? sanitizeRich(el.innerHTML) : el.innerText.replace(/\n+$/, '');
-            updateProject(pRef.current.slug, (x) => { const bb = x.blocks.find((q) => q.id === b.id); if (bb) setPath(bb as unknown as Record<string, unknown>, real, v); }, `${b.id}.${real}`);
-          });
-          el.addEventListener('keydown', (e) => { if (!isRich && e.key === 'Enter') { e.preventDefault(); el.blur(); } if (e.key === 'Escape') el.blur(); e.stopPropagation(); });
-          el.addEventListener('paste', (e) => { e.preventDefault(); doc.execCommand('insertText', false, e.clipboardData?.getData('text/plain') ?? ''); });
-          if (isRich) el.addEventListener('mouseup', () => richBar(el));
-        });
-      }
-    } else if (target.dataset.pseudo === 'hero' || target.dataset.pseudo === 'overview') {
-      const t = doc.createElement('div'); t.className = 'ov ov-tag'; t.style.top = `${r.top - rootTop + 14}px`; t.style.left = `${r.left - root.getBoundingClientRect().left + 14}px`;
-      t.textContent = target.dataset.pseudo === 'hero' ? 'HERO · ALWAYS FIRST · EDIT IN BASICS & DISPLAY' : 'OVERVIEW · EDIT IN BASICS'; root.append(t);
-    }
-  };
-  const [, setRerender] = useState(0);
-  const scaleRef = useRef(scale); scaleRef.current = scale;
-
-  /** formatting toolbar over a text selection inside a rich block */
-  const richBar = (el: HTMLElement) => {
-    if (!doc) return;
-    doc.querySelectorAll('.ov-rich').forEach((e) => e.remove());
-    const selc = doc.getSelection();
-    if (!selc || selc.isCollapsed) return;
-    const rr = selc.getRangeAt(0).getBoundingClientRect();
-    const root = doc.getElementById('root')!;
-    const rt = root.getBoundingClientRect();
-    const bar = doc.createElement('div');
-    bar.className = 'ov ov-rich';
-    bar.style.top = `${rr.top - rt.top - 42}px`;
-    bar.style.left = `${Math.max(0, rr.left - rt.left)}px`;
-    bar.innerHTML = ['bold', 'italic', 'link', 'mark'].map((k) => `<button type="button" data-c="${k}" title="${k}">${SVG(OV_ICONS[k])}</button>`).join('');
-    bar.addEventListener('mousedown', (e) => {
-      e.preventDefault();
-      const c = (e.target as Element).closest<HTMLElement>('button')?.dataset.c;
-      if (c === 'bold' || c === 'italic') doc.execCommand(c);
-      if (c === 'link') { const u = prompt('Link URL', 'https://'); if (u) doc.execCommand('createLink', false, u); }
-      if (c === 'mark') { const s2 = doc.getSelection(); if (s2 && !s2.isCollapsed) { const m = doc.createElement('mark'); try { s2.getRangeAt(0).surroundContents(m); } catch { /* spans nodes */ } } }
-      el.dispatchEvent(new Event('input'));
-      bar.remove();
-    });
-    root.append(bar);
-  };
-  const sanitizeRich = (h: string) => h.replace(/<(?!\/?(b|strong|i|em|a|br|p|ul|ol|li|mark)\b)[^>]*>/gi, '').replace(/\s(style|class)="[^"]*"/gi, '');
-
-  /* ---- frame events: select by click ---- */
-  useEffect(() => {
-    if (!doc) return;
-    const click = (e: MouseEvent) => {
-      const t = e.target as Element;
-      if (t.closest('.ov')) return;
-      const blk = t.closest<HTMLElement>('[data-block]');
-      const ps = t.closest<HTMLElement>('[data-pseudo]');
-      if (blk) { if (selRef.current !== blk.dataset.block) setSel(blk.dataset.block!); }
-      else if (ps) setSel(ps.dataset.pseudo!);
-      else setSel(null);
-      setMenu(null);
-    };
-    doc.addEventListener('click', click);
-    doc.addEventListener('keydown', onKey as never);
-    // the canvas iframe is as tall as the page, so it never scrolls itself: send wheel input to the
-    // canvas scroller (zoom gestures and horizontally scrollable blocks keep their own behaviour)
-    const wheel = (e: WheelEvent) => {
-      if (e.ctrlKey) return;
-      const t = e.target as Element;
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && t.closest?.('.blk-car__track')) return;
-      const el = canvasRef.current;
-      if (!el) return;
-      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1;
-      e.preventDefault();
-      el.scrollBy({ top: e.deltaY * k, left: e.deltaX * k });
-    };
-    doc.addEventListener('wheel', wheel, { passive: false });
-    // show the drag handle of the block under the pointer
-    const hover = (ev: MouseEvent) => {
-      if (doc.body.classList.contains('cms-drag-on')) return;
-      const t = ev.target as Element;
-      const id = t.closest?.<HTMLElement>('[data-block]')?.dataset.block ?? t.closest?.<HTMLElement>('[data-grip]')?.dataset.grip;
-      doc.querySelectorAll<HTMLElement>('.ov-grip').forEach((g) => g.classList.toggle('is-hover', g.dataset.grip === id));
-    };
-    doc.addEventListener('mouseover', hover);
-    const sc = () => doc.querySelectorAll('.ov-rich').forEach((x) => x.remove());
-    doc.addEventListener('selectionchange', () => { const s2 = doc.getSelection(); if (!s2 || s2.isCollapsed) sc(); });
-    return () => { doc.removeEventListener('click', click); doc.removeEventListener('keydown', onKey as never); doc.removeEventListener('wheel', wheel); };
-  }, [doc]);
-
-  /* ---- keyboard ---- */
-  const onKey = (e: KeyboardEvent) => {
-    const t = e.target as HTMLElement;
-    if (t.closest?.('input, textarea, select, [contenteditable="true"]')) return;
-    const mod = e.metaKey || e.ctrlKey;
-    const id = selRef.current;
-    const isBlock = !!id && pRef.current.blocks.some((b) => b.id === id);
-    if (e.key === '/' && !mod) { e.preventDefault(); const i = isBlock ? idx(id!) + 1 : pRef.current.blocks.length; openMenuAt(i, innerWidth / 2 - 243, 140); return; }
-    if (e.key === 'Escape') { setSel(null); setMenu(null); return; }
-    if (mod && e.key.toLowerCase() === 'v') { try { const b = JSON.parse(localStorage.getItem(CLIP_KEY) || 'null'); if (b?.type) { b.id = newId(); const at = isBlock ? idx(id!) + 1 : pRef.current.blocks.length; editBlocks((bs) => { bs.splice(at, 0, b); }); setSel(b.id); toast('Block pasted.'); e.preventDefault(); } } catch { /* empty */ } return; }
-    if (mod && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
-    if (!isBlock) return;
-    if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); dup(id!); }
-    else if (mod && e.key === 'ArrowUp') { e.preventDefault(); move(id!, -1); }
-    else if (mod && e.key === 'ArrowDown') { e.preventDefault(); move(id!, 1); }
-    else if (mod && e.key.toLowerCase() === 'c') { const b = pRef.current.blocks.find((x) => x.id === id); localStorage.setItem(CLIP_KEY, JSON.stringify(b)); toast('Block copied — paste it with ⌘V, also in another project.', 'info'); }
-    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(id!); }
-  };
-  useEffect(() => { window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); });
-
-  /* ---- outline drag & drop ---- */
-  const dropOutline = () => {
-    if (!drag || !over || drag === over.id) return;
-    editBlocks((bs) => { const from = bs.findIndex((b) => b.id === drag); const [m] = bs.splice(from, 1); let to = bs.findIndex((b) => b.id === over.id); if (over.pos === 'bottom') to++; bs.splice(to, 0, m); });
-  };
-
+function ResponsiveBadge({ b, dev }: { b: Block; dev: Dev }) {
+  const d = DEVS.find((x) => x.id === dev)!;
   return (
-    <div class="bbody">
-      <aside class="boutline">
-        <div class="boutline__head"><span>PAGE BLOCKS</span><span>{blocks.length + 2}</span></div>
-        <div class="col" style={{ gap: '2px' }}>
-          <OutlineItem icon="image" title="Hero" kind="Cover + title" locked sel={sel === 'hero'} onClick={() => setSel('hero')} />
-          {p.display.sections.overview && <OutlineItem icon="file-text" title="Overview" kind="Statement + facts" locked sel={sel === 'overview'} onClick={() => setSel('overview')} />}
-          {blocks.map((b) => (
-            <div key={b.id} draggable
-              onDragStart={(e) => { setDrag(b.id); e.dataTransfer!.setData('text/plain', b.id); }}
-              onDragOver={(e) => { if (!drag) return; e.preventDefault(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setOver({ id: b.id, pos: e.clientY < r.top + r.height / 2 ? 'top' : 'bottom' }); }}
-              onDragLeave={() => setOver(null)}
-              onDrop={(e) => { e.preventDefault(); dropOutline(); setDrag(null); setOver(null); }}
-              onDragEnd={() => { setDrag(null); setOver(null); }}>
-              <OutlineItem icon={META[b.type].icon} title={blockLabel(b)} kind={blockKind(b)} sel={sel === b.id} hidden={b.common.hidden} phoneOnly={b.common.show} dragging={drag === b.id} over={over?.id === b.id ? over.pos : undefined} onClick={() => setSel(b.id)} />
-            </div>
-          ))}
-          {p.display.sections.next && <OutlineItem icon="arrow-right" title="Next project" kind={p.display.next === 'auto' ? 'Automatic' : 'Chosen'} locked sel={sel === 'next'} onClick={() => setSel('next')} />}
-        </div>
-        <button type="button" class="add-block" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); openMenuAt(selBlock ? idx(selBlock.id) + 1 : blocks.length, r.right + 12, r.top - 100); }}><I n="plus" s={14} />Add block</button>
-        <div class="grow" />
-        <div class="card" style={{ padding: '12px', gap: '6px', background: '#ffffff06' }}>
-          <b style={{ fontSize: '12px' }}>Shortcuts</b>
-          <span class="small faint" style={{ lineHeight: 1.7 }}><span class="kbd">/</span> add block · <span class="kbd">⌘D</span> duplicate<br /><span class="kbd">⌘↑↓</span> move · <span class="kbd">⌫</span> delete<br /><span class="kbd">⌘C</span>/<span class="kbd">⌘V</span> copy & paste blocks</span>
-        </div>
-      </aside>
-      <div class="bcanvas" ref={canvasRef}>
-        <div class="bcanvas__stage">
-          <div class="bframe-wrap" style={{ width: `${width * scale}px`, height: `${h * scale}px` }}>
-            <iframe ref={ref} class="bframe" title="Page canvas" style={{ width: `${width}px`, height: `${h}px`, transform: `scale(${scale})`, transformOrigin: 'top left' }} />
-          </div>
-        </div>
+    <div class="resp">
+      <div class="resp__head"><I n={d.icon} s={13} /><span>Editing in the <b>{d.label}</b> preview</span></div>
+      <div class="resp__row">
+        {DEVS.map((x) => <span class={`resp__dev ${visibleOn(b, x.id) ? 'is-on' : ''} ${x.id === dev ? 'is-cur' : ''}`} title={visibleOn(b, x.id) ? `Shown on ${x.label}` : `Hidden on ${x.label}`}><I n={x.icon} s={12} />{x.label}<I n={visibleOn(b, x.id) ? 'check' : 'eye-off'} s={11} /></span>)}
       </div>
-      <aside class="binspector">
-        <Inspector p={p} sel={sel} block={selBlock} onDup={dup} onRemove={remove} />
-      </aside>
-      {menu && <AddMenu x={menu.x} y={menu.y} onPick={(t) => insert(t, menu.index)} onClose={() => setMenu(null)} />}
+      <span class="resp__note">Content and style apply to every device. Only “Show on” (Shared settings) is per breakpoint — {d.vis.toLowerCase()} applies here.</span>
     </div>
   );
 }
 
-function OutlineItem({ icon, title, kind, sel, locked, hidden, phoneOnly, dragging, over, onClick }: { icon: string; title: string; kind: string; sel: boolean; locked?: boolean; hidden?: boolean; phoneOnly?: string; dragging?: boolean; over?: 'top' | 'bottom'; onClick: () => void }) {
+export function OutlineItem({ icon, title, kind, sel, locked, hidden, phoneOnly, dragging, over, onClick }: { icon: string; title: string; kind: string; sel: boolean; locked?: boolean; hidden?: boolean; phoneOnly?: string; dragging?: boolean; over?: 'top' | 'bottom'; onClick: () => void }) {
   return (
     <div class={`oitem ${sel ? 'is-sel' : ''} ${hidden ? 'is-hidden' : ''} ${dragging ? 'is-dragging' : ''} ${over ? `is-over-${over}` : ''}`} onClick={onClick} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onClick(); }}>
       <span class="oitem__grip" title={locked ? 'Fixed position' : 'Drag to reorder'}><I n={locked ? 'lock' : 'grip-vertical'} s={12} /></span>
@@ -487,7 +102,7 @@ function OutlineItem({ icon, title, kind, sel, locked, hidden, phoneOnly, draggi
   );
 }
 
-function AddMenu({ x, y, onPick, onClose }: { x: number; y: number; onPick: (t: BlockType) => void; onClose: () => void }) {
+export function AddMenu({ x, y, onPick, onClose }: { x: number; y: number; onPick: (t: BlockType) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const [hi, setHi] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
@@ -520,7 +135,7 @@ function AddMenu({ x, y, onPick, onClose }: { x: number; y: number; onPick: (t: 
   );
 }
 
-function Inspector({ p, sel, block, onDup, onRemove }: { p: Project; sel: string | null; block: Block | null; onDup: (id: string) => void; onRemove: (id: string) => void }) {
+export function Inspector({ p, sel, block, onDup, onRemove, activeDev }: { p: Project; sel: string | null; block: Block | null; onDup: (id: string) => void; onRemove: (id: string) => void; activeDev: Dev }) {
   const upd = (fn: (x: Project) => void, key = '') => updateProject(p.slug, fn, key);
   if (block) {
     const set = makeSetter(p.slug, block.id);
@@ -528,6 +143,7 @@ function Inspector({ p, sel, block, onDup, onRemove }: { p: Project; sel: string
     return <>
       <div class="binspector__scroll">
         <div class="ihead"><span class="ihead__icon"><I n={META[block.type].icon} s={15} /></span><div><b>{META[block.type].label}</b><span>Block {p.blocks.indexOf(block) + 1} of {p.blocks.length}{block.common.name ? ` · “${block.common.name}”` : ''}</span></div></div>
+        <ResponsiveBadge b={block} dev={activeDev} />
         <BlockSettings b={block} set={set} />
         <SharedSettings b={block} set={set} taken={taken} />
       </div>

@@ -25,7 +25,7 @@ body { padding: var(--pad, 16px); min-height: 100%; }
 .cms-editing .is-sel [contenteditable="true"]:focus { outline: none; box-shadow: 0 0 0 2px rgba(80,236,255,.6); }
 .cms-hidden-ph { position: relative; opacity: .45; }
 .ov { position: absolute; z-index: 50; font-family: 'Poppins', system-ui, sans-serif; }
-.ov-bar { display: flex; align-items: center; gap: 4px; padding: 5px 6px; border-radius: 9px; background: #50ecff; color: #031417; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+.ov-bar { transform: scale(var(--ovs, 1)); transform-origin: left bottom; display: flex; align-items: center; gap: 4px; padding: 5px 6px; border-radius: 9px; background: #50ecff; color: #031417; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
 .ov-bar b { font: 600 11px 'Poppins', sans-serif; padding: 0 4px; white-space: nowrap; }
 .ov-bar button { width: 22px; height: 22px; display: grid; place-items: center; border: 0; padding: 0; border-radius: 6px; background: #031417; color: #50ecff; cursor: pointer; }
 .ov-bar button:hover { background: #10343a; }
@@ -33,22 +33,23 @@ body { padding: var(--pad, 16px); min-height: 100%; }
 .ov-ins { left: 0; right: 0; height: 22px; margin-top: -11px; display: flex; align-items: center; gap: 8px; opacity: 0; transition: opacity .15s; padding: 0 8px; }
 .ov-ins:hover, .ov-ins.is-on { opacity: 1; }
 .ov-ins i { flex: 1; height: 2px; border-radius: 1px; background: #50ecff; }
-.ov-ins button { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; background: #50ecff; color: #031417; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
-.ov-grip { width: 26px; height: 30px; display: grid; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; background: #1c1c21; color: #f2f2f0; cursor: grab; opacity: 0; transition: opacity .15s, background .15s; touch-action: none; }
+.ov-ins button { transform: scale(var(--ovs, 1)); width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; background: #50ecff; color: #031417; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.ov-grip { transform: scale(var(--ovs, 1)); transform-origin: right center; width: 26px; height: 30px; display: grid; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; background: #1c1c21; color: #f2f2f0; cursor: grab; opacity: 0; transition: opacity .15s, background .15s; touch-action: none; }
 .ov-grip.is-hover, .ov-grip.is-hot { opacity: 1; }
 .ov-grip:hover { background: #50ecff; color: #031417; border-color: #50ecff; }
 .ov-bar button.drag { background: transparent; color: #031417; cursor: grab; touch-action: none; }
 .ov-bar button.drag:hover { background: rgba(3,20,23,.15); }
 .cms-drag-on, .cms-drag-on * { cursor: grabbing !important; user-select: none !important; }
 .cms-drag-on .ov-ins, .cms-drag-on .ov-bar, .cms-drag-on .ov-grip { opacity: 0 !important; pointer-events: none; }
-.cms-dragging { opacity: .3; outline: 2px dashed rgba(80,236,255,.6) !important; outline-offset: 2px; }
+.cms-dragging { opacity: .55; outline: calc(3px * var(--ovs, 1)) dashed #50ecff !important; outline-offset: 4px; background: rgba(80,236,255,.05); }
+.ov-dragchip { z-index: 70; pointer-events: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 9px; background: #50ecff; color: #031417; font: 600 12px 'Poppins', sans-serif; white-space: nowrap; box-shadow: 0 10px 30px rgba(0,0,0,.5); transform: scale(var(--ovs, 1)); transform-origin: top left; }
 .ov-ghost { z-index: 60; pointer-events: none; border-radius: 14px; background: rgba(80,236,255,.10); border: 2px solid #50ecff; box-shadow: 0 18px 50px rgba(0,0,0,.55); display: flex; align-items: flex-start; padding: 12px; }
 .ov-ghost span { padding: 5px 10px; border-radius: 8px; background: #50ecff; color: #031417; font: 600 12px 'Poppins', sans-serif; }
 .ov-drop { left: 0; right: 0; height: 4px; margin-top: -2px; border-radius: 2px; background: #50ecff; box-shadow: 0 0 0 4px rgba(80,236,255,.18); z-index: 59; pointer-events: none; }
-.ov-rich { display: flex; gap: 2px; padding: 4px; border-radius: 9px; background: #1c1c21; border: 1px solid rgba(255,255,255,.15); box-shadow: 0 8px 20px rgba(0,0,0,.6); }
+.ov-rich { transform: scale(var(--ovs, 1)); transform-origin: left bottom; display: flex; gap: 2px; padding: 4px; border-radius: 9px; background: #1c1c21; border: 1px solid rgba(255,255,255,.15); box-shadow: 0 8px 20px rgba(0,0,0,.6); }
 .ov-rich button { width: 28px; height: 28px; display: grid; place-items: center; border: 0; padding: 0; border-radius: 6px; background: none; color: #f2f2f0; cursor: pointer; }
 .ov-rich button:hover { background: rgba(255,255,255,.1); }
-.ov-tag { padding: 3px 8px; border-radius: 7px; background: rgba(0,0,0,.75); color: #ffb547; font: 600 10px 'Poppins', sans-serif; letter-spacing: .05em; }
+.ov-tag { transform: scale(var(--ovs, 1)); transform-origin: top left; padding: 3px 8px; border-radius: 7px; background: rgba(0,0,0,.75); color: #ffb547; font: 600 10px 'Poppins', sans-serif; letter-spacing: .05em; }
 `;
 
 export function frameDoc(site: Site) {

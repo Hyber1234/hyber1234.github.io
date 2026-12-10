@@ -178,7 +178,7 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
         <SegField label="Media position" value={b.position} onChange={S('position')} options={[{ value: 'left', icon: 'panel-left', label: 'Left' }, { value: 'right', icon: 'panel-right', label: 'Right' }, { value: 'top', icon: 'panel-top', label: 'Top' }]} />
         {b.position !== 'top' && <SegField label="Media width" value={b.ratio} onChange={S('ratio')} options={[{ value: '1/3', label: '⅓' }, { value: '1/2', label: '½' }, { value: '2/3', label: '⅔' }]} />}
         {b.position !== 'top' && <SegField label="Vertical align" value={b.valign} onChange={S('valign')} options={[{ value: 'top', label: 'Top' }, { value: 'center', label: 'Centre' }, { value: 'bottom', label: 'Bottom' }]} />}
-        <Toggle on={b.stack} onChange={S('stack')} label="Stack on phones" desc="Media above text on small screens" />
+        <Toggle on={b.stack} onChange={S('stack')} label="Stack on tablets" desc="Media above text below 800 px — phones always stack so the text stays readable" />
       </Sec>
     </>;
     case 'carousel': return <CarouselSettings b={b} set={set} S={S} />;

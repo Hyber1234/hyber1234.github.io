@@ -41,7 +41,8 @@ const CONFIG = {
 };
 
 // Elements rendered as glass panels over the liquid.
-const GLASS_SELECTOR = '.header, .hero, .socials__link, .socials__stripes, .pp-overview';
+// page-builder blocks with the Glass background get the same shader glass as the panels
+const GLASS_SELECTOR = '.header, .hero, .socials__link, .socials__stripes, .pp-overview, .pp .blk-bg-glass';
 
 const VERT = `#version 300 es
 precision highp float;
@@ -358,7 +359,10 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
      reads only, at the start of the frame before anything writes, so no forced reflow.
      Computed styles (opacity of fading panels, corner radii) are only read while
      something can actually be changing them: during view changes and scrolling. */
-  const glassAll = Array.from(document.querySelectorAll<HTMLElement>(GLASS_SELECTOR));
+  let glassAll = Array.from(document.querySelectorAll<HTMLElement>(GLASS_SELECTOR));
+  // content can be re-rendered (draft preview) — pick up new panels when the view changes
+  window.addEventListener('viewchange', () => { glassAll = Array.from(document.querySelectorAll<HTMLElement>(GLASS_SELECTOR)); radius.clear(); });
+  document.documentElement.classList.add('glass-live');
   const glassClip = new Float32Array(16);
   const glassData = new Float32Array(32);
   const glassR = new Float32Array(8);
@@ -394,7 +398,15 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
         alphaCache.set(homeGrid, gridA);
       } else gridA = alphaCache.get(homeGrid) ?? 1;
     }
-    const glassEls = glassAll.filter((el) => !el.closest('[hidden]') && !el.closest('.pview:not(.is-active)')).slice(0, 8);
+    // up to 8 panels: skip the faded-out home grid while a view is open, and project panels
+    // that are scrolled out of sight, so the visible ones always get the glass
+    const wh = innerHeight;
+    const glassEls = glassAll.filter((el) => {
+      if (el.closest('[hidden]') || el.closest('.pview:not(.is-active)')) return false;
+      if (gridA === 0 && homeGrid?.contains(el)) return false;
+      if (el.closest('.pview')) { const b = el.getBoundingClientRect(); if (b.bottom < 0 || b.top > wh) return false; }
+      return true;
+    }).slice(0, 8);
     glassEls.forEach((el, i) => {
       glassClip[i * 2] = -1e5; glassClip[i * 2 + 1] = 1e5;
       if (homeGrid?.contains(el)) glassA[i] = gridA;

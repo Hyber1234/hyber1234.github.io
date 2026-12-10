@@ -251,10 +251,35 @@ html.cms-html body { overflow: hidden; }
 .oitem__flag { color: var(--warn); flex: none; }
 .add-block { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; border-radius: 9px; border: 1px dashed #ffffff26; background: none; color: var(--accent); font-weight: 600; cursor: pointer; }
 .add-block:hover { border-color: var(--accent); background: #50ecff0a; }
-.bcanvas { flex: 1; min-width: 0; position: relative; overflow: auto; background: #0a0a0c; }
-.bcanvas__stage { padding: 28px 40px 80px; display: flex; justify-content: center; }
-.bframe-wrap { position: relative; transform-origin: top center; }
-.bframe { display: block; border: 0; border-radius: 14px; background: #071414; box-shadow: 0 0 0 1px #ffffff14; }
+.bcanvas { flex: 1; min-width: 0; position: relative; overflow: hidden; background-color: #0a0a0c; background-image: radial-gradient(circle, #ffffff12 1px, transparent 1.4px); background-size: 24px 24px; cursor: grab; touch-action: none; user-select: none; }
+.bcanvas.is-panning, .bcanvas.is-panning * { cursor: grabbing !important; }
+.bworld { position: absolute; left: 0; top: 0; display: flex; align-items: flex-start; transform-origin: 0 0; will-change: transform; --inv: 1; }
+.bdev { flex: none; display: flex; flex-direction: column; }
+.bdev__label { display: flex; align-items: flex-end; padding-bottom: 14px; cursor: grab; }
+.bdev__chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; background: #16161a; border: 1px solid #ffffff1f; color: #ffffffb3; font-size: 13px; white-space: nowrap; transform: scale(var(--inv)); transform-origin: bottom left; }
+.bdev__chip b { font-weight: 600; }
+.bdev__chip span { color: #ffffff66; font-size: 11px; }
+.bdev__chip em { font-style: normal; font-size: 11px; font-weight: 600; color: #031417; background: var(--accent); padding: 2px 8px; border-radius: 99px; }
+.bdev.is-active .bdev__chip { border-color: var(--accent); color: #fff; }
+.bframe { display: block; border: 0; border-radius: 14px; background: #071414; box-shadow: 0 0 0 calc(1px * var(--inv)) #ffffff24, 0 30px 80px #00000066; }
+.bdev.is-active .bframe { box-shadow: 0 0 0 calc(3px * var(--inv)) var(--accent), 0 30px 80px #00000066; }
+.bshield { position: absolute; inset: 0; z-index: 5; cursor: grab; }
+.bzoom { position: absolute; left: 16px; bottom: 16px; z-index: 6; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; background: #16161ae6; border: 1px solid #ffffff26; box-shadow: 0 10px 30px #00000080; backdrop-filter: blur(8px); cursor: default; }
+.bzoom button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; min-width: 30px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: #ffffffcc; cursor: pointer; font-size: 12px; }
+.bzoom button:hover { background: #ffffff14; color: #fff; }
+.bzoom button.is-on { color: var(--accent); background: #50ecff14; }
+.bzoom__pct { min-width: 54px; font-variant-numeric: tabular-nums; }
+.bzoom__sep { width: 1px; height: 18px; background: #ffffff1f; margin: 0 4px; }
+.resp { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #50ecff0a; border: 1px solid #50ecff26; }
+.resp__head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #ffffffcc; }
+.resp__head svg { color: var(--accent); }
+.resp__head b { color: #fff; font-weight: 600; }
+.resp__row { display: flex; gap: 6px; }
+.resp__dev { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 4px 6px; border-radius: 7px; font-size: 11px; color: #ffffff59; background: #ffffff06; border: 1px solid transparent; }
+.resp__dev.is-on { color: #ffffffcc; }
+.resp__dev.is-on svg:last-child { color: var(--ok); }
+.resp__dev.is-cur { border-color: #50ecff66; }
+.resp__note { font-size: 11px; line-height: 1.45; color: var(--faint); }
 .binspector { flex: none; width: 330px; display: flex; flex-direction: column; background: var(--side); border-left: 1px solid var(--line); min-height: 0; }
 .binspector__scroll { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 18px; }
 .binspector__foot { flex: none; display: flex; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--line); }

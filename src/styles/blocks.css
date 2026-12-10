@@ -23,7 +23,18 @@
 .blk-below-s { margin-bottom: 0; } .blk-below-m { margin-bottom: 16px; } .blk-below-l { margin-bottom: 56px; }
 .blk-bg-card, .blk-bg-glass, .blk-bg-accent { padding: clamp(24px, 3.4vw, 48px) clamp(20px, 3vw, 40px); border-radius: var(--radius); }
 .blk-bg-card { background: var(--card); }
-.blk-bg-glass { background: rgb(1 15 18 / 0.45); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); border: 1px solid rgb(255 255 255 / 0.08); }
+/* Glass: on the live site the WebGL background draws the same black-tinted frosted glass as the
+   header / hero / overview panels (fluid.ts, html.glass-live). This CSS version — matched to that
+   preset: #010F12 tint, ~23px frost, darkened, faint rim + top sheen — is used where the shader
+   isn't running (CMS previews, WebGL off). */
+.blk-bg-glass {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.024), rgb(255 255 255 / 0) 40%), rgb(1 15 18 / 0.42);
+  backdrop-filter: blur(23px) saturate(1.05) brightness(0.8);
+  -webkit-backdrop-filter: blur(23px) saturate(1.05) brightness(0.8);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 1px 0 rgb(0 0 0 / 0.25);
+}
+html.glass-live .pview .blk-bg-glass { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; border-color: transparent; box-shadow: none; }
 .blk-bg-accent { background: var(--accent); color: #031417; }
 .blk-bg-accent .blk-eyebrow, .blk-bg-accent .blk-rich, .blk-bg-accent .blk-stat__l { color: rgb(3 20 23 / 0.75); }
 .blk-bg-none { padding: 0 clamp(4px, 1vw, 12px); }
@@ -192,7 +203,8 @@ figcaption { font-size: 13px; color: var(--muted); }
 /* stats */
 .blk-stats { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: var(--gap); }
 @media (max-width: 799px) { .blk-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.blk-stat { display: flex; flex-direction: column; gap: 6px; }
+.blk-stat { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.blk-stat__v { overflow-wrap: anywhere; }
 .blk-stats.st-cards .blk-stat { padding: 24px; border-radius: var(--radius); background: var(--card); }
 .blk-stats.st-divided .blk-stat { padding: 8px 0 8px 24px; border-left: 1px solid rgb(255 255 255 / 0.15); }
 .blk-stat__v { font-family: var(--font-display); font-weight: 700; font-size: clamp(36px, 4vw, 64px); line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
@@ -252,3 +264,50 @@ figcaption { font-size: 13px; color: var(--muted); }
 .blk-car.sh-true .blk-car__slide img { width: auto; max-width: min(88vw, 1200px); height: auto; max-height: clamp(260px, 42vw, 560px); aspect-ratio: auto; object-fit: contain; }
 .blk-video.is-true { aspect-ratio: auto; display: flex; justify-content: center; background: none; }
 .blk-video.is-true video { position: static; width: auto; max-width: 100%; height: auto; object-fit: contain; border-radius: var(--radius); background: #000; }
+
+/* ---------- responsive fixes (audited at 1440 / 834 / 390) ---------- */
+/* split hero: image on top, text below on phones */
+@media (max-width: 639px) {
+  .pp-hero--split { grid-template-columns: 1fr; height: auto !important; }
+  .pp-hero--split .pp-hero__img { grid-column: 1; grid-row: 1; height: auto; aspect-ratio: 4 / 3; }
+  .pp-hero--split .pp-hero__shade { grid-column: 1; grid-row: 2; padding: 24px 20px; }
+}
+/* image + text: media on top caps its height; phones always stack */
+.blk-split.p-top .blk-split__media { max-height: min(72vh, 680px); }
+.blk-split.p-top .blk-split__media img, .blk-split.p-top .blk-split__media video { height: 100%; max-height: min(72vh, 680px); }
+@media (max-width: 639px) {
+  .blk-split { grid-template-columns: 1fr !important; gap: 20px; }
+  .blk-split .blk-split__media { order: 0 !important; }
+}
+/* portrait / square videos never grow taller than the screen */
+.blk-video { width: min(100%, calc(85vh * var(--ar, 1.7778))); }
+.blk-video.is-true { width: 100%; }
+.blk-video.is-true video { max-height: 85vh; }
+/* long horizontal timelines switch to vertical before their columns get too narrow */
+@media (max-width: 1100px) {
+  .blk-tl.t-horizontal.is-many .blk-tl__steps { grid-template-columns: 1fr; gap: 28px; max-width: 720px; }
+  .blk-tl.t-horizontal.is-many .blk-tl__step { padding: 0 0 0 44px; }
+  .blk-tl.t-horizontal.is-many .blk-tl__step::before { left: 11px; right: auto; top: 24px; bottom: -28px; width: 2px; height: auto; transform-origin: top; }
+  .blk-tl.t-horizontal.is-many .blk-tl__step:last-child::before { display: none; }
+  .blk-tl.t-horizontal.is-many .blk-tl__img { max-width: 420px; }
+}
+@media (max-width: 799px) { .blk-tl__img { max-width: 420px; } .blk-tl.t-horizontal .blk-tl__step:last-child::before { display: none; } }
+/* 4-column galleries drop to 3 on tablets */
+@media (min-width: 640px) and (max-width: 999px) {
+  .blk-gallery[style*="--cols:4"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .blk-gallery.g-masonry[style*="--cols:4"] { columns: 3; }
+}
+/* big numbers and quotes scale down on phones */
+@media (max-width: 639px) {
+  .blk-stat__v { font-size: clamp(24px, 7vw, 40px); }
+  .blk-stats.st-divided .blk-stat { padding-left: 14px; }
+  .blk-quote.q-large blockquote { font-size: clamp(24px, 7vw, 34px); }
+  .blk-quote.q-line { padding-left: 18px; }
+  .blk-car__slide { width: min(82vw, 320px); }
+  .blk-car.z-l .blk-car__slide { width: 86vw; }
+  .blk-car.z-full .blk-car__slide { width: 100%; }
+  .blk-compare__label { top: 10px; font-size: 11px; padding: 4px 8px; max-width: 44%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .blk-compare__label.is-a { left: 10px; } .blk-compare__label.is-b { right: 10px; }
+  .blk-embed { max-height: 80vh; }
+  .blk-bg-card, .blk-bg-glass, .blk-bg-accent { padding: 22px 18px; }
+}

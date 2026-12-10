@@ -187,7 +187,7 @@ export function renderBlock(b: Block): string {
     }
     case 'video': {
       const tru = b.aspect === 'true' && b.source === 'upload';
-      const ar = tru ? 'class="blk-video is-true"' : `class="blk-video" style="aspect-ratio:${(b.aspect === 'true' ? '16:9' : b.aspect).replace(':', '/')}"`;
+      const ar = tru ? 'class="blk-video is-true"' : `class="blk-video" style="aspect-ratio:${(b.aspect === 'true' ? '16:9' : b.aspect).replace(':', '/')};--ar:${(() => { const [w, h] = (b.aspect === 'true' ? '16:9' : b.aspect).split(':').map(Number); return (w / h).toFixed(4); })()}"`;
       let inner = '<div class="blk-empty">Add a video</div>';
       if (b.source === 'upload' && b.url) inner = `<video src="${esc(R(b.url))}"${b.poster ? ` poster="${esc(R(b.poster))}"` : ''}${b.controls ? ' controls' : ''}${b.loop ? ' loop' : ''}${b.autoplay ? ' autoplay muted' : ''} playsinline preload="metadata"></video>`;
       else if (b.url) {
@@ -215,7 +215,7 @@ export function renderBlock(b: Block): string {
         const mk = b.markers === 'numbers' ? `<span class="blk-tl__mk">${i + 1}</span>` : b.markers === 'icons' ? `<span class="blk-tl__mk">${icon(LIST_ICONS[i % LIST_ICONS.length], 12)}</span>` : '<span class="blk-tl__mk"></span>';
         return `<li class="blk-tl__step${i <= b.highlight ? ' is-done' : ''}" style="--i:${i}">${mk}<span class="blk-tl__when">${esc(s.label)}</span><strong>${esc(s.title)}</strong>${s.text ? `<span class="blk-tl__text">${esc(s.text)}</span>` : ''}${b.stepImages && s.image ? img(s.image, { cls: 'blk-tl__img', sizes: '25vw', ws: [400, 800] }) : ''}</li>`;
       }).join('');
-      return `${open()}<div class="blk-tl t-${b.direction} mk-${b.markers}${b.drawLine ? ' is-draw' : ''}" style="--n:${b.steps.length}">${eyebrow(b.eyebrow)}<ol class="blk-tl__steps">${steps}</ol></div></section>`;
+      return `${open()}<div class="blk-tl t-${b.direction} mk-${b.markers}${b.drawLine ? ' is-draw' : ''}${b.steps.length > 4 ? ' is-many' : ''}" style="--n:${b.steps.length}">${eyebrow(b.eyebrow)}<ol class="blk-tl__steps">${steps}</ol></div></section>`;
     }
     case 'stats': {
       const items = b.items.map((it) => `<div class="blk-stat"><span class="blk-stat__v"${b.countUp ? ` data-count="${esc(it.value)}"` : ''}>${esc(it.value)}</span><span class="blk-stat__l">${esc(it.label)}</span></div>`).join('');
