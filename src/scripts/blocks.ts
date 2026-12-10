@@ -5,6 +5,7 @@
  * re-rendered later (draft preview, the CMS builder canvas).
  */
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+import { openLightbox, itemFromImg } from './lightbox';
 let delegated = false;
 
 /* ---------- carousel ---------- */
@@ -40,7 +41,7 @@ function initCarousel(car: HTMLElement) {
   let sx = 0, sl = 0, down = false, moved = false;
   track.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') return; down = true; moved = false; sx = e.clientX; sl = track.scrollLeft; track.setPointerCapture(e.pointerId); });
   track.addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - sx; if (Math.abs(dx) > 4) { moved = true; track.classList.add('is-drag'); } track.scrollLeft = sl - dx; });
-  const up = () => { if (!down) return; down = false; track.classList.remove('is-drag'); if (moved) { const i = carIndex(car); const s = track.querySelectorAll<HTMLElement>('.blk-car__slide')[i]; s && track.scrollTo({ left: s.offsetLeft - track.offsetLeft, behavior: 'smooth' }); } };
+  const up = () => { if (!down) return; down = false; track.classList.remove('is-drag'); if (moved) { car.dataset.dragEnd = String(performance.now()); const i = carIndex(car); const s = track.querySelectorAll<HTMLElement>('.blk-car__slide')[i]; s && track.scrollTo({ left: s.offsetLeft - track.offsetLeft, behavior: 'smooth' }); } };
   track.addEventListener('pointerup', up);
   track.addEventListener('pointercancel', up);
   track.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
@@ -78,35 +79,6 @@ function initCompare(el: HTMLElement) {
   });
 }
 
-/* ---------- lightbox ---------- */
-function lightbox(imgs: HTMLImageElement[], start: number) {
-  const box = document.createElement('div');
-  box.className = 'blk-lightbox';
-  box.setAttribute('role', 'dialog');
-  box.setAttribute('aria-modal', 'true');
-  const pic = document.createElement('img');
-  const count = document.createElement('span');
-  count.className = 'lb-count';
-  const btn = (cls: string, label: string, path: string) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.setAttribute('aria-label', label); b.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${path}</svg>`; return b; };
-  const close = btn('lb-close', 'Close', '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>');
-  const prev = btn('lb-prev', 'Previous', '<path d="m15 18-6-6 6-6"/>');
-  const next = btn('lb-next', 'Next', '<path d="m9 18 6-6-6-6"/>');
-  let i = start;
-  const show = () => { const s = imgs[i]; pic.src = s.currentSrc || s.src; pic.alt = s.alt; count.textContent = `${i + 1} / ${imgs.length}`; };
-  const go = (d: number) => { i = (i + d + imgs.length) % imgs.length; show(); };
-  box.append(pic, close, count);
-  if (imgs.length > 1) box.append(prev, next);
-  const done = () => { box.classList.remove('is-open'); window.removeEventListener('keydown', key); setTimeout(() => box.remove(), 250); };
-  const key = (e: KeyboardEvent) => { if (e.key === 'Escape') done(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };
-  close.onclick = done; prev.onclick = () => go(-1); next.onclick = () => go(1);
-  box.addEventListener('click', (e) => { if (e.target === box) done(); });
-  window.addEventListener('keydown', key);
-  show();
-  document.body.append(box);
-  requestAnimationFrame(() => box.classList.add('is-open'));
-  close.focus();
-}
-
 /* ---------- count-up ---------- */
 function countUp(el: HTMLElement) {
   const raw = el.dataset.count || el.textContent || '';
@@ -137,7 +109,10 @@ function onView(el: Element) {
   if (h.matches('.blk')) h.classList.add('is-in');
 }
 
+/** project images that open in the viewer: content images, not the compare slider or linked ones */
+const ZOOMABLE = '.pp .blk img:not(.blk-compare img):not(a img), .pp .pp-gallery img';
 export function initBlocks(root: ParentNode = document) {
+  root.querySelectorAll<HTMLImageElement>(ZOOMABLE).forEach((im) => { im.dataset.zoomable = ''; });
   io ??= new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { onView(e.target); io!.unobserve(e.target); } }), { threshold: 0.25 });
   root.querySelectorAll<HTMLElement>('.blk-car').forEach(initCarousel);
   root.querySelectorAll<HTMLElement>('.blk-compare').forEach(initCompare);
@@ -155,12 +130,15 @@ export function initBlocks(root: ParentNode = document) {
     if (vp) { const f = document.createElement('iframe'); f.src = vp.dataset.src!; f.allow = 'autoplay; fullscreen; picture-in-picture'; f.allowFullscreen = true; f.title = 'Video'; vp.replaceWith(f); return; }
     const ld = t.closest<HTMLElement>('.blk-embed__load');
     if (ld) { const f = document.createElement('iframe'); f.src = ld.dataset.src!; f.title = 'Embedded content'; if (ld.dataset.fs !== undefined) f.allowFullscreen = true; ld.replaceWith(f); return; }
-    const z = t.closest<HTMLImageElement>('img[data-zoom]');
-    if (z && !t.closest('.cms-canvas')) {
-      const scope = z.closest('.blk') ?? document;
-      const imgs = Array.from(scope.querySelectorAll<HTMLImageElement>('img[data-zoom]'));
+    // every image on a project page opens in the focused viewer; arrows step through the page
+    const z = t.closest<HTMLImageElement>('img[data-zoomable]');
+    if (z && !t.closest('.cms-canvas') && !document.body.classList.contains('cms-editing')) {
+      const car = z.closest<HTMLElement>('.blk-car');
+      if (car && performance.now() - Number(car.dataset.dragEnd || 0) < 350) return; // that was a drag
+      const scope = z.closest('.pp') ?? z.closest('.blk') ?? document;
+      const imgs = Array.from(scope.querySelectorAll<HTMLImageElement>('img[data-zoomable]')).filter((im) => im.offsetParent !== null || im === z);
       e.preventDefault();
-      lightbox(imgs, Math.max(0, imgs.indexOf(z)));
+      openLightbox(imgs.map(itemFromImg), Math.max(0, imgs.indexOf(z)));
     }
   });
   // GIF "on hover": swap to the animated file while hovered

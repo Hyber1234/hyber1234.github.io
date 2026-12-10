@@ -42,7 +42,7 @@ const CONFIG = {
 
 // Elements rendered as glass panels over the liquid.
 // page-builder blocks with the Glass background get the same shader glass as the panels
-const GLASS_SELECTOR = '.header, .hero, .socials__link, .socials__stripes, .pp-overview, .pp .blk-bg-glass';
+const GLASS_SELECTOR = '.header, .hero, .playground, .socials__link, .socials__stripes, .pp-overview, .pp .blk-bg-glass';
 
 const VERT = `#version 300 es
 precision highp float;

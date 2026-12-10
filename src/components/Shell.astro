@@ -133,7 +133,7 @@ const cardHover = pp.hover;
           <section id="mockups" class="card mockups area-mock" aria-label="Mockups" data-speed={home.carouselSpeed}>
             <div class="mockups__viewport"><div class="mockups__track">
               {[...home.mockups, ...home.mockups].map((src, i) => (
-                <img class="mockups__item" src={sized(src, MOCKUP_W)} srcset={srcset(src) ? `${sized(src, MOCKUP_W)} 1x, ${sized(src, MOCKUP_W * 2)} 2x` : undefined} alt="" draggable="false" aria-hidden={i >= home.mockups.length ? 'true' : undefined} />
+                <img class="mockups__item" data-full={sized(src, 2400)} src={sized(src, MOCKUP_W)} srcset={srcset(src) ? `${sized(src, MOCKUP_W)} 1x, ${sized(src, MOCKUP_W * 2)} 2x` : undefined} alt="" draggable="false" aria-hidden={i >= home.mockups.length ? 'true' : undefined} />
               ))}
             </div></div>
             <span class="mockups__pointer" aria-hidden="true">

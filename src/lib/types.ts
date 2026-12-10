@@ -87,8 +87,6 @@ export interface Project {
   /** where the mark sits relative to the title: beside it (default) or above it */
   logoPosition?: LogoPosition;
   logoSize?: LogoSize;
-  /** also show the mark next to the title in the project page hero */
-  logoHero?: boolean;
 }
 export type LogoPosition = 'left' | 'top';
 export type LogoSize = 's' | 'm' | 'l';

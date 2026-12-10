@@ -105,8 +105,7 @@
     "updated": "2026-12-10T20:41:58.000Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
-    "logoSize": "m",
-    "logoHero": true
+    "logoSize": "m"
   },
   {
     "slug": "fulfilled",
@@ -197,8 +196,7 @@
     "updated": "2026-12-10T20:41:58.000Z",
     "logo": "/media/fulfilled-logo.svg",
     "logoPosition": "left",
-    "logoSize": "m",
-    "logoHero": true
+    "logoSize": "m"
   },
   {
     "slug": "hypetally",
@@ -290,8 +288,7 @@
     "updated": "2026-12-10T20:41:58.000Z",
     "logo": "/media/hypetally-logo.svg",
     "logoPosition": "left",
-    "logoSize": "m",
-    "logoHero": true
+    "logoSize": "m"
   },
   {
     "slug": "rudescore",
@@ -382,8 +379,7 @@
     "updated": "2026-12-10T20:41:58.000Z",
     "logo": "/media/rudescore-logo.svg",
     "logoPosition": "left",
-    "logoSize": "m",
-    "logoHero": true
+    "logoSize": "m"
   },
   {
     "slug": "cs2dle",
@@ -475,8 +471,7 @@
     "updated": "2026-12-10T20:41:58.000Z",
     "logo": "/media/cs2dle-logo.svg",
     "logoPosition": "left",
-    "logoSize": "m",
-    "logoHero": true
+    "logoSize": "m"
   },
   {
     "slug": "appy",
@@ -587,7 +582,6 @@
     "updated": "2026-12-10T20:41:58.000Z",
     "logo": "/media/appy-logo.svg",
     "logoPosition": "left",
-    "logoSize": "m",
-    "logoHero": true
+    "logoSize": "m"
   }
 ]

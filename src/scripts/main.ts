@@ -36,6 +36,7 @@ document.querySelectorAll<HTMLButtonElement>('.playground__mute').forEach((btn) 
   btn.addEventListener('click', () => setGameMuted(!isGameMuted()));
 });
 import { initCarousel } from './carousel';
+import { initAboutLogos } from './about-logos';
 import { initOverscroll } from './overscroll';
 import { initFluid } from './fluid';
 
@@ -90,6 +91,7 @@ runIntro(() => {
 
 /* ---------- Mockups carousel (drag, flick, wheel) ---------- */
 document.querySelectorAll<HTMLElement>('.mockups').forEach(initCarousel);
+initAboutLogos();
 
 /* ---------- Black liquid background (fluid simulation) ---------- */
 {

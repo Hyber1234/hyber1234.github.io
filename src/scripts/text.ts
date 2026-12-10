@@ -14,7 +14,7 @@ export const WAVE_SELECTOR = [
   // Projects panel
   '.projects__eyebrow', '.projects__title', '.pcard__year', '.pcard__title',
   // project pages
-  '.pp-back', '.pp-title', '.pp-tags li', '.pp-eyebrow', '.pp-statement', '.pp-body-copy',
+  '.pp-title', '.pp-tags li', '.pp-eyebrow', '.pp-statement', '.pp-body-copy',
   '.pp-facts dt', '.pp-facts dd', '.pp-next__title', '.pp-hero__statement',
   // page-builder blocks with the wave entrance
   '.blk--wave .blk-heading', '.blk--wave .blk-eyebrow',

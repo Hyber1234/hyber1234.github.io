@@ -1,6 +1,7 @@
 import { playTick } from './audio';
 import { homeHidden } from './router';
 import { fxOff } from './fx';
+import { openLightbox, itemFromImg } from './lightbox';
 
 /**
  * Infinite mockups carousel: drifts on its own, and can be dragged, flicked
@@ -38,12 +39,14 @@ export function initCarousel(box: HTMLElement) {
   let loop = 1;
   let edges: number[] = []; // where each image starts within one loop (the "pegs")
   let view = 0; // visible length of the carousel along its axis
+  let origin = 0; // where the first image starts inside the track (padding), so edges and centre share a frame
   let resync = true; // layout changed → re-baseline the click counter without clicking
   const measure = () => {
     resync = true;
     horizontal = getComputedStyle(track).flexDirection === 'row';
     const off = (el: HTMLElement) => (horizontal ? el.offsetLeft : el.offsetTop);
     const start = off(items[0]);
+    origin = start;
     loop = off(items[half]) - start;
     if (loop <= 0) loop = 1;
     const gap = parseFloat(getComputedStyle(track).gap) || 0;
@@ -66,7 +69,7 @@ export function initCarousel(box: HTMLElement) {
   /* ---------- Prize-wheel click: one per image passing the centre ---------- */
   // Number of image edges that have crossed the centre line after `t` px of travel.
   const pegsAt = (t: number) => {
-    const c = t + view / 2;
+    const c = t + view / 2 - origin;
     const laps = Math.floor(c / loop);
     const rem = c - laps * loop;
     let n = 0;
@@ -83,11 +86,15 @@ export function initCarousel(box: HTMLElement) {
     travel += d;
     if (d) dir = Math.sign(d);
     stepPx += Math.abs(d);
-    const peg = pegsAt(travel);
     if (resync) {
+      // the loop length changes as images load / the box resizes: re-align the click counter
+      // with where the strip actually is, or clicks drift away from the image edges
       resync = false;
-      lastPeg = peg;
+      travel = pos;
+      lastPeg = pegsAt(travel);
+      return;
     }
+    const peg = pegsAt(travel);
     if (peg !== lastPeg) {
       const passed = Math.abs(peg - lastPeg);
       lastPeg = peg;
@@ -114,7 +121,7 @@ export function initCarousel(box: HTMLElement) {
   let flapKick = false;
   // signed distance (px, along the scroll axis) from the pointer to the next edge coming towards it
   const incoming = () => {
-    const centre = pos + view / 2;
+    const centre = pos + view / 2 - origin;
     let best = Infinity;
     for (const base of edges) {
       for (const e of [base - loop, base, base + loop]) {
@@ -200,9 +207,13 @@ export function initCarousel(box: HTMLElement) {
     return touch ? best * TOUCH_GAIN : best;
   };
 
+  // a press that barely moves is a click: it opens that image in the focused viewer
+  let pressImg: HTMLImageElement | null = null, pressAt = 0, pressX = 0, pressY = 0, pressFar = false;
   box.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (dragging) return; // a second finger doesn't restart the gesture
+    pressImg = (e.target as Element).closest<HTMLImageElement>('.mockups__item');
+    pressAt = performance.now(); pressX = e.clientX; pressY = e.clientY; pressFar = false;
     dragging = true;
     manual = true;
     touch = e.pointerType !== 'mouse';
@@ -230,6 +241,7 @@ export function initCarousel(box: HTMLElement) {
       travelled += step;
       samples.push({ p: travelled, t: ce.timeStamp || performance.now() });
     }
+    if (!pressFar && Math.hypot(e.clientX - pressX, e.clientY - pressY) > 6) pressFar = true;
     while (samples.length > 64) samples.shift();
     if (d) move(d);
   });
@@ -240,6 +252,14 @@ export function initCarousel(box: HTMLElement) {
     // fling with the measured release speed (fast flicks get amplified); held still → no throw
     vel = clamp(boost(releaseVelocity()));
     box.classList.remove('is-dragging');
+    if (e.type === 'pointerup' && pressImg && !pressFar && performance.now() - pressAt < 450) {
+      vel = auto;
+      manual = false;
+      const all = items.slice(0, half) as HTMLImageElement[]; // the track holds the list twice
+      const k = items.indexOf(pressImg) % half;
+      openLightbox(all.map((im, j) => ({ ...itemFromImg(im), from: j === k ? pressImg : im })), k);
+    }
+    pressImg = null;
   };
   box.addEventListener('pointerup', end);
   box.addEventListener('pointercancel', end);

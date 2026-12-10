@@ -334,7 +334,6 @@ function GallerySettings({ b, set, S }: { b: Extract<Block, { type: 'gallery' }>
       {b.layout !== 'mosaic' && <SegField label="Columns" value={b.columns} onChange={S('columns')} options={[{ value: 2, label: '2' }, { value: 3, label: '3' }, { value: 4, label: '4' }]} />}
       <SegField label="On phones" value={b.phoneColumns} onChange={S('phoneColumns')} options={[{ value: 1, label: '1 column' }, { value: 2, label: '2 columns' }]} />
       {b.layout !== 'mosaic' && <SegField label="Gap" value={b.gap} onChange={S('gap')} options={[{ value: 'tight', label: 'Tight' }, { value: 'normal', label: 'Normal' }, { value: 'loose', label: 'Loose' }]} />}
-      <Toggle on={b.lightbox} onChange={S('lightbox')} label="Open in lightbox" desc="Click an image to view it full screen and swipe through" />
     </Sec>
   </>;
 }

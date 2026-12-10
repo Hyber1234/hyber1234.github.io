@@ -278,13 +278,12 @@ function LogoCard({ p, upd }: { p: Project; upd: (fn: (x: Project) => void, key?
   const has = !!p.logo;
   return (
     <Card title="Logo" sub="A small mark shown beside the title on the project card. SVG or a transparent PNG works best.">
-      <MediaField value={p.logo ?? ''} onChange={(v) => upd((x) => { if (v) { x.logo = v; x.logoPosition ??= 'left'; x.logoSize ??= 'm'; x.logoHero ??= true; } else delete x.logo; })} meta={has ? undefined : 'No logo · drop an SVG or PNG, or browse'} />
+      <MediaField value={p.logo ?? ''} onChange={(v) => upd((x) => { if (v) { x.logo = v; x.logoPosition ??= 'left'; x.logoSize ??= 'm'; } else delete x.logo; })} meta={has ? undefined : 'No logo · drop an SVG or PNG, or browse'} />
       {has && <>
         <div class="row">
           <SegField label="Position" value={p.logoPosition ?? 'left'} onChange={(v) => upd((x) => { x.logoPosition = v; })} options={[{ value: 'left', label: 'Beside title' }, { value: 'top', label: 'Above title' }]} />
           <SegField label="Size" value={p.logoSize ?? 'm'} onChange={(v) => upd((x) => { x.logoSize = v; })} options={[{ value: 's', label: 'Small' }, { value: 'm', label: 'Medium' }, { value: 'l', label: 'Large' }]} />
         </div>
-        <Toggle on={p.logoHero !== false} onChange={(v) => upd((x) => { x.logoHero = v; })} label="Show on the project page" desc="Beside the big title in the hero" />
       </>}
     </Card>
   );
@@ -317,7 +316,6 @@ function DisplayTab({ p }: { p: Project }) {
       <Card title="Gallery arrangement" sub={gal ? 'For the first gallery block on this page' : 'This page has no gallery block'}>
         {gal ? <>
           <SegField label="Layout" value={gal.layout} onChange={(v) => upd((x) => { const g = x.blocks.find((b) => b.id === gal.id) as typeof gal; g.layout = v; })} options={[{ value: 'mosaic', label: 'Mosaic' }, { value: 'grid', label: 'Grid' }, { value: 'masonry', label: 'Masonry' }]} />
-          <Toggle on={gal.lightbox} onChange={(v) => upd((x) => { const g = x.blocks.find((b) => b.id === gal.id) as typeof gal; g.lightbox = v; })} label="Open images full screen" desc="Click an image to view it large" />
           <a class="link-btn" href={`#/projects/${p.slug}/content`}><I n="layout-grid" s={13} />Edit images in the page builder</a>
         </> : <Btn icon="plus" onClick={() => { upd((x) => { x.blocks.push(newBlock('gallery')); }); nav(`/projects/${p.slug}/content`); }}>Add a gallery block</Btn>}
       </Card>
