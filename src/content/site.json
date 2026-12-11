@@ -29,7 +29,12 @@
       "https://images.unsplash.com/photo-1727157540259-51c72b9ac315?auto=format&fit=crop&w=600&q=80",
       "https://images.unsplash.com/photo-1626065832013-0ccb7cd21e7b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
       "https://images.unsplash.com/photo-1638560928018-6b242cd81292?auto=format&fit=crop&w=600&q=80",
-      "https://images.unsplash.com/photo-1648187958671-f8dc71c4104c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600"
+      "https://images.unsplash.com/photo-1648187958671-f8dc71c4104c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+      "/media/cs2dle-cover.webp",
+      "/media/gang-exposed-cover.webp",
+      "/media/appy-cover.webp",
+      "/media/image-162-ujw8u.webp",
+      "/media/fulfilled-cover.webp"
     ],
     "carouselSpeed": 1.3,
     "survival": true

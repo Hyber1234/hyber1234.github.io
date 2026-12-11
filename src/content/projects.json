@@ -20,7 +20,7 @@
     "display": {
       "hero": "full",
       "heroHeight": "tall",
-      "shade": 45,
+      "shade": 30,
       "showYear": true,
       "showTags": true,
       "showStatement": false,
@@ -44,9 +44,74 @@
     },
     "blocks": [
       {
-        "id": "bgt832trnn",
+        "id": "b8q7zbifrp",
         "common": {
-          "name": "",
+          "name": "Intro",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "text",
+        "eyebrow": "The brief",
+        "showEyebrow": false,
+        "heading": "",
+        "level": "none",
+        "body": "<p>One or two lines about the piece — what it is and what you were going for.</p>",
+        "width": "narrow",
+        "align": "center",
+        "columns": 1,
+        "size": "large"
+      },
+      {
+        "id": "b8q7zba88x",
+        "common": {
+          "name": "Hero shot",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "image",
+        "src": "",
+        "alt": "",
+        "width": "full",
+        "aspect": "16:9",
+        "focus": "50% 50%",
+        "caption": "",
+        "zoom": true,
+        "parallax": false
+      },
+      {
+        "id": "b8q7zbahl6",
+        "common": {
+          "name": "Mosaic",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "gallery",
+        "images": [],
+        "layout": "mosaic",
+        "columns": 3,
+        "phoneColumns": 2,
+        "gap": "normal",
+        "lightbox": true
+      },
+      {
+        "id": "b8q7zb19ks",
+        "common": {
+          "name": "Divider",
           "anchor": "",
           "bg": "none",
           "above": "m",
@@ -62,47 +127,52 @@
         "phoneSmaller": true
       },
       {
-        "id": "bkaelp5mdy",
+        "id": "b8q7zbom7e",
         "common": {
-          "name": "",
+          "name": "Carousel",
           "anchor": "",
-          "bg": "card",
+          "bg": "none",
           "above": "m",
           "below": "m",
           "entrance": "fade",
           "show": "all",
           "hidden": false
         },
-        "type": "timeline",
-        "eyebrow": "Project Time",
-        "steps": [
-          {
-            "label": "Week 1",
-            "title": "Discovery",
-            "text": "Research and audit",
-            "image": ""
-          },
-          {
-            "label": "Week 2–3",
-            "title": "Design",
-            "text": "Concepts and prototypes",
-            "image": ""
-          },
-          {
-            "label": "Week 4",
-            "title": "Launch",
-            "text": "Build and ship",
-            "image": ""
-          }
-        ],
-        "direction": "horizontal",
-        "markers": "dots",
-        "highlight": 2,
-        "stepImages": false,
-        "drawLine": true
+        "type": "carousel",
+        "eyebrow": "",
+        "slides": [],
+        "size": "l",
+        "shape": "original",
+        "autoplay": false,
+        "speed": 4,
+        "arrows": true,
+        "dots": true,
+        "loop": false
+      },
+      {
+        "id": "b8q7zbplck",
+        "common": {
+          "name": "Closing image",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "image",
+        "src": "",
+        "alt": "",
+        "width": "wide",
+        "aspect": "original",
+        "focus": "50% 50%",
+        "caption": "",
+        "zoom": true,
+        "parallax": false
       }
     ],
-    "updated": "2026-12-10T20:41:58.000Z",
+    "updated": "2026-12-11T00:21:18.696Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m"
@@ -439,36 +509,281 @@
           "show": "all",
           "hidden": false
         },
-        "images": [
-          {
-            "src": "https://images.unsplash.com/photo-1626065832013-0ccb7cd21e7b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
-            "alt": "",
-            "caption": ""
-          },
-          {
-            "src": "https://images.unsplash.com/photo-1625708974337-fb8fe9af5711?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
-            "alt": "",
-            "caption": ""
-          },
-          {
-            "src": "https://images.unsplash.com/photo-1776775108408-8180a9f2a6d0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
-            "alt": "",
-            "caption": ""
-          },
-          {
-            "src": "https://images.unsplash.com/photo-1761746395536-00d334eba480?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
-            "alt": "",
-            "caption": ""
-          }
-        ],
+        "images": [],
         "layout": "mosaic",
         "columns": 3,
         "phoneColumns": 2,
         "gap": "normal",
         "lightbox": true
+      },
+      {
+        "id": "b7cvsbz4iz",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "gif",
+        "src": "/media/logo-v9-b-smooth-f49o5.mp4",
+        "poster": "",
+        "playback": "view",
+        "speed": 1,
+        "frame": "none",
+        "caption": ""
+      },
+      {
+        "id": "b7tfkmu0qt",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "timeline",
+        "eyebrow": "Timeline",
+        "steps": [
+          {
+            "label": "Week 1",
+            "title": "Discovery",
+            "text": "Research and audit",
+            "image": ""
+          },
+          {
+            "label": "Week 2–3",
+            "title": "Design",
+            "text": "Concepts and prototypes",
+            "image": ""
+          },
+          {
+            "label": "Week 4",
+            "title": "Launch",
+            "text": "Build and ship",
+            "image": ""
+          }
+        ],
+        "direction": "horizontal",
+        "markers": "dots",
+        "highlight": 2,
+        "stepImages": false,
+        "drawLine": true
+      },
+      {
+        "id": "b7v6ckikej",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "quote",
+        "text": "A short quote from the client or a teammate that captures the impact.",
+        "name": "Name Surname",
+        "role": "Role, Company",
+        "avatar": "",
+        "style": "line",
+        "showAvatar": true,
+        "marks": true
+      },
+      {
+        "id": "b7vlk81aen",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "list",
+        "style": "bullets",
+        "items": [
+          {
+            "title": "First step",
+            "desc": "A short description",
+            "icon": "star"
+          },
+          {
+            "title": "Second step",
+            "desc": "A short description",
+            "icon": "zap"
+          },
+          {
+            "title": "Third step",
+            "desc": "A short description",
+            "icon": "target"
+          }
+        ],
+        "showDesc": true,
+        "columns": 1,
+        "marker": "accent",
+        "stagger": true
+      },
+      {
+        "id": "b7vv8jr6wg",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "imageText",
+        "media": {
+          "kind": "image",
+          "src": "https://images.unsplash.com/photo-1629491697456-40512d7c8828?auto=format&fit=crop&w=900&q=80",
+          "poster": ""
+        },
+        "position": "left",
+        "ratio": "1/2",
+        "valign": "center",
+        "eyebrow": "Approach",
+        "heading": "What I did",
+        "body": "<p>Describe this part of the project.</p>",
+        "stack": true
+      },
+      {
+        "id": "b7wr3l0lj1",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "gallery",
+        "images": [],
+        "layout": "grid",
+        "columns": 3,
+        "phoneColumns": 2,
+        "gap": "normal",
+        "lightbox": true
+      },
+      {
+        "id": "b7x2jio1d2",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "carousel",
+        "eyebrow": "Process",
+        "slides": [
+          {
+            "src": "https://images.unsplash.com/photo-1727157540259-51c72b9ac315?auto=format&fit=crop&w=600&q=80",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1638560928018-6b242cd81292?auto=format&fit=crop&w=600&q=80",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1502882705085-fd1fd2ecefd0?auto=format&fit=crop&w=600&q=80",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1707209598587-e290ed839139?auto=format&fit=crop&w=600&q=80",
+            "alt": "",
+            "caption": ""
+          }
+        ],
+        "size": "m",
+        "shape": "landscape",
+        "autoplay": false,
+        "speed": 4,
+        "arrows": true,
+        "dots": true,
+        "loop": false
+      },
+      {
+        "id": "b822434cg8",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "glass",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "stats",
+        "eyebrow": "Outcome",
+        "items": [
+          {
+            "value": "−38%",
+            "label": "design-to-dev time"
+          },
+          {
+            "value": "120+",
+            "label": "components"
+          },
+          {
+            "value": "4",
+            "label": "teams aligned"
+          }
+        ],
+        "style": "cards",
+        "columns": 3,
+        "countUp": true,
+        "color": "accent"
+      },
+      {
+        "id": "b82qy5ssnx",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "glass",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "imageText",
+        "media": {
+          "kind": "image",
+          "src": "",
+          "poster": ""
+        },
+        "position": "left",
+        "ratio": "1/2",
+        "valign": "center",
+        "eyebrow": "Approach",
+        "heading": "What I did",
+        "body": "<p>Describe this part of the project.</p>",
+        "stack": true
       }
     ],
-    "updated": "2026-12-10T20:41:58.000Z",
+    "updated": "2026-12-11T00:03:50.012Z",
     "logo": "/media/cs2dle-logo.svg",
     "logoPosition": "left",
     "logoSize": "m"
