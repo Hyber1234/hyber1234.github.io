@@ -5,7 +5,7 @@
  * re-rendered later (draft preview, the CMS builder canvas).
  */
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-import { openLightbox, itemFromImg } from './lightbox';
+import { openLightbox, itemFromMedia } from './lightbox';
 import { splitLetters } from './intro';
 let delegated = false;
 
@@ -181,10 +181,11 @@ function initTimeline(tl: HTMLElement) {
   mo.observe(section, { attributes: true, attributeFilter: ['class'] });
 }
 
-/** project images that open in the viewer: content images, not the compare slider or linked ones */
-const ZOOMABLE = '.pp .blk img:not(.blk-compare img):not(a img):not(.blk-quote__avatar):not(.blk-video img):not(.blk-embed img), .pp .pp-gallery img';
+/** project media that open in the viewer: content images and GIFs (MP4 ones too), not the
+ *  compare slider, linked images, avatars or real videos / embeds */
+const ZOOMABLE = '.pp .blk img:not(.blk-compare img):not(a img):not(.blk-quote__avatar):not(.blk-video img):not(.blk-embed img), .pp .pp-gallery img, .pp .blk-gif video, .pp .blk-split__media video';
 export function initBlocks(root: ParentNode = document) {
-  root.querySelectorAll<HTMLImageElement>(ZOOMABLE).forEach((im) => { im.dataset.zoomable = ''; });
+  root.querySelectorAll<HTMLElement>(ZOOMABLE).forEach((im) => { im.dataset.zoomable = ''; });
   io ??= new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { onView(e.target); io!.unobserve(e.target); } }), { threshold: 0.25 });
   root.querySelectorAll<HTMLElement>('.blk-car').forEach(initCarousel);
   root.querySelectorAll<HTMLElement>('.blk-compare').forEach(initCompare);
@@ -205,14 +206,14 @@ export function initBlocks(root: ParentNode = document) {
     if (ld) { const f = document.createElement('iframe'); f.src = ld.dataset.src!; f.title = 'Embedded content'; if (ld.dataset.fs !== undefined) f.allowFullscreen = true; ld.replaceWith(f); return; }
     // every image on a project page opens in the focused viewer; arrows step through the page
     // carousel images ignore the pointer (for dragging), so a click on their slide counts too
-    const z = t.closest<HTMLImageElement>('img[data-zoomable]') ?? t.closest('.blk-car__slide')?.querySelector<HTMLImageElement>('img[data-zoomable]') ?? null;
+    const z = t.closest<HTMLElement>('[data-zoomable]') ?? t.closest('.blk-car__slide')?.querySelector<HTMLElement>('[data-zoomable]') ?? null;
     if (z && !t.closest('.cms-canvas, .cms-editing')) {
       const car = z.closest<HTMLElement>('.blk-car');
       if (car && performance.now() - Number(car.dataset.dragEnd || 0) < 350) return; // that was a drag
       const scope = z.closest('.pp') ?? z.closest('.blk') ?? document;
-      const imgs = Array.from(scope.querySelectorAll<HTMLImageElement>('img[data-zoomable]')).filter((im) => im.offsetParent !== null || im === z);
+      const all = Array.from(scope.querySelectorAll<HTMLElement>('[data-zoomable]')).filter((im) => im.offsetParent !== null || im === z);
       e.preventDefault();
-      openLightbox(imgs.map(itemFromImg), Math.max(0, imgs.indexOf(z)));
+      openLightbox(all.map(itemFromMedia), Math.max(0, all.indexOf(z)));
     }
   });
   // GIF "on hover": swap to the animated file while hovered

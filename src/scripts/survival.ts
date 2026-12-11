@@ -23,7 +23,7 @@ import {
 } from './audio';
 import { getKnobs } from './perf';
 import { setCursorResist } from './cursor';
-import { makeFlail, stepFlail, setBallVelocity, moveBall, collideBalls, drawFlail, heatColor, type Flail } from './flail';
+import { makeFlail, stepFlail, setBallVelocity, moveBall, collideBalls, drawFlail, heatColor, shiftFlail, enforceLength, type Flail } from './flail';
 import { gameRecord } from './record';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
@@ -152,7 +152,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   let flails: Flail[] = [];
   let waves: Wave[] = [];
   let anchorX = 0, anchorY = 0; // where the flails hang from (the cursor as shown), stage coords
-  let clientX = -1, clientY = -1; // last pointer position (viewport)
+  let clientX = -1, clientY = -1; // last pointer position (viewport), tracked even while closed
+  let anchorStale = false; // the viewport changed under a still pointer: its next move is a jump, not a swing
   let lastHitSound = 0, lastBoomSound = 0;
   const prof = { engine: 0, flail: 0, draw: 0, frames: 0 };
   let runToken: Promise<string | null> | null = null;
@@ -954,6 +955,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     syncFlails();
     const ax0 = anchorX, ay0 = anchorY;
     updateAnchor();
+    // a jump (fullscreen / resize under a still pointer, the pointer re-entering the window)
+    // carries the flails along rigidly instead of whipping them
+    const jump = Math.hypot(anchorX - ax0, anchorY - ay0);
+    if (jump > 0 && (anchorStale || jump > 260)) {
+      for (const f of flails) shiftFlail(f, anchorX - ax0, anchorY - ay0);
+      anchorStale = false;
+      return;
+    }
     const n = clamp(Math.ceil(dt / FLAIL.SUB_MS), 1, 4), h = dt / n;
     for (let s = 1; s <= n; s++) {
       // the anchor glides through the frame so a fast spin stays a circle, not a polygon
@@ -961,9 +970,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       for (const f of flails) {
         const b = f.n, bx = f.x[b], by = f.y[b];
         stepFlail(f, ax, ay, h);
-        if (running) ballHits(f, bx, by);
+        if (running) { ballHits(f, bx, by); enforceLength(f); } // a hit never drags the ball past the rope
       }
-      for (let i = 0; i < flails.length; i++) for (let j = i + 1; j < flails.length; j++) collideBalls(flails[i], flails[j]);
+      if (flails.length > 1) {
+        for (let i = 0; i < flails.length; i++) for (let j = i + 1; j < flails.length; j++) collideBalls(flails[i], flails[j]);
+        for (const f of flails) enforceLength(f);
+      }
     }
     const k = dt / 16.67;
     const parts = getKnobs().particles;
@@ -971,6 +983,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       // power: the ball's speed, smoothed (rises quicker than it falls)
       const target = clamp((f.speed - 7) / 32, 0, 1);
       f.power += (target - f.power) * (1 - Math.pow(target > f.power ? 0.86 : 0.95, k));
+      f.ballR = f.baseR * (1 + 0.9 * f.power); // bigger (and hitting wider) with power
       const b = f.n;
       f.trail.push(f.x[b], f.y[b]);
       if (f.trail.length > 24) f.trail.splice(0, f.trail.length - 24);
@@ -1418,6 +1431,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     clearRun();
     gt = 0; score = 0; lives = RULES.LIVES; lostLife = false; kills = 0; boosts = 0; frenzyUntil = 0; holes = []; shoveX = shoveY = 0;
     updateAnchor();
+    anchorStale = false;
     flails = [makeFlail(0, anchorX, anchorY, flailLen(0), FLAIL.BALL)];
     runToken = gameRecord.startRun(); // ask the record server for a one-time run ticket
     bossCount = 0; nextBossAt = bossThreshold(1); checkIndex = 1; nextSpawn = 1200; swarmCenter = null; zoom = 1; applyZoom(); root.classList.remove('is-trapped');
@@ -1515,8 +1529,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     else if (d.webkitFullscreenElement) d.webkitExitFullscreen?.();
   };
 
-  const openGame = () => {
+  const openGame = (e?: MouseEvent) => {
     if (open) return;
+    // the flail starts exactly at the pointer: the opening click knows where it is (keyboard
+    // activation has no position, so the button's centre stands in)
+    if (e && e.detail > 0) { clientX = e.clientX; clientY = e.clientY; }
+    else if (clientX < 0) { const r = trigger.getBoundingClientRect(); clientX = r.left + r.width / 2; clientY = r.top + r.height / 2; }
     build();
     open = true;
     enteredFs = false;
@@ -1555,6 +1573,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const w = root.clientWidth, h = root.clientHeight;
     if (w === width && h === height) return;
     width = w; height = h;
+    anchorStale = true; // the pointer hasn't moved, but its viewport position may now be different
     buildWalls();
     if (open) confine();
   };
@@ -1784,6 +1803,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   }
 
   trigger.addEventListener('click', openGame);
+  window.addEventListener('pointermove', (e) => { if (!open) { clientX = e.clientX; clientY = e.clientY; } }, { passive: true });
 
   if (import.meta.env.DEV) {
     (window as unknown as Record<string, unknown>).__survival = {
@@ -1793,6 +1813,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       maxPower: () => { frenzyUntil = gt + RULES.MAX_POWER_TIME; },
       flails: () => flails.map((f) => ({ L: f.L, power: +f.power.toFixed(2), speed: +f.speed.toFixed(1), x: Math.round(f.x[f.n]), y: Math.round(f.y[f.n]), waveUntil: f.waveUntil })),
       waves: () => waves.length,
+      rope: () => flails.map((f) => {
+        let link = 0;
+        for (let i = 0; i < f.n; i++) link = Math.max(link, Math.hypot(f.x[i + 1] - f.x[i], f.y[i + 1] - f.y[i]) / f.rest);
+        return { dist: +(Math.hypot(f.x[f.n] - f.x[0], f.y[f.n] - f.y[0]) / f.L).toFixed(4), link: +link.toFixed(4), r: +f.ballR.toFixed(2), ax: Math.round(f.x[0]), ay: Math.round(f.y[0]), bx: Math.round(f.x[f.n]), by: Math.round(f.y[f.n]), vx: +f.vx.toFixed(2), vy: +f.vy.toFixed(2) };
+      }),
       prof: (reset = false) => { const r = { ...prof }; if (reset) { prof.engine = prof.flail = prof.draw = 0; prof.frames = 0; } return r; },
       reds: () => logos.filter((l) => l.swarm).map((l) => +l.hp.toFixed(2)),
       swarmPos: () => (swarmCenter ? toView(swarmCenter.x, swarmCenter.y) : null),

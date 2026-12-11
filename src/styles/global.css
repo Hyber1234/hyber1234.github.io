@@ -988,6 +988,11 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 }
 .pp-back:focus-visible .pp-back__label { max-width: 120px; margin-left: 10px; opacity: 1; transform: none; }
 .pp-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* white arrow and label in every state (link colours, taps and focus never tint it) */
+.pp-back, .pp-back:link, .pp-back:visited, .pp-back:hover, .pp-back:active, .pp-back:focus { color: #fff; -webkit-tap-highlight-color: transparent; }
+.pp-back svg { stroke: currentColor; }
+.pp-back__label { color: inherit; }
+.pp-back:active { background: rgb(0 0 0 / 0.7); }
 @media (max-width: 639px) { .pp-back { top: 14px; left: 14px; min-width: 42px; height: 42px; padding: 0 11px; } }
 .pp-title { margin: 0; font-family: var(--font-display); font-size: clamp(52px, 8.5vw, 140px); line-height: 0.92; letter-spacing: -0.057em; }
 .pp-tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1142,7 +1147,9 @@ html.has-cursor, html.has-cursor * { cursor: none !important; }
   pointer-events: none;
   will-change: transform;
   opacity: 0;
-  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.35)); /* soft drop shadow that follows the shape */
+  /* difference blending: white over dark, dark over light, a smooth blend in between, so
+     the cursor stays visible on any background without flicker */
+  mix-blend-mode: difference;
   transition: opacity 0.2s ease;
 }
 .cursor__shape {
@@ -1155,7 +1162,7 @@ html.has-cursor, html.has-cursor * { cursor: none !important; }
 }
 .cursor.is-on { opacity: 1; }
 /* over something clickable: a clean four-point star */
-.cursor.is-link .cursor__shape { clip-path: polygon(50.00% 0.00%, 50.07% 1.36%, 50.66% 5.25%, 52.31% 11.19%, 55.44% 18.45%, 60.21% 26.16%, 66.49% 33.51%, 73.84% 39.79%, 81.55% 44.56%, 88.81% 47.69%, 94.75% 49.34%, 98.64% 49.93%, 100.00% 50.00%, 98.64% 50.07%, 94.75% 50.66%, 88.81% 52.31%, 81.55% 55.44%, 73.84% 60.21%, 66.49% 66.49%, 60.21% 73.84%, 55.44% 81.55%, 52.31% 88.81%, 50.66% 94.75%, 50.07% 98.64%, 50.00% 100.00%, 49.93% 98.64%, 49.34% 94.75%, 47.69% 88.81%, 44.56% 81.55%, 39.79% 73.84%, 33.51% 66.49%, 26.16% 60.21%, 18.45% 55.44%, 11.19% 52.31%, 5.25% 50.66%, 1.36% 50.07%, 0.00% 50.00%, 1.36% 49.93%, 5.25% 49.34%, 11.19% 47.69%, 18.45% 44.56%, 26.16% 39.79%, 33.51% 33.51%, 39.79% 26.16%, 44.56% 18.45%, 47.69% 11.19%, 49.34% 5.25%, 49.93% 1.36%); }
+.cursor.is-link .cursor__shape { clip-path: polygon(50.00% 0.00%, 50.07% 1.36%, 50.66% 5.25%, 52.31% 11.19%, 55.44% 18.45%, 60.21% 26.16%, 66.49% 33.51%, 73.84% 39.79%, 81.55% 44.56%, 88.81% 47.69%, 94.75% 49.34%, 98.64% 49.93%, 100.00% 50.00%, 98.64% 50.07%, 94.75% 50.66%, 88.81% 52.31%, 81.55% 55.44%, 73.84% 60.21%, 66.49% 66.49%, 60.21% 73.84%, 55.44% 81.55%, 52.31% 88.81%, 50.66% 94.75%, 50.07% 98.64%, 50.00% 100.00%, 49.93% 98.64%, 49.34% 94.75%, 47.69% 88.81%, 44.56% 81.55%, 39.79% 73.84%, 33.51% 66.49%, 26.16% 60.21%, 18.45% 55.44%, 11.19% 52.31%, 5.25% 50.66%, 1.36% 50.07%, 0.00% 50.00%, 1.36% 49.93%, 5.25% 49.34%, 11.19% 47.69%, 18.45% 44.56%, 26.16% 39.79%, 33.51% 33.51%, 39.79% 26.16%, 44.56% 18.45%, 47.69% 11.19%, 49.34% 5.25%, 49.93% 1.36%); scale: 1.18; }
 /* game areas: a slightly bigger dot */
 .cursor.is-game .cursor__shape { scale: 1.25; }
 
@@ -1392,7 +1399,21 @@ html.glass-live .playground { background: transparent; -webkit-backdrop-filter: 
 }
 .lightbox.is-open { opacity: 1; }
 .lightbox:focus { outline: none; }
-.lightbox__stage { position: relative; display: grid; place-items: center; width: 100%; height: 100%; pointer-events: none; }
+.lightbox__stage { position: relative; display: grid; place-items: center; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.lightbox__zoom { display: grid; place-items: center; transform-origin: 50% 50%; will-change: transform; }
+.lightbox .lightbox__img { cursor: zoom-in; }
+.lightbox.is-zoomed .lightbox__img { cursor: grab; }
+.lightbox.is-panning .lightbox__img { cursor: grabbing; }
+.lightbox__tools {
+  position: absolute; bottom: 20px; right: 22px; z-index: 1;
+  display: flex; align-items: center; gap: 4px; padding: 4px;
+  border-radius: 999px; background: rgb(255 255 255 / 0.06); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.lightbox__tools .lightbox__btn { position: static; width: 38px; height: 38px; background: none; box-shadow: none; }
+.lightbox__tools .lightbox__btn svg { width: 18px; height: 18px; }
+.lightbox__tools .lightbox__btn:disabled { opacity: 0.3; cursor: default; transform: none; background: none; }
+.lightbox__level { min-width: 46px; text-align: center; font-family: var(--font-mono); font-size: 12px; color: rgb(255 255 255 / 0.75); }
 .lightbox__img {
   display: block; width: auto; height: auto; object-fit: contain;
   max-width: calc(100vw - 200px); max-height: calc(100dvh - 150px);
@@ -1426,9 +1447,10 @@ html.lb-open, html.lb-open body { overflow: hidden; }
   .lightbox__prev, .lightbox__next { top: auto; bottom: 18px; margin-top: 0; }
   .lightbox__prev { left: 18px; } .lightbox__next { right: 18px; }
   .lightbox__count { bottom: 30px; }
+  .lightbox__tools { bottom: auto; top: 14px; right: auto; left: 14px; }
 }
 /* images that open in the viewer */
-.mockups__item, .pp .blk img[data-zoomable] { cursor: zoom-in; }
+.mockups__item, .pp [data-zoomable] { cursor: zoom-in; }
 
 /* About: faint logos that fall into the text section (scripts/about-logos.ts) */
 .about__logos {
@@ -1602,3 +1624,26 @@ html.view-lab .cms-edit-chip { display: none; }
 .survival__flails { color: #ffd84a; }
 /* the spin power-up has the cursor */
 .survival.is-spinning .survival__stage { cursor: none; }
+
+/* ---------- hover zoom on media that opens in the viewer ----------
+   The picture scales up while a matching clip-path inset keeps its visible box exactly where
+   it was (clip-path is applied before the scale), so nothing around it moves or overlaps. */
+.pp [data-zoomable], .blk-car__slide img, .mockups__item {
+  --hz: 1.05; --hr: 0px;
+  scale: 1; clip-path: inset(0 round var(--hr));
+  transition: scale 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), clip-path 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.pp .blk-gallery__tile [data-zoomable] { --hr: calc(var(--radius) * 0.7); }
+.blk-car__slide img { --hr: var(--radius); }
+.mockups__item { --hr: 12px; }
+@media (hover: hover) {
+  .pp [data-zoomable]:hover, .blk-car__slide:hover img, .mockups__item:hover {
+    scale: var(--hz);
+    /* inset (1 − 1/zoom) / 2 of the box on each side, corners shrunk by the same factor */
+    clip-path: inset(calc((1 - 1 / var(--hz)) * 50%) round calc(var(--hr) / var(--hz)));
+  }
+  .is-dragging .mockups__item:hover, .blk-car__track.is-drag img { scale: 1; clip-path: inset(0 round var(--hr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp [data-zoomable], .blk-car__slide img, .mockups__item { transition: none; }
+}

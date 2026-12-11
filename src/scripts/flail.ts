@@ -8,6 +8,11 @@
  * around therefore drags the rope, the rope drags the ball, and the ball keeps its momentum:
  * it lags, swings out, wraps and flings like the real thing. Nothing clamps it to the
  * screen, so it can fly off an edge and the rope pulls it back.
+ *
+ * The rope never stretches: after the solver, a last pass walks out from the cursor and puts
+ * every point that ended up too far back at exactly one link length, so the ball can never be
+ * further than the rope length from the cursor. A light gravity makes it hang and drop.
+ * Only the ball collides with anything; the rope passes through everything.
  */
 export type Flail = {
   idx: number;
@@ -16,7 +21,8 @@ export type Flail = {
   rest: number; // link length
   x: Float32Array; y: Float32Array; px: Float32Array; py: Float32Array;
   w: Float32Array; // inverse masses (0 = pinned)
-  ballR: number;
+  ballR: number; // current radius (grows with power; also the collision radius)
+  baseR: number; // radius at rest
   hPrev: number; // previous sub-step length (ms), for time-corrected Verlet
   speed: number; // ball speed in px per 60 Hz frame
   vx: number; vy: number; // ball velocity, px per 60 Hz frame
@@ -33,23 +39,40 @@ const BALL_W = 0.12; // the ball is ~8× heavier
 const ROPE_DRAG = 0.985; // per 60 Hz frame
 const BALL_DRAG = 0.996;
 const FRAME = 1000 / 60;
+const GRAVITY = 0.32; // px per 60 Hz frame², pulls the rope and ball down
+const GROW = 0.9; // the ball is 1.9× its size at full power
 
 export function makeFlail(idx: number, ax: number, ay: number, L: number, ballR: number): Flail {
   const n = LINKS;
   const f: Flail = {
     idx, L, n, rest: L / n,
     x: new Float32Array(n + 1), y: new Float32Array(n + 1), px: new Float32Array(n + 1), py: new Float32Array(n + 1),
-    w: new Float32Array(n + 1), ballR, hPrev: FRAME / 2, speed: 0, vx: 0, vy: 0, power: 0, trail: [], hits: new Map(), waveUntil: 0,
+    w: new Float32Array(n + 1), ballR, baseR: ballR, hPrev: FRAME / 2, speed: 0, vx: 0, vy: 0, power: 0, trail: [], hits: new Map(), waveUntil: 0,
   };
-  // hang it off the anchor, fanned out so several flails don't start on top of each other
-  const a = Math.PI / 2 + idx * 0.9;
+  // start at rest straight below the cursor, rope a little slack, so the ball simply drops
+  // the last bit under gravity and the rope pulls taut: no spin, no launch, the same every time
   for (let i = 0; i <= n; i++) {
-    const d = (i / n) * L * 0.9;
-    f.x[i] = f.px[i] = ax + Math.cos(a) * d;
-    f.y[i] = f.py[i] = ay + Math.sin(a) * d;
+    f.x[i] = f.px[i] = ax;
+    f.y[i] = f.py[i] = ay + (i / n) * L * 0.6;
     f.w[i] = i === 0 ? 0 : i === n ? BALL_W : ROPE_W;
   }
   return f;
+}
+
+/** move the whole flail rigidly (the cursor jumped rather than moved: no whip from it) */
+export function shiftFlail(f: Flail, dx: number, dy: number) {
+  for (let i = 0; i <= f.n; i++) { f.x[i] += dx; f.px[i] += dx; f.y[i] += dy; f.py[i] += dy; }
+  for (let i = 0; i < f.trail.length; i += 2) { f.trail[i] += dx; f.trail[i + 1] += dy; }
+}
+
+/** hard length limit: walk out from the anchor, no link longer than its rest length */
+export function enforceLength(f: Flail) {
+  const { x, y, n, rest } = f;
+  for (let i = 1; i <= n; i++) {
+    const dx = x[i] - x[i - 1], dy = y[i] - y[i - 1];
+    const d = Math.hypot(dx, dy);
+    if (d > rest) { const k = rest / d; x[i] = x[i - 1] + dx * k; y[i] = y[i - 1] + dy * k; }
+  }
 }
 
 /** one sub-step of h ms with the anchor at (ax, ay) */
@@ -59,13 +82,14 @@ export function stepFlail(f: Flail, ax: number, ay: number, h: number) {
   f.hPrev = h;
   const frames = h / FRAME;
   const dropeRope = Math.pow(ROPE_DRAG, frames), dropBall = Math.pow(BALL_DRAG, frames);
+  const g = GRAVITY * frames * frames;
   x[0] = px[0] = ax;
   y[0] = py[0] = ay;
   for (let i = 1; i <= n; i++) {
     const d = i === n ? dropBall : dropeRope;
     const vx = (x[i] - px[i]) * ratio * d, vy = (y[i] - py[i]) * ratio * d;
     px[i] = x[i]; py[i] = y[i];
-    x[i] += vx; y[i] += vy;
+    x[i] += vx; y[i] += vy + g;
   }
   // links: only pull when stretched (a rope can go slack and bend, but not stretch)
   const rest = f.rest, w = f.w;
@@ -81,6 +105,7 @@ export function stepFlail(f: Flail, ax: number, ay: number, h: number) {
       x[i + 1] -= dx * c * wb; y[i + 1] -= dy * c * wb;
     }
   }
+  enforceLength(f); // whatever the solver left, the rope is never longer than L
   const b = n;
   f.vx = ((x[b] - px[b]) / h) * FRAME;
   f.vy = ((y[b] - py[b]) / h) * FRAME;
