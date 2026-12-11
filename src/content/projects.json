@@ -289,7 +289,7 @@
     "title": "Hypetally",
     "year": "2024",
     "status": "published",
-    "homeCover": false,
+    "homeCover": true,
     "cover": "/media/hypetally-cover.webp",
     "coverFocus": "50% 50%",
     "tags": [
@@ -369,7 +369,7 @@
     "title": "Rudescore",
     "year": "2025",
     "status": "published",
-    "homeCover": false,
+    "homeCover": true,
     "cover": "/media/rudescore-cover.webp",
     "coverFocus": "50% 50%",
     "tags": [
