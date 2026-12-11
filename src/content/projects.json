@@ -4,7 +4,7 @@
     "title": "gang.exposed",
     "year": "2025",
     "status": "published",
-    "homeCover": false,
+    "homeCover": true,
     "cover": "/media/gang-exposed-cover.webp",
     "coverFocus": "50% 50%",
     "tags": [
@@ -190,7 +190,7 @@
     "title": "fulfilled",
     "year": "2025",
     "status": "published",
-    "homeCover": false,
+    "homeCover": true,
     "cover": "/media/fulfilled-cover.webp",
     "coverFocus": "50% 50%",
     "tags": [
@@ -838,7 +838,7 @@
     "title": "Appy",
     "year": "2024",
     "status": "published",
-    "homeCover": false,
+    "homeCover": true,
     "cover": "/media/appy-cover.webp",
     "coverFocus": "50% 50%",
     "tags": [
