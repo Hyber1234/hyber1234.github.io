@@ -15,7 +15,7 @@
   },
   "home": {
     "aboutImage": "/about.webp",
-    "aboutFocus": "50% 100%",
+    "aboutFocus": "50% 50%",
     "aboutTitle": "About me",
     "projectsTitle": "Projects",
     "projectsCover": "https://images.unsplash.com/photo-1629491697456-40512d7c8828?auto=format&fit=crop&w=900&q=80",
@@ -139,7 +139,7 @@
   },
   "media": {
     "/about.webp": {
-      "focus": "50% 0%"
+      "focus": "50% 50%"
     }
   }
 }
