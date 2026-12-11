@@ -137,5 +137,9 @@
     "gameSounds": true,
     "quality": "auto"
   },
-  "media": {}
+  "media": {
+    "/about.webp": {
+      "focus": "50% 0%"
+    }
+  }
 }
