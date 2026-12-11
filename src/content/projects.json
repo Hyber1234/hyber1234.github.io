@@ -314,10 +314,9 @@
     },
     "blocks": [
       {
-        "id": "b353un",
-        "type": "gallery",
+        "id": "byqofj8jo1",
         "common": {
-          "name": "Gallery",
+          "name": "",
           "anchor": "",
           "bg": "none",
           "above": "m",
@@ -326,36 +325,17 @@
           "show": "all",
           "hidden": false
         },
-        "images": [
-          {
-            "src": "https://images.unsplash.com/photo-1626065832013-0ccb7cd21e7b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
-            "alt": "",
-            "caption": ""
-          },
-          {
-            "src": "https://images.unsplash.com/photo-1625708974337-fb8fe9af5711?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
-            "alt": "",
-            "caption": ""
-          },
-          {
-            "src": "https://images.unsplash.com/photo-1776775108408-8180a9f2a6d0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
-            "alt": "",
-            "caption": ""
-          },
-          {
-            "src": "https://images.unsplash.com/photo-1761746395536-00d334eba480?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
-            "alt": "",
-            "caption": ""
-          }
-        ],
-        "layout": "mosaic",
-        "columns": 3,
-        "phoneColumns": 2,
-        "gap": "normal",
-        "lightbox": true
+        "type": "video",
+        "source": "upload",
+        "url": "/media/1102-9oqzi.mp4",
+        "poster": "",
+        "aspect": "16:9",
+        "autoplay": false,
+        "loop": false,
+        "controls": true
       }
     ],
-    "updated": "2026-12-10T20:41:58.000Z",
+    "updated": "2026-12-11T12:29:49.769Z",
     "logo": "/media/hypetally-logo.svg",
     "logoPosition": "left",
     "logoSize": "m"
