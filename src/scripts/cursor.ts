@@ -49,7 +49,7 @@ export function initCursor() {
   // bigger over things you can click
   document.addEventListener('pointerover', (e) => {
     const t = e.target as Element | null;
-    dot.classList.toggle('is-link', !!t?.closest?.('a, button, [role="button"], .heart, .pcard, .nav-card, .email, .playground, .mockups'));
+    dot.classList.toggle('is-link', !!t?.closest?.('a, button, [role="button"], .heart, .pcard, .nav-card, .lab-card, .email, .playground, .mockups'));
   }, { passive: true });
   html.addEventListener('pointerleave', () => dot.classList.remove('is-on'));
   window.addEventListener('blur', () => dot.classList.remove('is-on'));

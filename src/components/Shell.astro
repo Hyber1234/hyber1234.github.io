@@ -103,8 +103,8 @@ const cardHover = pp.hover;
       <main id="bento-grid" class="grid">
         <div class="col col--left">
           <NavCard class="area-about" title={home.aboutTitle} href="/#about" image={home.aboutImage} position={home.aboutFocus} cms="home.about" />
-          <a href="/#lab" class="card lab-card area-lab" data-glow aria-label="Lab: experiments and explorations">
-            <span class="lab-card__view" aria-hidden="true">
+          <a href="/#lab" class="card lab-card area-lab" data-glow data-tilt aria-label="Lab: experiments and explorations">
+            <span class="lab-card__view" aria-hidden="true" data-tilt-img>
               <span class="lab-card__drift"><span class="lab-world lab-card__world" data-bounds={JSON.stringify(labB)} set:html={renderLab(lab.items, { thumbs: true })} /></span>
             </span>
             <span class="lab-card__footer"><span class="lab-card__title">Lab</span></span>

@@ -26,7 +26,7 @@ export const TIMING = {
 // Elements whose outline is drawn during the reveal.
 const BORDERED = '.card:not(.mockups), .socials__link, .socials__stripes, .email';
 // Text that types in letter by letter, each letter rising from below its own line.
-const SPLIT = '.hero__eyebrow, .hero__headline, .nav-card__title';
+const SPLIT = '.hero__eyebrow, .hero__headline, .nav-card__title, .lab-card__title';
 // Where the logo lands.
 const LOGO_TARGET = '.header__logo';
 
