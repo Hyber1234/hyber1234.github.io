@@ -1,9 +1,11 @@
 import siteJson from '../content/site.json';
 import projectsJson from '../content/projects.json';
-import type { Project, Site } from './types';
+import labJson from '../content/lab.json';
+import type { Lab, Project, Site } from './types';
 
 export const site = siteJson as unknown as Site;
 export const allProjects = projectsJson as unknown as Project[];
+export const lab = labJson as unknown as Lab;
 
 /** published projects in the order chosen in the CMS (manual, or newest first) */
 export function publishedProjects(list: Project[] = allProjects, s: Site = site): Project[] {

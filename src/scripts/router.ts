@@ -5,6 +5,7 @@
  *   home            /
  *   projects        /#projects
  *   about           /#about
+ *   lab             /#lab   (fullscreen canvas, grows out of its home card)
  *   project <slug>  /projects/<slug>/   (also a real static page for direct visits)
  *
  * Transitions: home ⇄ panel hand off through the panel's card ('flip'); between two views
@@ -16,10 +17,11 @@
 import { createAbout } from './about';
 import { createProjectsPanel } from './projects-panel';
 import { createProjectView } from './project-view';
+import { createLab } from './lab';
 
 export type Mode = 'flip' | 'fade';
 export interface ViewController { open(mode: Mode): void; close(mode: Mode): void; isOpen(): boolean }
-type View = { kind: 'home' } | { kind: 'projects' } | { kind: 'about' } | { kind: 'project'; slug: string };
+type View = { kind: 'home' } | { kind: 'projects' } | { kind: 'about' } | { kind: 'lab' } | { kind: 'project'; slug: string };
 
 const html = document.documentElement;
 import { site } from '../lib/content';
@@ -36,6 +38,7 @@ export function initRouter() {
   const slugs = new Set(Array.from(document.querySelectorAll<HTMLElement>('.pp')).map((a) => a.dataset.slug!));
   const titles = new Map(Array.from(document.querySelectorAll<HTMLElement>('.pp')).map((a) => [a.dataset.slug!, a.dataset.title!]));
   const about = createAbout(() => go({ kind: 'home' }));
+  const lab = createLab(() => go({ kind: 'home' }));
 
   // views start one gap below the header
   const setTop = () => {
@@ -54,6 +57,7 @@ export function initRouter() {
     if (url.pathname !== '/' && url.pathname !== '/index.html') return null;
     if (url.hash === '#projects') return { kind: 'projects' };
     if (url.hash === '#about') return { kind: 'about' };
+    if (url.hash === '#lab' && lab) return { kind: 'lab' };
     return { kind: 'home' };
   };
   const urlOf = (v: View) =>
@@ -64,7 +68,7 @@ export function initRouter() {
 
   const setChrome = (v: View) => {
     html.classList.toggle('view-open', v.kind !== 'home');
-    for (const k of ['projects', 'about', 'project']) html.classList.toggle(`view-${k}`, v.kind === k);
+    for (const k of ['projects', 'about', 'project', 'lab']) html.classList.toggle(`view-${k}`, v.kind === k);
     grid?.toggleAttribute('inert', v.kind !== 'home');
     document.querySelectorAll<HTMLElement>('.header__link').forEach((a) => {
       const on = a.dataset.view === v.kind || (a.dataset.view === 'projects' && v.kind === 'project');
@@ -74,7 +78,7 @@ export function initRouter() {
     window.dispatchEvent(new CustomEvent('viewchange', { detail: v }));
   };
 
-  const ctl = (v: View) => (v.kind === 'projects' ? projectsPanel : v.kind === 'about' ? about : v.kind === 'project' ? projectView : null);
+  const ctl = (v: View) => (v.kind === 'projects' ? projectsPanel : v.kind === 'about' ? about : v.kind === 'lab' ? lab : v.kind === 'project' ? projectView : null);
 
   function go(next: View, opts: { push?: boolean; from?: HTMLElement | null } = {}) {
     const push = opts.push ?? true;
@@ -138,7 +142,7 @@ export function initRouter() {
 
   // start in the view the URL asks for (already styled open by the page / head script)
   setChrome(current);
-  if (current.kind === 'projects' || current.kind === 'about') ctl(current)?.open('fade');
+  if (current.kind === 'projects' || current.kind === 'about' || current.kind === 'lab') ctl(current)?.open('fade');
 
   // every internal link to a view navigates in place
   document.addEventListener('click', (e) => {

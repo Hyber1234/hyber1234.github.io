@@ -1,0 +1,307 @@
+/**
+ * Lab (view "lab", /#lab), driven by router.ts.
+ *  open('flip'):  from the home page — the panel grows out of the Lab card until it fills the
+ *                 screen, while the board inside scales from the card's miniature to "fit all".
+ *  open('fade'):  from another view / a direct visit — fades in, already fitted.
+ *  close('flip'): back home — shrinks back into the card.  close('fade'): fades out.
+ * Visitors pan (drag / trackpad), zoom (wheel, pinch, + / −), jump between sections and open
+ * images in the viewer. A signed-in owner gets an Edit button (lab-editor.ts, loaded on demand).
+ */
+import type { Mode, ViewController } from './router';
+import type { LabItem } from '../lib/types';
+import { labBounds } from '../lib/lab';
+import { openLightbox } from './lightbox';
+
+const EASE = 'cubic-bezier(0.65, 0, 0.25, 1)';
+const DUR = 760;
+const ZMIN = 0.04, ZMAX = 4;
+export interface LabView { x: number; y: number; z: number }
+
+/** the public face of the board, shared with the editor */
+export interface LabApi {
+  panel: HTMLElement; viewport: HTMLElement; world: HTMLElement;
+  view: LabView; apply(): void; fit(box?: { x: number; y: number; w: number; h: number }, animate?: boolean): void;
+  zoomAt(f: number, cx: number, cy: number): void; toWorld(cx: number, cy: number): { x: number; y: number };
+  refresh(items: LabItem[]): void; editing: boolean;
+}
+
+export function createLab(onClose: () => void): (ViewController & { api: LabApi }) | null {
+  const panel = document.querySelector<HTMLElement>('.lab');
+  const card = document.querySelector<HTMLElement>('.lab-card');
+  if (!panel) return null;
+  const viewport = panel.querySelector<HTMLElement>('.lab__viewport')!;
+  const world = panel.querySelector<HTMLElement>('.lab__world')!;
+  const logo = panel.querySelector<HTMLElement>('.lab__logo')!;
+  const pct = panel.querySelector<HTMLElement>('.lab__pct');
+  const sections = panel.querySelector<HTMLElement>('.lab__sections');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let bounds = JSON.parse(panel.dataset.bounds || '{"x":0,"y":0,"w":1200,"h":800}') as { x: number; y: number; w: number; h: number };
+  let items: LabItem[] = [];
+  const view: LabView = { x: 0, y: 0, z: 1 };
+  let open = false;
+
+  /* ---------- home card: a slowly drifting miniature ---------- */
+  const cardWorld = card?.querySelector<HTMLElement>('.lab-card__world');
+  const drift = card?.querySelector<HTMLElement>('.lab-card__drift');
+  let cardZ = 1;
+  const layoutCard = () => {
+    if (!card || !cardWorld || !drift) return;
+    const w = card.clientWidth, h = card.clientHeight;
+    if (!w || !h) return;
+    const b = JSON.parse(cardWorld.dataset.bounds || JSON.stringify(bounds));
+    // fill the card (a little larger than "cover") and drift across the overflow
+    cardZ = Math.max(w / b.w, h / b.h) * 1.35;
+    const ox = -b.x * cardZ, oy = -b.y * cardZ;
+    cardWorld.style.transform = `translate(${ox}px, ${oy}px) scale(${cardZ})`;
+    drift.style.setProperty('--dx', `${Math.min(0, w - b.w * cardZ).toFixed(1)}px`);
+    drift.style.setProperty('--dy', `${Math.min(0, h - b.h * cardZ).toFixed(1)}px`);
+  };
+  layoutCard();
+  if (card) new ResizeObserver(layoutCard).observe(card);
+
+  /* ---------- view ---------- */
+  const apply = () => {
+    world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
+    if (pct) pct.textContent = `${Math.round(view.z * 100)}%`;
+    panel.style.setProperty('--z', String(view.z));
+    upgradeSoon();
+  };
+  const fitView = (box = bounds, pad = 0.9) => {
+    const W = viewport.clientWidth || innerWidth, H = viewport.clientHeight || innerHeight;
+    const top = 90, bottom = 80; // room for the logo / close button and the bottom bars
+    const availH = Math.max(100, H - top - bottom);
+    const z = Math.min(ZMAX, Math.max(ZMIN, Math.min(W / box.w, availH / box.h) * pad));
+    return { z, x: (W - box.w * z) / 2 - box.x * z, y: top + (availH - box.h * z) / 2 - box.y * z };
+  };
+  let tween: Animation | null = null;
+  const go = (t: LabView, ms = 560) => {
+    tween?.cancel();
+    const from = `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
+    Object.assign(view, t);
+    apply();
+    if (!reduce && ms) tween = world.animate([{ transform: from }, { transform: world.style.transform }], { duration: ms, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+  };
+  const fit = (box?: { x: number; y: number; w: number; h: number }, animate = true) => {
+    const t = fitView(box ?? bounds, box ? 0.86 : 0.9);
+    if (animate) go(t); else { Object.assign(view, t); apply(); }
+  };
+  const zoomAt = (f: number, cx: number, cy: number) => {
+    const z = Math.min(ZMAX, Math.max(ZMIN, view.z * f));
+    const k = z / view.z;
+    view.x = cx - (cx - view.x) * k; view.y = cy - (cy - view.y) * k; view.z = z;
+    apply();
+  };
+  const toWorld = (cx: number, cy: number) => { const r = viewport.getBoundingClientRect(); return { x: (cx - r.left - view.x) / view.z, y: (cy - r.top - view.y) / view.z }; };
+
+  /* sharper images once they're shown larger than their thumbnail */
+  let upT = 0;
+  const upgradeSoon = () => { clearTimeout(upT); upT = window.setTimeout(upgrade, 180); };
+  const upgrade = () => {
+    if (!open) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    world.querySelectorAll<HTMLImageElement>('img[data-full]').forEach((im) => {
+      const r = im.getBoundingClientRect();
+      if (r.width * dpr < 520 || r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return;
+      const full = im.dataset.full!;
+      im.removeAttribute('data-full');
+      const hi = new Image();
+      hi.onload = () => { im.src = full; };
+      hi.src = full;
+    });
+  };
+
+  /* ---------- sections ---------- */
+  const frames = () => items.filter((i) => i.kind === 'frame').sort((a, b) => a.y - b.y || a.x - b.x);
+  const buildSections = () => {
+    if (!sections) return;
+    sections.innerHTML = frames().map((f) => `<button type="button" data-frame="${f.id}"></button>`).join('');
+    sections.querySelectorAll<HTMLButtonElement>('button').forEach((b, i) => { b.textContent = frames()[i].name || 'Section'; });
+  };
+  sections?.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('button[data-frame]');
+    const f = b && items.find((i) => i.id === b.dataset.frame);
+    if (!f) return;
+    sections.querySelectorAll('button').forEach((x) => x.classList.toggle('is-on', x === b));
+    fit({ x: f.x, y: f.y - 36, w: f.w, h: f.h + 36 });
+  });
+  panel.querySelector('.lab__zoom')?.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('button[data-zoom]');
+    if (!b) return;
+    const d = Number(b.dataset.zoom);
+    if (!d) { sections?.querySelectorAll('.is-on').forEach((x) => x.classList.remove('is-on')); fit(); return; }
+    const r = viewport.getBoundingClientRect();
+    const cx = r.width / 2, cy = r.height / 2;
+    const z = Math.min(ZMAX, Math.max(ZMIN, view.z * (d > 0 ? 1.5 : 1 / 1.5))), k = z / view.z;
+    go({ z, x: cx - (cx - view.x) * k, y: cy - (cy - view.y) * k }, 300);
+  });
+
+  /* ---------- pan / pinch / click ---------- */
+  const api: LabApi = { panel, viewport, world, view, apply, fit, zoomAt, toWorld, refresh: (l) => setItems(l), editing: false };
+  const pointers = new Map<number, { x: number; y: number }>();
+  let downAt = { x: 0, y: 0, t: 0 }, moved = false, pinch: { d: number; cx: number; cy: number } | null = null;
+  viewport.addEventListener('pointerdown', (e) => {
+    if (api.editing) return; // the editor handles its own pointer work
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
+    tween?.cancel();
+    viewport.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) { downAt = { x: e.clientX, y: e.clientY, t: performance.now() }; moved = false; }
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; moved = true; }
+    panel.classList.add('is-panning');
+  });
+  viewport.addEventListener('pointermove', (e) => {
+    const p = pointers.get(e.pointerId);
+    if (!p || api.editing) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (pinch && pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+      const r = viewport.getBoundingClientRect();
+      view.x += cx - pinch.cx; view.y += cy - pinch.cy;
+      zoomAt(d / pinch.d, cx - r.left, cy - r.top);
+      pinch = { d, cx, cy };
+      return;
+    }
+    if (!moved && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 5) moved = true;
+    if (moved) { view.x += dx; view.y += dy; apply(); }
+  });
+  const up = (e: PointerEvent) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (pointers.size) return;
+    panel.classList.remove('is-panning');
+    if (e.type === 'pointerup' && !moved && performance.now() - downAt.t < 500) click(e);
+  };
+  viewport.addEventListener('pointerup', up);
+  viewport.addEventListener('pointercancel', up);
+  /** a click (not a drag): images open in the viewer, videos toggle sound */
+  const click = (e: PointerEvent) => {
+    const el = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.closest('.lab-image, .lab-video'))?.closest<HTMLElement>('.lab-it');
+    if (!el) return;
+    if (el.classList.contains('lab-video')) {
+      const v = el.querySelector('video');
+      if (v) { v.muted = !v.muted; v.play().catch(() => {}); }
+      return;
+    }
+    // every image on the board, in reading order within its section
+    const imgs = Array.from(world.querySelectorAll<HTMLElement>('.lab-image')).filter((x) => x.querySelector('img'))
+      .sort((a, b) => (parseFloat(a.style.top) - parseFloat(b.style.top)) || (parseFloat(a.style.left) - parseFloat(b.style.left)));
+    const list = imgs.map((x) => { const im = x.querySelector('img')!; return { src: im.currentSrc || im.src, full: im.dataset.full || im.src, alt: im.alt, from: im as HTMLElement }; });
+    openLightbox(list, Math.max(0, imgs.indexOf(el)));
+  };
+  viewport.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    tween?.cancel();
+    const r = viewport.getBoundingClientRect();
+    const cx = e.clientX - r.left, cy = e.clientY - r.top;
+    // pinch on a trackpad / ctrl+wheel zooms; a mouse wheel (whole notches) zooms; two-finger scroll pans
+    const mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+    if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), cx, cy);
+    else if (mouseWheel) zoomAt(Math.exp(-(e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * 0.0018), cx, cy);
+    else { view.x -= e.deltaX; view.y -= e.deltaY; apply(); }
+  }, { passive: false });
+  viewport.addEventListener('dblclick', (e) => {
+    if (api.editing) return;
+    const r = viewport.getBoundingClientRect();
+    const cx = e.clientX - r.left, cy = e.clientY - r.top, z = Math.min(ZMAX, view.z * 2), k = z / view.z;
+    go({ z, x: cx - (cx - view.x) * k, y: cy - (cy - view.y) * k }, 320);
+  });
+  window.addEventListener('keydown', (e) => {
+    if (!open || api.editing || (e.target as Element).closest?.('input, textarea, [contenteditable="true"]')) return;
+    const r = viewport.getBoundingClientRect();
+    if (e.key === '+' || e.key === '=') zoomAt(1.25, r.width / 2, r.height / 2);
+    else if (e.key === '-') zoomAt(0.8, r.width / 2, r.height / 2);
+    else if (e.key === '0') fit();
+    else if (e.key.startsWith('Arrow')) { const s = e.shiftKey ? 200 : 60; if (e.key === 'ArrowLeft') view.x += s; if (e.key === 'ArrowRight') view.x -= s; if (e.key === 'ArrowUp') view.y += s; if (e.key === 'ArrowDown') view.y -= s; apply(); }
+  });
+  panel.querySelector('.lab__close')?.addEventListener('click', () => onClose());
+  window.addEventListener('resize', () => { if (open && !api.editing) fit(undefined, false); });
+
+  /* ---------- content ---------- */
+  const setItems = (list: LabItem[]) => {
+    items = list;
+    bounds = labBounds(list.length ? list : [{ id: '_', kind: 'rect', x: 0, y: 0, w: 1200, h: 800 }]);
+    buildSections();
+  };
+  // the board as built (the editor may swap in a draft)
+  try { setItems(JSON.parse(document.getElementById('lab-data')?.textContent || '{"items":[]}').items); } catch { setItems([]); }
+
+  /* ---------- open / close ---------- */
+  const placeLogo = () => {
+    const h = document.querySelector<HTMLElement>('.header__logo');
+    if (!h) return;
+    const r = h.getBoundingClientRect();
+    Object.assign(logo.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  };
+  const playVideos = (on: boolean) => world.querySelectorAll('video').forEach((v) => (on ? v.play().catch(() => {}) : v.pause()));
+  let anims: Animation[] = [];
+  const settle = () => { anims.forEach((a) => a.cancel()); anims = []; };
+  const cardBox = () => {
+    const c = card!.getBoundingClientRect();
+    const R = parseFloat(getComputedStyle(card!).borderTopLeftRadius) || 22;
+    return { clip: `inset(${c.top}px ${innerWidth - c.right}px ${innerHeight - c.bottom}px ${c.left}px round ${R}px)`, origin: cardWorld!.getBoundingClientRect() };
+  };
+
+  const show = (mode: Mode) => {
+    if (open) return;
+    open = true;
+    settle();
+    placeLogo();
+    panel.removeAttribute('inert');
+    panel.setAttribute('aria-hidden', 'false');
+    panel.classList.add('is-open');
+    fit(undefined, false);
+    const flip = mode === 'flip' && card && cardWorld && !reduce;
+    if (flip) {
+      const g = cardBox();
+      panel.classList.add('is-animating');
+      card!.style.visibility = 'hidden';
+      const end = world.style.transform;
+      anims = [
+        panel.animate([{ clipPath: g.clip }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: DUR, easing: EASE }),
+        world.animate([{ transform: `translate(${g.origin.left}px, ${g.origin.top}px) scale(${cardZ})` }, { transform: end }], { duration: DUR, easing: EASE }),
+      ];
+      anims[0].finished.then(() => { panel.classList.remove('is-animating'); card!.style.visibility = ''; settle(); upgrade(); }).catch(() => {});
+    } else {
+      anims = [panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduce ? 1 : 320, easing: 'ease' })];
+      setTimeout(upgrade, 350);
+    }
+    playVideos(true);
+    requestAnimationFrame(() => panel.querySelector<HTMLElement>('.lab__close')?.focus({ preventScroll: true }));
+  };
+  const hide = (mode: Mode) => {
+    if (!open) return;
+    open = false;
+    settle();
+    playVideos(false);
+    const done = () => {
+      panel.classList.remove('is-open', 'is-animating');
+      panel.setAttribute('inert', '');
+      panel.setAttribute('aria-hidden', 'true');
+      if (card) card.style.visibility = '';
+      settle();
+    };
+    if (mode === 'flip' && card && cardWorld && !reduce) {
+      panel.classList.add('is-animating');
+      card.style.visibility = 'hidden';
+      const g = cardBox();
+      anims = [
+        panel.animate([{ clipPath: 'inset(0px 0px 0px 0px round 0px)' }, { clipPath: g.clip }], { duration: DUR * 0.85, easing: EASE, fill: 'forwards' }),
+        world.animate([{ transform: world.style.transform }, { transform: `translate(${g.origin.left}px, ${g.origin.top}px) scale(${cardZ})` }], { duration: DUR * 0.85, easing: EASE, fill: 'forwards' }),
+      ];
+      anims[0].finished.then(done).catch(done);
+    } else {
+      anims = [panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduce ? 1 : 260, easing: 'ease', fill: 'forwards' })];
+      anims[0].finished.then(done).catch(done);
+    }
+  };
+
+  // the owner (signed in to the CMS in this browser) can edit the board right here
+  let owner = false;
+  try { owner = !!(localStorage.getItem('cms-session') || sessionStorage.getItem('cms-session')); } catch { /* private mode */ }
+  if (owner) import('./lab-editor').then((m) => m.initLabEditor(api)).catch(() => {});
+
+  return { open: show, close: hide, isOpen: () => open, api };
+}

@@ -133,3 +133,16 @@ export const FONTS = {
   /** CMS interface only (stored per browser, never published) */
   cms: ['Inter Tight', 'Poppins', 'Inter', 'Manrope', 'DM Sans'],
 };
+
+/* ---------- Lab: a free canvas of experiments (src/content/lab.json) ---------- */
+export type LabKind = 'frame' | 'image' | 'video' | 'text' | 'rect' | 'ellipse' | 'line' | 'arrow';
+/** one thing on the Lab canvas, in canvas pixels. Lines / arrows run from (x, y) to (x + w, y + h). */
+export interface LabItem {
+  id: string; kind: LabKind; x: number; y: number; w: number; h: number;
+  name?: string; // frames: the section name
+  src?: string; thumb?: string; poster?: string; alt?: string; fit?: 'cover' | 'contain';
+  text?: string; size?: number; weight?: 400 | 500 | 600 | 700; font?: 'display' | 'ui' | 'mono'; color?: string; align?: 'left' | 'center' | 'right';
+  fill?: string; stroke?: string; strokeW?: number; radius?: number; opacity?: number;
+}
+export interface Lab { updated: string; items: LabItem[] }
+

@@ -12,7 +12,8 @@ import '../styles/blocks.css';
 import Icon from './Icon.astro';
 import NavCard from './NavCard.astro';
 import HeartFire from './HeartFire.astro';
-import { site, publishedProjects } from '../lib/content';
+import { site, publishedProjects, lab } from '../lib/content';
+import { renderLab, labBounds } from '../lib/lab';
 import { renderArticle, renderCard, sized, srcset, esc, setAltResolver } from '../lib/render';
 import { SOCIAL_PLATFORMS } from '../lib/types';
 import logoRaw from '../logo.svg?raw';
@@ -29,6 +30,7 @@ const logo = logoRaw.replace(/fill="#[0-9a-fA-F]+"/g, 'fill="currentColor"').rep
 const { hero, home, about, contact, appearance: ap, projectsPage: pp, meta } = site;
 const email = contact.email;
 const MOCKUP_W = 600;
+const labB = labBounds(lab.items);
 const homeCoverProject = projects.find((p) => p.homeCover);
 const projectsCover = homeCoverProject?.cover || home.projectsCover;
 const projectsCoverPos = homeCoverProject?.coverFocus || '50% 50%';
@@ -63,7 +65,7 @@ const cardHover = pp.hover;
     <script is:inline>
       (function () {
         var h = location.hash, c = document.documentElement.classList;
-        if ((h === '#about' || h === '#projects') && location.pathname === '/') {
+        if ((h === '#about' || h === '#projects' || h === '#lab') && location.pathname === '/') {
           c.remove('intro');
           c.add('view-open', 'view-' + h.slice(1), 'skip-intro', 'revealed', 'logo-landed');
         }
@@ -91,6 +93,7 @@ const cardHover = pp.hover;
       <header id="header" class="card header">
         <a href="/" class="header__logo" aria-label="Home" set:html={logo} />
         <nav class="header__nav" aria-label="Sections">
+          <a href="/#lab" class="header__link" data-view="lab">Lab</a>
           <a href="/#projects" class="header__link" data-view="projects">Projects</a>
           <a href="/#about" class="header__link" data-view="about">About</a>
           <HeartFire />
@@ -100,6 +103,12 @@ const cardHover = pp.hover;
       <main id="bento-grid" class="grid">
         <div class="col col--left">
           <NavCard class="area-about" title={home.aboutTitle} href="/#about" image={home.aboutImage} position={home.aboutFocus} cms="home.about" />
+          <a href="/#lab" class="card lab-card area-lab" data-glow aria-label="Lab: experiments and explorations">
+            <span class="lab-card__view" aria-hidden="true">
+              <span class="lab-card__drift"><span class="lab-world lab-card__world" data-bounds={JSON.stringify(labB)} set:html={renderLab(lab.items, { thumbs: true })} /></span>
+            </span>
+            <span class="lab-card__footer"><span class="lab-card__title">Lab</span></span>
+          </a>
           <section id="playground" class="card playground area-dvd" aria-label="Logo playground: drag and throw the logos">
             <canvas class="playground__fx" aria-hidden="true"></canvas>
             <span class="playground__score" aria-live="polite">000</span>
@@ -182,6 +191,23 @@ const cardHover = pp.hover;
     </section>
 
     <!-- About me: expands out of the About card to fill the screen (scripts/about.ts) -->
+    <script type="application/json" id="lab-data" set:html={JSON.stringify(lab).replace(/</g, '\\u003c')} />
+    <section id="lab" class="lab" aria-label="Lab" aria-hidden="true" inert data-bounds={JSON.stringify(labB)}>
+      <div class="lab__viewport">
+        <div class="lab-world lab__world" set:html={renderLab(lab.items)} />
+      </div>
+      <a href="/" class="lab__logo lab__chrome" aria-label="Home" set:html={logo} />
+      <button class="lab__close lab__chrome" type="button" aria-label="Close Lab"><Icon name="x" size={20} /></button>
+      <nav class="lab__sections lab__chrome" aria-label="Sections">
+        {lab.items.filter((i) => i.kind === 'frame').sort((a, b) => a.y - b.y || a.x - b.x).map((f) => <button type="button" data-frame={f.id}>{f.name || 'Section'}</button>)}
+      </nav>
+      <div class="lab__zoom lab__chrome">
+        <button type="button" data-zoom="-1" aria-label="Zoom out"><Icon name="minus" set="lucide" size={16} /></button>
+        <span class="lab__pct">100%</span>
+        <button type="button" data-zoom="1" aria-label="Zoom in"><Icon name="plus" set="lucide" size={16} /></button>
+        <button type="button" data-zoom="0" aria-label="Fit everything" class="lab__fit"><Icon name="maximize" set="lucide" size={15} /></button>
+      </div>
+    </section>
     <section id="about" class="about" aria-label="About me" aria-hidden="true" inert>
       <div class="about__bg"></div>
       <div class="about__photo"><img src={about.photo} alt={site.media[about.photo]?.alt || 'Gordan Golubović'} style={`object-position:${site.media[about.photo]?.focus || home.aboutFocus}`} /></div>
