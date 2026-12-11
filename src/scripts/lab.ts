@@ -44,24 +44,46 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
   const cardWorld = card?.querySelector<HTMLElement>('.lab-card__world');
   const drift = card?.querySelector<HTMLElement>('.lab-card__drift');
   let cardZ = 1;
+  // the card shows the board tiled like wallpaper and scrolls it in one straight direction forever:
+  // drift (x, linear loop of one tile width) > driftY (y, one tile height) > the original board + clones
+  const driftY = document.createElement('span');
+  driftY.className = 'lab-card__drifty';
+  if (drift && cardWorld) { drift.insertBefore(driftY, cardWorld); driftY.appendChild(cardWorld); }
+  let clones: HTMLElement[] = [];
+  let tileB = { x: 0, y: 0, w: 1, h: 1 };
+  const SPEED = 26; // px / s along the path
+  const DIR = { x: -0.94, y: -0.34 }; // up-left, a shallow straight diagonal
   const layoutCard = () => {
     if (!card || !cardWorld || !drift) return;
     const w = card.clientWidth, h = card.clientHeight;
     if (!w || !h) return;
     const b = JSON.parse(cardWorld.dataset.bounds || JSON.stringify(bounds));
-    // zoomed out: the whole canvas with room around it (big canvases stop at ~a third of "cover")
+    tileB = b;
     const cover = Math.max(w / b.w, h / b.h), contain = Math.min(w / b.w, h / b.h);
     cardZ = Math.max(contain * 0.6, cover * 0.35);
-    const sw = b.w * cardZ, sh = b.h * cardZ;
-    // slow pan: across the overflow on an axis that doesn't fit, inside the free margin on one that does
-    const axis = (size: number, space: number) => size > space
-      ? { start: 0, travel: space - size }
-      : { start: (space - size) / 2 - Math.min(space - size, space * 0.18) * 0.4, travel: Math.min(space - size, space * 0.18) * 0.8 };
-    const ax = axis(sw, w), ay = axis(sh, h);
-    const ox = -b.x * cardZ + ax.start, oy = -b.y * cardZ + ay.start;
+    // one tile = the board plus a canvas-like gap, so the copies read as more of the same canvas
+    const gap = Math.max(90, Math.min(b.w, b.h) * 0.3);
+    const px = (b.w + gap) * cardZ, py = (b.h + gap) * cardZ;
+    const ox = -b.x * cardZ + gap * cardZ / 2, oy = -b.y * cardZ + gap * cardZ / 2;
     cardWorld.style.transform = `translate(${ox}px, ${oy}px) scale(${cardZ})`;
-    drift.style.setProperty('--dx', `${ax.travel.toFixed(1)}px`);
-    drift.style.setProperty('--dy', `${ay.travel.toFixed(1)}px`);
+    // tiles from one period before the card to one after, so nothing is ever empty while it wraps
+    const nx = Math.ceil(w / px) + 1, ny = Math.ceil(h / py) + 1;
+    clones.forEach((c) => c.remove());
+    clones = [];
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+      if ((!i && !j) || clones.length > 40) continue;
+      const c = cardWorld.cloneNode(true) as HTMLElement;
+      c.classList.add('lab-card__clone');
+      c.removeAttribute('data-bounds');
+      c.style.transform = `translate(${ox + i * px}px, ${oy + j * py}px) scale(${cardZ})`;
+      driftY.appendChild(c);
+      clones.push(c);
+    }
+    // a seamless loop per axis: move exactly one tile, then the next tile is where the first one was
+    drift.style.setProperty('--tx', `${(-px).toFixed(2)}px`);
+    drift.style.setProperty('--tx-t', `${(px / (SPEED * Math.abs(DIR.x))).toFixed(2)}s`);
+    driftY.style.setProperty('--ty', `${(-py).toFixed(2)}px`);
+    driftY.style.setProperty('--ty-t', `${(py / (SPEED * Math.abs(DIR.y))).toFixed(2)}s`);
   };
   layoutCard();
   if (card) new ResizeObserver(layoutCard).observe(card);
@@ -209,11 +231,11 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     const list = imgs.map((x) => { const im = x.querySelector('img')!; return { src: im.currentSrc || im.src, full: im.dataset.full || im.src, alt: im.alt, from: im as HTMLElement }; });
     openLightbox(list, Math.max(0, imgs.indexOf(el)));
   };
-  /* Figma-like wheel zoom: every wheel/pinch event is ±1 %, whatever its size; the view eases to the target */
+  /* Figma-like wheel zoom: fixed steps (wheel notch 4 %, pinch event 1.5–3 %), never accelerating; the view eases to the target */
   let zt: { z: number; cx: number; cy: number } | null = null, zRaf = 0;
-  const zoomStep = (dir: 1 | -1, cx: number, cy: number) => {
+  const zoomStep = (dir: 1 | -1, cx: number, cy: number, step = 0.04) => {
     const base = zt ? zt.z : view.z;
-    zt = { z: Math.min(ZMAX, Math.max(ZMIN, base * (dir > 0 ? 1.01 : 1 / 1.01))), cx, cy };
+    zt = { z: Math.min(ZMAX, Math.max(ZMIN, base * (dir > 0 ? 1 + step : 1 / (1 + step)))), cx, cy };
     if (reduce) { zoomAt(zt.z / view.z, cx, cy); zt = null; return; }
     if (!zRaf) zRaf = requestAnimationFrame(zoomTick);
   };
@@ -258,7 +280,9 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     // pinch on a trackpad / ctrl+wheel zooms; a mouse wheel (whole notches) zooms; two-finger scroll pans
     const mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
     touched();
-    if ((e.ctrlKey || e.metaKey || mouseWheel) && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy);
+    // a mouse-wheel notch = 4 %; a pinch event = 1.5–3 % by its size (pinches send many small events)
+    if (mouseWheel && !e.ctrlKey && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, 0.04);
+    else if ((e.ctrlKey || e.metaKey) && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, Math.min(0.03, Math.max(0.015, Math.abs(e.deltaY) * 0.006)));
     else { zt = null; view.x -= e.deltaX; view.y -= e.deltaY; apply(); }
   }, { passive: false });
   viewport.addEventListener('dblclick', (e) => {
@@ -299,10 +323,20 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
   const playVideos = (on: boolean) => world.querySelectorAll('video').forEach((v) => (on ? v.play().catch(() => {}) : v.pause()));
   let anims: Animation[] = [];
   const settle = () => { anims.forEach((a) => a.cancel()); anims = []; };
+  /** the tile closest to the card's centre: the board flies out of / back into that one */
+  const nearestTile = (c: DOMRect) => {
+    const cx = c.left + c.width / 2, cy = c.top + c.height / 2;
+    let best = cardWorld!.getBoundingClientRect(), bd = Infinity;
+    for (const t of [cardWorld!, ...clones]) {
+      const r = t.getBoundingClientRect(), d = Math.hypot(r.left + (tileB.x + tileB.w / 2) * cardZ - cx, r.top + (tileB.y + tileB.h / 2) * cardZ - cy);
+      if (d < bd) { bd = d; best = r; }
+    }
+    return best;
+  };
   const cardBox = () => {
     const c = card!.getBoundingClientRect();
     const R = parseFloat(getComputedStyle(card!).borderTopLeftRadius) || 22;
-    return { clip: `inset(${c.top}px ${innerWidth - c.right}px ${innerHeight - c.bottom}px ${c.left}px round ${R}px)`, origin: cardWorld!.getBoundingClientRect() };
+    return { clip: `inset(${c.top}px ${innerWidth - c.right}px ${innerHeight - c.bottom}px ${c.left}px round ${R}px)`, origin: nearestTile(c) };
   };
 
   const show = (mode: Mode) => {

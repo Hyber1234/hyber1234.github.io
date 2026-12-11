@@ -1496,13 +1496,15 @@ html.revealing .lab-card { animation: lab-card-fill 0.8s ease-out both; }
 @keyframes lab-card-fill { from { background-color: transparent; } }
 .lab-card__view { position: absolute; inset: 0; overflow: hidden; pointer-events: none;
   background-image: radial-gradient(circle, rgb(255 255 255 / 0.07) 1px, transparent 1.4px); background-size: 22px 22px; }
-.lab-card__drift { position: absolute; inset: 0; animation: lab-drift var(--drift-t, 36s) ease-in-out infinite alternate; }
-@keyframes lab-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(var(--dx, 0px), var(--dy, 0px), 0); } }
-html.view-open .lab-card__drift, html.home-holding .lab-card__drift { animation-play-state: paused; }
+.lab-card__drift { position: absolute; inset: 0; animation: lab-pan-x var(--tx-t, 20s) linear infinite; }
+.lab-card__drifty { position: absolute; inset: 0; animation: lab-pan-y var(--ty-t, 40s) linear infinite; }
+@keyframes lab-pan-x { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(var(--tx, 0px), 0, 0); } }
+@keyframes lab-pan-y { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, var(--ty, 0px), 0); } }
+html.view-open :is(.lab-card__drift, .lab-card__drifty), html.home-holding :is(.lab-card__drift, .lab-card__drifty) { animation-play-state: paused; }
 .lab-card__footer { position: absolute; inset: auto 0 0 0; padding: 72px 20px 18px; background: linear-gradient(to bottom, rgb(0 0 0 / 0), rgb(0 0 0 / 0.32) 32%, rgb(0 0 0 / 0.72) 68%, rgb(0 0 0 / 0.95)); }
 .lab-card__title { display: inline-block; font-family: var(--font-display); font-size: clamp(22px, 1.3vw, 44px); font-weight: 700; letter-spacing: -0.05em; line-height: 1; }
 @media (max-width: 639px) { .lab-card__footer { padding: 60px 16px 14px; } .lab-card__title { font-size: clamp(18px, 4.6vw, 24px); } }
-@media (prefers-reduced-motion: reduce) { .lab-card__drift { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .lab-card__drift, .lab-card__drifty { animation: none; } }
 
 /* fullscreen panel */
 .lab { position: fixed; inset: 0; z-index: 300; visibility: hidden; overflow: hidden; background: #0b0c0e; touch-action: none; user-select: none; }
