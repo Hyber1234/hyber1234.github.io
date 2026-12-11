@@ -104,7 +104,7 @@ export function ProjectsPage() {
               <span class="mono" style={{ width: '60px', fontSize: '12px', color: '#ffffffb3' }}>{p.year}</span>
               <span class="td-tags">{p.tags.slice(0, 3).map((t) => <span>{t}</span>)}</span>
               <span style={{ width: '86px' }} onClick={(e) => e.stopPropagation()}>
-                <button type="button" role="switch" aria-checked={p.homeCover} aria-label={`Use ${p.title} cover on the home Projects card`} class={`toggle ${p.homeCover ? 'is-on' : ''}`} onClick={() => edit((x) => { x.projects.forEach((q) => { q.homeCover = q.slug === p.slug ? !p.homeCover : false; }); })} />
+                <button type="button" role="switch" aria-checked={p.homeCover} aria-label={`Use ${p.title} cover on the home Projects card`} class={`toggle ${p.homeCover ? 'is-on' : ''}`} onClick={() => edit((x) => { const q = x.projects.find((y) => y.slug === p.slug); if (q) q.homeCover = !p.homeCover; })} />
               </span>
               <span style={{ width: '110px' }}><Pill kind={st.kind}>{st.label}</Pill></span>
               <span style={{ width: '100px', fontSize: '12px', color: '#ffffff80' }}>{ago(p.updated)}</span>

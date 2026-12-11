@@ -4,6 +4,7 @@
  * responsive layout at tablet and phone widths.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { inkFor } from '../lib/color';
 import globalCss from '../styles/global.css?url';
 import blocksCss from '../styles/blocks.css?url';
 import type { Site } from '../lib/types';
@@ -54,12 +55,15 @@ body { padding: var(--pad, 16px); min-height: 100%; }
 .ov-tag { transform: scale(var(--ovs, 1)); transform-origin: top left; padding: 3px 8px; border-radius: 7px; background: rgba(0,0,0,.75); color: #ffb547; font: 600 10px 'Poppins', sans-serif; letter-spacing: .05em; }
 `;
 
-export function frameDoc(site: Site) {
+/** pal: the project's own five background colours (the preview then uses them and their accent, like the live site) */
+export function frameDoc(site: Site, pal?: string[] | null) {
   const ap = site.appearance;
+  const colours = pal && pal.length === 5 ? pal : ap.palette;
+  const accent = pal && pal.length === 5 ? pal[2] : ap.accent;
   const fam = (f: string, w: string) => `family=${f.replace(/ /g, '+')}:wght@${w}`;
   const fonts = `https://fonts.googleapis.com/css2?${[fam(ap.bodyFont, '400;500;600'), fam(ap.headingFont, ap.headingFont === 'Instrument Serif' ? '400' : '700'), 'family=Poppins:wght@400;500;600'].join('&')}&display=swap`;
-  const bg = `radial-gradient(ellipse at 20% 0%, ${ap.palette[1]} 0%, ${ap.palette[0]} 55%), ${ap.palette[0]}`;
-  return `<!doctype html><html class="revealed skip-intro logo-landed view-open view-project no-wave" style="--accent:${ap.accent};--font-ui:'${ap.bodyFont}', system-ui, sans-serif;--font-display:'${ap.headingFont}', var(--font-ui)"><head><meta charset="utf-8"><link rel="stylesheet" href="${fonts}"><link rel="stylesheet" href="${globalCss}"><link rel="stylesheet" href="${blocksCss}"><style>${FRAME_CSS}</style></head><body><div class="frame-bg" style="background:${bg}"></div><div id="root" style="position:relative"></div></body></html>`;
+  const bg = `radial-gradient(ellipse at 20% 0%, ${colours[1]} 0%, ${colours[0]} 55%), ${colours[0]}`;
+  return `<!doctype html><html class="revealed skip-intro logo-landed view-open view-project no-wave" style="--accent:${accent};--accent-ink:${inkFor(accent)};--font-ui:'${ap.bodyFont}', system-ui, sans-serif;--font-display:'${ap.headingFont}', var(--font-ui)"><head><meta charset="utf-8"><link rel="stylesheet" href="${fonts}"><link rel="stylesheet" href="${globalCss}"><link rel="stylesheet" href="${blocksCss}"><style>${FRAME_CSS}</style></head><body><div class="frame-bg" style="background:${bg}"></div><div id="root" style="position:relative"></div></body></html>`;
 }
 
 /** iframe sized to its content, scaled to fit the available width */

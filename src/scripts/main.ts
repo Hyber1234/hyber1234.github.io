@@ -39,6 +39,7 @@ import { initCarousel } from './carousel';
 import { initAboutLogos } from './about-logos';
 import { initOverscroll } from './overscroll';
 import { initFluid } from './fluid';
+import { initHomeCovers } from './home-covers';
 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -75,6 +76,7 @@ initBlocks();
 initEditChip();
 initWaves(); // global wave text entrance (text.ts) — before the views start
 initRouter();
+initHomeCovers();
 // hero headline: fitted before the intro so its size never jumps
 document.querySelectorAll<HTMLElement>('.hero').forEach(initHero);
 runIntro(() => {

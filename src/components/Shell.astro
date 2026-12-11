@@ -14,13 +14,15 @@ import NavCard from './NavCard.astro';
 import HeartFire from './HeartFire.astro';
 import { site, publishedProjects, lab } from '../lib/content';
 import { renderLab, labBounds } from '../lib/lab';
-import { renderArticle, renderCard, projectBg, sized, srcset, esc, setAltResolver } from '../lib/render';
+import { renderArticle, renderCard, projectBg, sized, srcset, esc, setAltResolver, setRatioResolver } from '../lib/render';
+import { ratioOf } from '../lib/imgsize';
 import { SOCIAL_PLATFORMS } from '../lib/types';
 import logoRaw from '../logo.svg?raw';
 
 interface Props { project?: string }
 const { project: openProject } = Astro.props;
 setAltResolver((u) => site.media[u]?.alt ?? '');
+setRatioResolver(ratioOf);
 const projects = publishedProjects();
 const current = projects.find((p) => p.slug === openProject);
 const ss = (url: string, ws?: number[]) => srcset(url, ws) || undefined;
@@ -31,7 +33,10 @@ const { hero, home, about, contact, appearance: ap, projectsPage: pp, meta } = s
 const email = contact.email;
 const MOCKUP_W = 600;
 const labB = labBounds(lab.items);
-const homeCoverProject = projects.find((p) => p.homeCover);
+const homeCoverProjects = projects.filter((p) => p.homeCover && p.status === 'published');
+const homeCoverProject = homeCoverProjects[0];
+// several picked → the home Projects card cycles through their covers (scripts/home-covers.ts)
+const homeCovers = homeCoverProjects.length > 1 ? JSON.stringify(homeCoverProjects.map((p) => ({ slug: p.slug, src: sized(p.cover, 1200), srcset: srcset(p.cover) || '', pos: p.coverFocus || '50% 50%' }))) : undefined;
 const projectsCover = homeCoverProject?.cover || home.projectsCover;
 const projectsCoverPos = homeCoverProject?.coverFocus || '50% 50%';
 const socials = site.socials.filter((s) => s.visible && s.href).map((s) => ({ ...s, ...(SOCIAL_PLATFORMS[s.platform] ?? { label: s.platform, icon: 'link' }) }));
@@ -61,6 +66,17 @@ const cardHover = pp.hover;
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href={fontHref} rel="stylesheet" />
     <title>{title}</title>
+    <!-- a page held in the browser cache from before a deploy can point at a stylesheet that no
+         longer exists (unstyled black text): reload it from the network once -->
+    <script is:inline>
+      addEventListener('error', function (e) {
+        var t = e.target;
+        if (!t || t.tagName !== 'LINK' || (t.getAttribute('href') || '').indexOf('/_astro/') !== 0) return;
+        try { if (sessionStorage.getItem('css-retry')) return; sessionStorage.setItem('css-retry', '1'); } catch (_) { return; }
+        var u = new URL(location.href); u.searchParams.set('v', Date.now().toString(36)); location.replace(u.href);
+      }, true);
+      addEventListener('load', function () { try { sessionStorage.removeItem('css-retry'); } catch (_) {} });
+    </script>
     <!-- arriving on /#about or /#projects: open that view straight away, no intro or home first -->
     <script is:inline>
       (function () {
@@ -135,7 +151,7 @@ const cardHover = pp.hover;
             <p class="hero__eyebrow" data-cms="hero.eyebrow">{hero.eyebrow}</p>
             <h1 class="hero__headline"><span class="hero__accent" data-cms-html="hero.line1" set:html={line1} /><br /> <span data-cms="hero.line2">{hero.line2}</span></h1>
           </section>
-          <NavCard class="area-proj" title={home.projectsTitle} href="/#projects" image={projectsCover} position={projectsCoverPos} cms="home.projects" />
+          <NavCard class="area-proj" title={home.projectsTitle} href="/#projects" image={projectsCover} position={projectsCoverPos} cms="home.projects" covers={homeCovers} />
         </div>
 
         <div class="col col--right">

@@ -42,6 +42,9 @@ export const R = (u: string) => resolve(u || '');
 let altOf: (u: string) => string = () => '';
 /** default alt text from the media library (used when a block has none) */
 export const setAltResolver = (fn: (u: string) => string) => { altOf = fn; };
+let ratioOf: (u: string) => number = () => 0;
+/** image width/height when known ahead (the build reads local files); 0 = measured in the browser */
+export const setRatioResolver = (fn: (u: string) => number) => { ratioOf = fn; };
 export function img(src: string, o: { sizes?: string; cls?: string; alt?: string; pos?: string; lazy?: boolean; attrs?: string; ws?: number[]; natural?: boolean } = {}) {
   if (!src) return '';
   const r = R(src);
@@ -110,6 +113,8 @@ const wrapCls = (b: { common: BlockCommon; type: string }) => {
   return [
     'blk', `blk--${b.type}`, `blk-bg-${c.bg}`, `blk-above-${c.above}`, `blk-below-${c.below}`,
     c.show !== 'all' ? `blk-only-${c.show}` : '',
+    c.width && c.width !== 'auto' && b.type !== 'text' ? `bw-${c.width}` : '',
+    c.place && c.place !== 'center' && b.type !== 'text' ? `bp-${c.place}` : '',
     c.entrance !== 'none' ? 'pp-reveal' : '',
     c.entrance === 'wave' ? 'blk--wave' : '',
   ].filter(Boolean).join(' ');
@@ -174,6 +179,15 @@ export function renderBlock(b: Block): string {
         const extra = rest.length ? `<div class="blk-gallery g-grid" style="--cols:3;--pcols:${b.phoneColumns}">${rest.map((s) => shot(s, '', '33vw', [400, 600, 900])).join('')}</div>` : '';
         return `${open('pp-gallery')}${m || d1 || d2 ? `<div class="pp-gallery__row${d1 || d2 ? '' : ' is-single'}">${shot(m, ' pp-shot--main', '(max-width: 639px) 100vw, min(66vw, 960px)')}${d1 || d2 ? `<div class="pp-gallery__stack">${shot(d1, '', '(max-width: 639px) 50vw, min(33vw, 480px)', [400, 600, 900])}${shot(d2, '', '(max-width: 639px) 50vw, min(33vw, 480px)', [400, 600, 900])}</div>` : ''}</div>` : '<div class="blk-empty">Add images</div>'}${shot(w, ' pp-shot--wide', 'min(100vw, 1440px)')}${extra}</section>`;
       }
+      if (b.layout === 'justified') {
+        // rows of equal height that fill the width (each tile flexes by its image's proportions);
+        // proportions unknown ahead are measured as the image loads
+        const jt = b.images.map((s) => {
+          const r = ratioOf(s.src) || 1.5;
+          return `<figure class="blk-gallery__tile" style="--r:${r.toFixed(4)}">${img(s.src, { alt: s.alt, sizes: '(max-width: 639px) 100vw, 50vw', ws: [400, 600, 900, 1200], attrs: `${lb} onload="this.parentNode.style.setProperty('--r',(this.naturalWidth/this.naturalHeight)||1.5)"` })}${s.caption ? `<figcaption>${esc(s.caption)}</figcaption>` : ''}</figure>`;
+        }).join('');
+        return `${open()}<div class="blk-gallery g-justified gap-${b.gap} rh-${b.rowHeight ?? 'm'}">${jt || '<div class="blk-empty">Add images</div>'}</div></section>`;
+      }
       const tiles = b.images.map((s) => `<figure class="blk-gallery__tile">${img(s.src, { alt: s.alt, sizes: `${Math.round(100 / b.columns)}vw`, ws: [400, 600, 900, 1200], attrs: lb })}${s.caption ? `<figcaption>${esc(s.caption)}</figcaption>` : ''}</figure>`).join('');
       return `${open()}<div class="blk-gallery g-${b.layout} gap-${b.gap}" style="--cols:${b.columns};--pcols:${b.phoneColumns}">${tiles || '<div class="blk-empty">Add images</div>'}</div></section>`;
     }
@@ -183,7 +197,9 @@ export function renderBlock(b: Block): string {
         : vid ? `<video src="${esc(R(b.src))}"${b.poster ? ` poster="${esc(R(b.poster))}"` : ''} muted loop playsinline preload="metadata" data-playback="${b.playback}" data-speed="${b.speed}"${b.playback === 'always' ? ' autoplay' : ''}></video>`
         : b.playback === 'always' ? img(b.src)
         : `<img src="${esc(R(b.poster || b.src))}" data-anim="${esc(R(b.src))}" data-playback="${b.playback}" alt="" loading="lazy" decoding="async">`;
-      return `${open()}<figure class="blk-gif f-${b.frame}"><div class="blk-gif__frame">${inner}</div>${b.caption ? `<figcaption>${esc(b.caption)}</figcaption>` : ''}</figure></section>`;
+      const asp = b.aspect ?? 'fit';
+      const gar = asp === 'fit' || asp === 'true' ? '' : ` style="aspect-ratio:${asp.replace(':', '/')}"`;
+      return `${open()}<figure class="blk-gif f-${b.frame}${asp === 'true' ? ' is-true' : asp !== 'fit' ? ' is-ratio' : ''}${b.full ? ' is-full' : ''}"><div class="blk-gif__frame"${gar}>${inner}</div>${b.caption ? `<figcaption>${esc(b.caption)}</figcaption>` : ''}</figure></section>`;
     }
     case 'video': {
       const tru = b.aspect === 'true' && b.source === 'upload';

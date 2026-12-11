@@ -29,13 +29,13 @@
    isn't running (CMS previews, WebGL off). */
 .blk-bg-glass {
   background: linear-gradient(180deg, rgb(255 255 255 / 0.024), rgb(255 255 255 / 0) 40%), rgb(1 15 18 / 0.42);
-  backdrop-filter: blur(23px) saturate(1.05) brightness(0.8);
   -webkit-backdrop-filter: blur(23px) saturate(1.05) brightness(0.8);
+  backdrop-filter: blur(23px) saturate(1.05) brightness(0.8);
   border: 1px solid rgb(255 255 255 / 0.08);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 1px 0 rgb(0 0 0 / 0.25);
 }
-html.glass-live .pview .blk-bg-glass { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; border-color: transparent; box-shadow: none; }
-.blk-bg-accent { background: var(--accent); color: #031417; }
+html.glass-live .pview .blk-bg-glass { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; box-shadow: none; }
+.blk-bg-accent { background: var(--accent); color: var(--accent-ink, #031417); }
 .blk-bg-accent .blk-eyebrow, .blk-bg-accent .blk-rich, .blk-bg-accent .blk-stat__l { color: rgb(3 20 23 / 0.75); }
 .blk-bg-none { padding: 0 clamp(4px, 1vw, 12px); }
 @media (max-width: 639px) { .blk-only-desktop { display: none !important; } }
@@ -49,7 +49,7 @@ h3.blk-heading { font-size: clamp(22px, 2vw, 30px); }
 .blk-rich p { margin: 0 0 1em; } .blk-rich p:last-child { margin-bottom: 0; }
 .blk-rich a { color: var(--accent); text-underline-offset: 3px; }
 .blk-rich strong, .blk-rich b { color: var(--text); font-weight: 600; }
-.blk-rich mark { background: rgb(80 236 255 / 0.2); color: var(--text); padding: 0 0.15em; border-radius: 3px; }
+.blk-rich mark { background: rgb(80 236 255 / 0.2); background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); padding: 0 0.15em; border-radius: 3px; }
 
 /* text */
 .blk-text { margin-inline: auto; }
@@ -156,7 +156,7 @@ figcaption { font-size: 13px; color: var(--muted); }
 .blk-video__poster img { width: 100%; height: 100%; object-fit: cover; opacity: 0.85; transition: opacity 0.3s; }
 .blk-video__poster:hover img { opacity: 1; }
 .blk-video__play { position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px 0 0 -36px; border-radius: 50%; display: grid; place-items: center; background: rgb(0 0 0 / 0.6); border: 1px solid rgb(255 255 255 / 0.4); color: #fff; transition: transform 0.25s, background 0.25s; }
-.blk-video__poster:hover .blk-video__play { transform: scale(1.08); background: var(--accent); color: #031417; }
+.blk-video__poster:hover .blk-video__play { transform: scale(1.08); background: var(--accent); color: var(--accent-ink, #031417); }
 .blk-video .blk-empty { position: absolute; inset: 0; }
 
 /* before / after */
@@ -181,6 +181,16 @@ figcaption { font-size: 13px; color: var(--muted); }
 .blk-stat { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .blk-stat__v { overflow-wrap: anywhere; }
 .blk-stats.st-cards .blk-stat { padding: 24px; border-radius: var(--radius); background: var(--card); }
+/* glass stat cards: the WebGL tinted glass on the live site (fluid.ts), this CSS look elsewhere */
+.blk-stats.st-glass .blk-stat {
+  padding: 24px; border-radius: var(--radius);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.024), rgb(255 255 255 / 0) 40%), rgb(1 15 18 / 0.42);
+  -webkit-backdrop-filter: blur(23px) saturate(1.05) brightness(0.8);
+  backdrop-filter: blur(23px) saturate(1.05) brightness(0.8);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
+}
+html.glass-live .pview .blk-stats.st-glass .blk-stat { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; box-shadow: none; }
 .blk-stats.st-divided .blk-stat { padding: 8px 0 8px 24px; border-left: 1px solid rgb(255 255 255 / 0.15); }
 .blk-stat__v { font-family: var(--font-display); font-weight: 700; font-size: clamp(36px, 4vw, 64px); line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .blk-stats.col-accent .blk-stat__v { color: var(--accent); }
@@ -298,8 +308,8 @@ figcaption { font-size: 13px; color: var(--muted); }
 .blk-tl__step:last-child::after { content: ''; position: absolute; right: 18px; top: calc(var(--lh) / 2 - 5px); width: 10px; height: 10px; border-top: 2px solid rgb(255 255 255 / 0.4); border-right: 2px solid rgb(255 255 255 / 0.4); transform: rotate(45deg); box-sizing: border-box; }
 .blk-tl__step.is-done:last-child::after { border-color: var(--accent); }
 .blk-tl__mk { position: absolute; left: 0; top: calc(var(--lh) / 2 - var(--m) / 2); width: var(--m); height: var(--m); box-sizing: border-box; border-radius: 50%; border: 2px solid var(--accent); background: var(--bg); display: grid; place-items: center; font-family: var(--font-mono); font-size: 11px; color: var(--accent); z-index: 1; }
-.blk-tl.mk-dots .blk-tl__mk { background: var(--accent); border: 0; box-shadow: 0 0 0 4px rgb(80 236 255 / 0.14); }
-.blk-tl__step.is-done .blk-tl__mk { background: var(--accent); color: #031417; }
+.blk-tl.mk-dots .blk-tl__mk { background: var(--accent); border: 0; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent); }
+.blk-tl__step.is-done .blk-tl__mk { background: var(--accent); color: var(--accent-ink, #031417); }
 .blk-tl__when { font-family: var(--font-mono); font-size: 12px; line-height: var(--lh); color: var(--faint); }
 .blk-tl__step strong { font-size: 18px; font-weight: 600; }
 .blk-tl__text { color: var(--muted); font-size: 14px; line-height: 1.5; }
@@ -360,3 +370,32 @@ figcaption { font-size: 13px; color: var(--muted); }
 /* quote profile picture */
 .blk-quote__avatar { flex: none; width: 52px; height: 52px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px rgb(255 255 255 / 0.12); }
 .blk-quote.q-large .blk-quote__avatar { width: 64px; height: 64px; }
+
+/* ---------- shared width / placement (block settings) ---------- */
+.blk.bw-narrow > * { max-width: 720px !important; margin-inline: auto; }
+.blk.bw-wide > * { max-width: 1040px !important; margin-inline: auto; }
+.blk.bw-full > * { max-width: none !important; width: 100%; }
+.blk.bp-left > * { margin-left: 0 !important; margin-right: auto !important; }
+.blk.bp-right > * { margin-left: auto !important; margin-right: 0 !important; }
+
+/* ---------- GIF sizing (same controls as video) ---------- */
+.blk-gif.is-true { text-align: center; }
+.blk-gif.is-true .blk-gif__frame { display: inline-block; max-width: 100%; vertical-align: top; text-align: initial; }
+.blk-gif.is-true .blk-gif__frame img, .blk-gif.is-true .blk-gif__frame video { width: auto; max-width: 100%; max-height: 85vh; }
+.blk-gif.is-ratio .blk-gif__frame img, .blk-gif.is-ratio .blk-gif__frame video { width: 100%; height: 100%; object-fit: cover; }
+.blk-gif.is-ratio:not(.is-full) { width: min(100%, 1040px); }
+.blk-gif.is-full { max-width: none; width: 100%; }
+.blk-gif.is-full.is-true .blk-gif__frame { display: block; }
+.blk-gif.is-full.is-true .blk-gif__frame img, .blk-gif.is-full.is-true .blk-gif__frame video { width: 100%; max-height: none; }
+
+/* ---------- justified gallery: equal-height rows that fill the width ----------
+   Each tile grows in proportion to its image (--r = width/height); the last row keeps the
+   target height instead of stretching (the ::after filler soaks up the slack). */
+.blk-gallery.g-justified { display: flex; flex-wrap: wrap; gap: var(--gg, var(--gap)); --rh: clamp(180px, 22vw, 320px); }
+.blk-gallery.g-justified.rh-s { --rh: clamp(140px, 15vw, 220px); }
+.blk-gallery.g-justified.rh-l { --rh: clamp(220px, 30vw, 440px); }
+.blk-gallery.g-justified.gap-tight { --gg: 6px; } .blk-gallery.g-justified.gap-loose { --gg: 32px; }
+.blk-gallery.g-justified::after { content: ''; flex: 999 1 0; }
+.blk-gallery.g-justified .blk-gallery__tile { flex: var(--r, 1.5) 1 calc(var(--r, 1.5) * var(--rh)); min-width: 0; margin: 0; }
+.blk-gallery.g-justified .blk-gallery__tile img { display: block; width: 100%; height: auto; aspect-ratio: var(--r, 1.5); object-fit: cover; border-radius: calc(var(--radius) * 0.7); }
+@media (max-width: 639px) { .blk-gallery.g-justified { --rh: 120px; } .blk-gallery.g-justified.rh-s { --rh: 90px; } .blk-gallery.g-justified.rh-l { --rh: 160px; } }

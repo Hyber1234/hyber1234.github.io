@@ -363,7 +363,7 @@ function DisplayTab({ p }: { p: Project }) {
         <div class="row" style={{ alignItems: 'flex-start' }}>
           <div style={{ width: '300px', flex: 'none' }}><MiniFrame html={cardHtml(p)} site={s.draft!.site} width={520} avail={300} /></div>
           <div class="col">
-            <Toggle on={p.homeCover} onChange={(v) => edit((d) => { d.projects.forEach((q) => { q.homeCover = q.slug === p.slug ? v : false; }); })} label="Use as home Projects card" desc="Its cover replaces the home Projects card photo" />
+            <Toggle on={p.homeCover} onChange={(v) => edit((d) => { const q = d.projects.find((x) => x.slug === p.slug); if (q) q.homeCover = v; })} label="Show on the home Projects card" desc="Its cover is shown on the home Projects card — pick several and the card cycles through them" />
             <Toggle on={p.display.cardYear} onChange={(v) => upd((x) => { x.display.cardYear = v; })} label="Year pill" desc="Top-left badge" />
             <div class="toggle-row"><div><b>Cover crop focus</b><span>Applies to the card, hero and next card</span></div><FocusGrid value={p.coverFocus} onChange={(v) => upd((x) => { x.coverFocus = v; })} /></div>
           </div>

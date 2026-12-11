@@ -64,6 +64,12 @@ export function createProjectsPanel(): ProjectsPanelController | null {
     settle();
     panel.classList.remove('view-fade-out');
     panel.classList.add('is-animating'); // rendered again (content-visibility) before measuring
+    // the card may be cycling covers: the banner grows from whichever one it shows now
+    if (card.dataset.covers && cover instanceof HTMLImageElement) {
+      if (cover.srcset) img.srcset = cover.srcset; else img.removeAttribute('srcset');
+      img.src = cover.src;
+      img.style.objectPosition = cover.style.objectPosition;
+    }
     const g = geometry();
     Object.assign(banner.style, px(g.to));
     panel.removeAttribute('inert');

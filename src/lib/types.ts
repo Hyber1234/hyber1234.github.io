@@ -14,6 +14,10 @@ export interface BlockCommon {
   entrance: 'wave' | 'fade' | 'none';
   show: 'all' | 'desktop' | 'phone';
   hidden: boolean;
+  /** how wide the block's content may get (unset = the block's own default) */
+  width?: 'auto' | 'narrow' | 'wide' | 'full';
+  /** where narrower content sits in the column (unset = centre) */
+  place?: 'left' | 'center' | 'right';
 }
 
 export interface MediaRef { src: string; alt?: string; caption?: string }
@@ -42,12 +46,12 @@ export interface ListBlock extends Base { style: 'bullets' | 'numbers' | 'checks
 export interface ImageBlock extends Base { src: string; alt: string; width: 'inset' | 'wide' | 'full'; aspect: 'original' | 'true' | '16:9' | '4:3' | '1:1'; focus: string; caption: string; zoom: boolean; parallax: boolean }
 export interface ImageTextBlock extends Base { media: { kind: 'image' | 'gif' | 'video' | 'embed'; src: string; poster: string }; position: 'left' | 'right' | 'top'; ratio: '1/3' | '1/2' | '2/3'; valign: 'top' | 'center' | 'bottom'; eyebrow: string; heading: string; body: string; stack: boolean }
 export interface CarouselBlock extends Base { eyebrow: string; slides: MediaRef[]; size: 's' | 'm' | 'l' | 'full'; shape: 'original' | 'true' | 'landscape' | 'square' | 'portrait'; autoplay: boolean; speed: number; arrows: boolean; dots: boolean; loop: boolean }
-export interface GalleryBlock extends Base { images: MediaRef[]; layout: 'mosaic' | 'grid' | 'masonry'; columns: 2 | 3 | 4; phoneColumns: 1 | 2; gap: 'tight' | 'normal' | 'loose'; lightbox: boolean }
-export interface GifBlock extends Base { src: string; poster: string; playback: 'always' | 'hover' | 'view'; speed: number; frame: 'none' | 'rounded' | 'device'; caption: string }
+export interface GalleryBlock extends Base { images: MediaRef[]; layout: 'mosaic' | 'justified' | 'grid' | 'masonry'; columns: 2 | 3 | 4; phoneColumns: 1 | 2; gap: 'tight' | 'normal' | 'loose'; lightbox: boolean; /** justified: target row height */ rowHeight?: 's' | 'm' | 'l' }
+export interface GifBlock extends Base { src: string; poster: string; playback: 'always' | 'hover' | 'view'; speed: number; frame: 'none' | 'rounded' | 'device'; caption: string; /** unset/'fit' = fill the block width */ aspect?: 'fit' | 'true' | '16:9' | '4:3' | '1:1' | '9:16'; /** fill the content width, height from the aspect ratio */ full?: boolean }
 export interface VideoBlock extends Base { source: 'upload' | 'youtube' | 'vimeo'; url: string; poster: string; aspect: 'true' | '16:9' | '4:3' | '1:1' | '9:16'; autoplay: boolean; loop: boolean; controls: boolean; /** fill the content width, height from the aspect ratio */ full?: boolean }
 export interface CompareBlock extends Base { before: string; after: string; beforeLabel: string; afterLabel: string; start: number; direction: 'x' | 'y'; hint: boolean }
 export interface TimelineBlock extends Base { eyebrow: string; steps: { label: string; title: string; text: string; image: string }[]; direction: 'horizontal' | 'vertical'; markers: 'dots' | 'numbers' | 'icons'; highlight: number; stepImages: boolean; drawLine: boolean }
-export interface StatsBlock extends Base { eyebrow: string; items: { value: string; label: string }[]; style: 'cards' | 'plain' | 'divided'; columns: 2 | 3 | 4; countUp: boolean; color: 'white' | 'accent' }
+export interface StatsBlock extends Base { eyebrow: string; items: { value: string; label: string }[]; style: 'cards' | 'glass' | 'plain' | 'divided'; columns: 2 | 3 | 4; countUp: boolean; color: 'white' | 'accent' }
 export interface EmbedBlock extends Base { url: string; height: number; lazy: boolean; poster: string; fullscreen: boolean }
 export interface SpacerBlock extends Base { size: 's' | 'm' | 'l' | 'xl'; divider: 'none' | 'line' | 'dots' | 'lines'; dividerWidth: 'short' | 'content' | 'full'; phoneSmaller: boolean }
 

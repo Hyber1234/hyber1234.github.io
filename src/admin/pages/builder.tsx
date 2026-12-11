@@ -9,7 +9,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useStore, state, updateProject, undo, redo, toast } from '../store';
 import type { Block, BlockType, Project, Site } from '../../lib/types';
-import { renderArticle, renderBlock, esc } from '../../lib/render';
+import { renderArticle, renderBlock, esc, projectBg } from '../../lib/render';
 import { I } from '../ui';
 import { META, newBlock, blockLabel, blockKind } from '../blocks-def';
 import { setPath, getPath } from '../blocks-ui';
@@ -62,14 +62,14 @@ const sanitizeRich = (h: string) => h.replace(/<(?!\/?(b|strong|i|em|a|br|p|ul|o
 export const visibleOn = (b: Block, d: Dev) => !b.common.hidden && (b.common.show === 'all' || (b.common.show === 'phone' ? d === 'phone' : d !== 'phone'));
 
 /* ------------------------------------------------------------------ one device preview */
-function DeviceFrame({ dev, site, active, height, onDoc, onFocus }: { dev: (typeof DEVS)[number]; site: Site; active: boolean; height: number; onDoc: (d: Dev, doc: Document, el: HTMLIFrameElement) => void; onFocus: (d: Dev) => void }) {
+function DeviceFrame({ dev, site, pal, active, height, onDoc, onFocus }: { dev: (typeof DEVS)[number]; site: Site; pal?: string[]; active: boolean; height: number; onDoc: (d: Dev, doc: Document, el: HTMLIFrameElement) => void; onFocus: (d: Dev) => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  const key = `${site.appearance.accent}|${site.appearance.bodyFont}|${site.appearance.headingFont}|${site.appearance.palette.join()}`;
+  const key = `${site.appearance.accent}|${site.appearance.bodyFont}|${site.appearance.headingFont}|${site.appearance.palette.join()}|${pal?.join() ?? ''}`;
   useLayoutEffect(() => {
     const f = ref.current!;
     const load = () => onDoc(dev.id, f.contentDocument!, f);
     f.addEventListener('load', load);
-    f.srcdoc = frameDoc(site);
+    f.srcdoc = frameDoc(site, pal);
     return () => f.removeEventListener('load', load);
   }, [key]);
   return (
@@ -703,15 +703,11 @@ export function Builder({ p }: { p: Project }) {
         </div>
         <button type="button" class="add-block" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); openMenuAt(selBlock ? idx(selBlock.id) + 1 : blocks.length, r.right + 12, r.top - 100); }}><I n="plus" s={14} />Add block</button>
         <div class="grow" />
-        <div class="card" style={{ padding: '12px', gap: '6px', background: '#ffffff06' }}>
-          <b style={{ fontSize: '12px' }}>Canvas</b>
-          <span class="small faint" style={{ lineHeight: 1.7 }}>Drag a block to move it · click empty space to deselect · drag empty space to pan · wheel or pinch to zoom · <span class="kbd">Space</span> + drag pans anywhere · <span class="kbd">⌘0</span> fit · <span class="kbd">Esc</span> cancels a drag<br /><span class="kbd">/</span> add block · <span class="kbd">⌘D</span> duplicate · <span class="kbd">⌫</span> delete</span>
-        </div>
       </aside>
       <div class={`bcanvas ${spaceDown ? 'is-space' : ''}`} ref={canvasRef} onPointerDown={onCanvasDown as never}>
         <div class="bworld" ref={worldRef} style={{ width: `${worldW}px`, gap: `${GAP}px` }}>
           {DEVS.map((dv) => (
-            <DeviceFrame key={dv.id} dev={dv} site={s.draft!.site} active={active === dv.id} height={heights[dv.id]} onDoc={onDoc} onFocus={focusDev} />
+            <DeviceFrame key={dv.id} dev={dv} site={s.draft!.site} pal={projectBg(p) ?? undefined} active={active === dv.id} height={heights[dv.id]} onDoc={onDoc} onFocus={focusDev} />
           ))}
         </div>
         {spaceDown && <div class="bshield" />}

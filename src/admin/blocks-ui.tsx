@@ -195,6 +195,8 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
       <Sec label="Playback">
         <Seg value={b.playback} onChange={S('playback')} options={[{ value: 'always', label: 'Always' }, { value: 'hover', label: 'On hover' }, { value: 'view', label: 'In view' }]} />
         {/\.(mp4|webm)/i.test(b.src) && <SegField label="Speed" value={b.speed} onChange={S('speed')} options={[{ value: 0.5, label: '0.5×' }, { value: 1, label: '1×' }, { value: 1.5, label: '1.5×' }, { value: 2, label: '2×' }]} />}
+        <SegField label="Aspect" value={b.aspect ?? 'fit'} onChange={S('aspect')} options={[{ value: 'fit', label: 'Fit', title: 'Fills the block width at its own proportions' }, { value: 'true', label: 'True size', title: 'At its own size and proportions' }, { value: '16:9', label: '16:9' }, { value: '4:3', label: '4:3' }, { value: '1:1', label: '1:1' }, { value: '9:16', label: '9:16' }]} />
+        <Toggle on={!!b.full} onChange={S('full')} label="Full width" desc="Fills the page width; the height follows its proportions" />
         <SegField label="Frame" value={b.frame} onChange={S('frame')} options={[{ value: 'none', label: 'None' }, { value: 'rounded', label: 'Rounded' }, { value: 'device', label: 'Device' }]} />
         {b.src && !/\.(mp4|webm)/i.test(b.src) && <Note>Tip: upload an MP4 instead of a big GIF — it's usually 5–10× smaller and plays smoother.</Note>}
       </Sec>
@@ -259,7 +261,7 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
           render={(t, up) => <><Mini k="Value" v={t.value} set={(v) => up({ value: v })} /><Mini k="Label" v={t.label} set={(v) => up({ label: v })} /></>} />
       </Sec>
       <Sec label="Style">
-        <Seg value={b.style} onChange={S('style')} options={[{ value: 'cards', label: 'Cards' }, { value: 'plain', label: 'Plain' }, { value: 'divided', label: 'Divided' }]} />
+        <Seg value={b.style} onChange={S('style')} options={[{ value: 'cards', label: 'Cards' }, { value: 'glass', label: 'Glass' }, { value: 'plain', label: 'Plain' }, { value: 'divided', label: 'Divided' }]} />
         <SegField label="Columns" value={b.columns} onChange={S('columns')} options={[{ value: 2, label: '2' }, { value: 3, label: '3' }, { value: 4, label: '4' }]} />
         <Toggle on={b.countUp} onChange={S('countUp')} label="Count up on scroll" desc="Numbers animate from zero; −, %, × and + are kept" />
         <SegField label="Number colour" value={b.color} onChange={S('color')} options={[{ value: 'white', label: 'White' }, { value: 'accent', label: 'Accent' }]} />
@@ -332,9 +334,10 @@ function GallerySettings({ b, set, S }: { b: Extract<Block, { type: 'gallery' }>
       </div>}
     </Sec>
     <Sec label="Layout">
-      <SegField label="Layout" value={b.layout} onChange={S('layout')} options={[{ value: 'mosaic', label: 'Mosaic' }, { value: 'grid', label: 'Grid' }, { value: 'masonry', label: 'Masonry' }]} />
-      {b.layout !== 'mosaic' && <SegField label="Columns" value={b.columns} onChange={S('columns')} options={[{ value: 2, label: '2' }, { value: 3, label: '3' }, { value: 4, label: '4' }]} />}
-      <SegField label="On phones" value={b.phoneColumns} onChange={S('phoneColumns')} options={[{ value: 1, label: '1 column' }, { value: 2, label: '2 columns' }]} />
+      <SegField label="Layout" value={b.layout} onChange={S('layout')} options={[{ value: 'justified', label: 'Justified', title: 'Rows of equal height that fill the width, each image at its own proportions' }, { value: 'grid', label: 'Grid' }, { value: 'masonry', label: 'Masonry' }, { value: 'mosaic', label: 'Mosaic' }]} />
+      {b.layout === 'justified' && <SegField label="Row height" value={b.rowHeight ?? 'm'} onChange={S('rowHeight')} options={[{ value: 's', label: 'Small' }, { value: 'm', label: 'Medium' }, { value: 'l', label: 'Large' }]} />}
+      {b.layout !== 'mosaic' && b.layout !== 'justified' && <SegField label="Columns" value={b.columns} onChange={S('columns')} options={[{ value: 2, label: '2' }, { value: 3, label: '3' }, { value: 4, label: '4' }]} />}
+      {b.layout !== 'justified' && <SegField label="On phones" value={b.phoneColumns} onChange={S('phoneColumns')} options={[{ value: 1, label: '1 column' }, { value: 2, label: '2 columns' }]} />}
       {b.layout !== 'mosaic' && <SegField label="Gap" value={b.gap} onChange={S('gap')} options={[{ value: 'tight', label: 'Tight' }, { value: 'normal', label: 'Normal' }, { value: 'loose', label: 'Loose' }]} />}
     </Sec>
   </>;
@@ -349,6 +352,10 @@ export function SharedSettings({ b, set, taken }: { b: Block; set: Setter; taken
       <Field label="Block name" hint="shown in the outline"><Text value={c.name} onInput={(v) => set('common.name', v, `${b.id}.name`)} placeholder="e.g. Approach" icon="pencil" /></Field>
       <Field label="Anchor link" error={anchorBad ? 'Use lowercase letters, numbers and dashes; must be unique on the page.' : ''}><Text value={c.anchor} onInput={(v) => set('common.anchor', v.replace(/^#/, '').toLowerCase().replace(/[^a-z0-9-]/g, '-'), `${b.id}.anchor`)} prefix="#" mono placeholder="approach" bad={anchorBad} /></Field>
       <SegField label="Background" value={c.bg} onChange={(v) => set('common.bg', v)} options={[{ value: 'none', label: 'None' }, { value: 'card', label: 'Card' }, { value: 'glass', label: 'Glass' }, { value: 'accent', label: 'Accent' }]} />
+      {b.type !== 'text' && b.type !== 'spacer' && <>
+        <SegField label="Width" value={c.width ?? 'auto'} onChange={(v) => set('common.width', v)} options={[{ value: 'auto', label: 'Auto' }, { value: 'narrow', label: 'Narrow' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full' }]} />
+        <SegField label="Placement" value={c.place ?? 'center'} onChange={(v) => set('common.place', v)} options={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }]} />
+      </>}
       <div class="row">
         <SegField label="Space above" value={c.above} onChange={(v) => set('common.above', v)} options={[{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }]} />
         <SegField label="Space below" value={c.below} onChange={(v) => set('common.below', v)} options={[{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }]} />

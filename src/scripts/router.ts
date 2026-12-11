@@ -18,6 +18,7 @@ import { createAbout } from './about';
 import { createProjectsPanel } from './projects-panel';
 import { createProjectView } from './project-view';
 import { createLab } from './lab';
+import { inkFor } from '../lib/color';
 
 export type Mode = 'flip' | 'fade';
 export interface ViewController { open(mode: Mode): void; close(mode: Mode): void; isOpen(): boolean }
@@ -82,7 +83,9 @@ export function initRouter() {
     (window as unknown as { __bgPalette?: string[] | null }).__bgPalette = detail; // for a background that starts later
     // the accent follows the project's main colour (the middle one of its five)
     baseAccent ??= getComputedStyle(html).getPropertyValue('--accent').trim() || '#50ecff';
-    html.style.setProperty('--accent', detail ? detail[2] : baseAccent);
+    const acc = detail ? detail[2] : baseAccent;
+    html.style.setProperty('--accent', acc);
+    html.style.setProperty('--accent-ink', inkFor(acc)); // text on accent fills (year badge, buttons)
     window.dispatchEvent(new CustomEvent('bgpalette', { detail }));
     window.dispatchEvent(new CustomEvent('viewchange', { detail: v }));
   };
@@ -126,6 +129,7 @@ export function initRouter() {
       const card = document.querySelector<HTMLElement>('.nav-card.area-proj');
       if (card) {
         html.classList.add('home-holding');
+        window.dispatchEvent(new CustomEvent('homecover', { detail: prev.slug })); // cycling covers: land on this one
         card.style.visibility = 'hidden';
         projectView.flyOut(card).then((clone) => {
           card.style.visibility = '';

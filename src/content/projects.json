@@ -109,11 +109,12 @@
         },
         "type": "gallery",
         "images": [],
-        "layout": "mosaic",
+        "layout": "justified",
         "columns": 3,
         "phoneColumns": 2,
         "gap": "normal",
-        "lightbox": true
+        "lightbox": true,
+        "rowHeight": "m"
       },
       {
         "id": "b8q7zb19ks",
@@ -270,11 +271,12 @@
             "caption": ""
           }
         ],
-        "layout": "mosaic",
+        "layout": "justified",
         "columns": 3,
         "phoneColumns": 2,
         "gap": "normal",
-        "lightbox": true
+        "lightbox": true,
+        "rowHeight": "m"
       }
     ],
     "updated": "2026-12-11T13:36:32.071Z",
@@ -448,11 +450,12 @@
             "caption": ""
           }
         ],
-        "layout": "mosaic",
+        "layout": "justified",
         "columns": 3,
         "phoneColumns": 2,
         "gap": "normal",
-        "lightbox": true
+        "lightbox": true,
+        "rowHeight": "m"
       }
     ],
     "updated": "2026-12-11T13:36:21.497Z",
@@ -526,11 +529,12 @@
           "hidden": false
         },
         "images": [],
-        "layout": "mosaic",
+        "layout": "justified",
         "columns": 3,
         "phoneColumns": 2,
         "gap": "normal",
-        "lightbox": true
+        "lightbox": true,
+        "rowHeight": "m"
       },
       {
         "id": "b7cvsbz4iz",
@@ -689,11 +693,12 @@
         },
         "type": "gallery",
         "images": [],
-        "layout": "grid",
+        "layout": "justified",
         "columns": 3,
         "phoneColumns": 2,
         "gap": "normal",
-        "lightbox": true
+        "lightbox": true,
+        "rowHeight": "m"
       },
       {
         "id": "b7x2jio1d2",
@@ -884,11 +889,12 @@
             "caption": ""
           }
         ],
-        "layout": "mosaic",
+        "layout": "justified",
         "columns": 3,
         "phoneColumns": 2,
         "gap": "normal",
-        "lightbox": true
+        "lightbox": true,
+        "rowHeight": "m"
       },
       {
         "id": "bz6csfpzel",

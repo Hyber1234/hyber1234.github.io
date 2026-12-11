@@ -43,7 +43,7 @@ const CONFIG = {
 
 // Elements rendered as glass panels over the liquid.
 // page-builder blocks with the Glass background get the same shader glass as the panels
-const GLASS_SELECTOR = '.header, .hero, .playground, .socials__link, .socials__stripes, .pp-overview, .pp .blk-bg-glass';
+const GLASS_SELECTOR = '.header, .hero, .playground, .socials__link, .socials__stripes, .pp-overview, .pp .blk-bg-glass, .pp .blk-stats.st-glass .blk-stat';
 
 const VERT = `#version 300 es
 precision highp float;
@@ -418,8 +418,11 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
           if (live || !alphaCache.has(el)) {
             const cs = getComputedStyle(el);
             const art = el.closest<HTMLElement>('.pp')!;
+            // a glass card inside a block (stat cards) also fades with that block's entrance
+            const blk = el.parentElement?.closest<HTMLElement>('.blk');
             alphaCache.set(el, cs.visibility === 'hidden' ? 0
-              : parseFloat(cs.opacity) * parseFloat(getComputedStyle(art).opacity) * parseFloat(getComputedStyle(view).opacity));
+              : parseFloat(cs.opacity) * parseFloat(getComputedStyle(art).opacity) * parseFloat(getComputedStyle(view).opacity)
+                * (blk ? parseFloat(getComputedStyle(blk).opacity) : 1));
           }
           glassA[i] = alphaCache.get(el)!;
           const sc = view.firstElementChild!.getBoundingClientRect();

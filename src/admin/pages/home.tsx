@@ -11,7 +11,9 @@ export function HomePage() {
   const s = useStore();
   const site = s.draft!.site;
   const [sel, setSel] = useState<Blk>('hero');
-  const homeCover = s.draft!.projects.find((p) => p.homeCover && p.status === 'published');
+  const homeCovers = s.draft!.projects.filter((p) => p.homeCover && p.status === 'published');
+  const homeCover = homeCovers[0];
+  const coverNames = homeCovers.map((p) => p.title).join(', ');
   const projCover = homeCover?.cover || site.home.projectsCover;
   const setHome = <K extends keyof Site['home']>(k: K, v: Site['home'][K]) => edit((d) => { d.site.home[k] = v; }, `home.${String(k)}`);
   const setHero = <K extends keyof Site['hero']>(k: K, v: Site['hero'][K]) => edit((d) => { d.site.hero[k] = v; }, `hero.${String(k)}`);
@@ -77,7 +79,7 @@ export function HomePage() {
           {sel === 'projects' && <Card title="Projects card" sub="Grows into the Projects panel banner">
             <Field label="Card title"><Text value={site.home.projectsTitle} onInput={(v) => setHome('projectsTitle', v)} /></Field>
             <MediaField label="Card image" value={site.home.projectsCover} onChange={(v) => setHome('projectsCover', v)} allowClear={false} />
-            {homeCover ? <Note>Currently showing the cover of <b>{homeCover.title}</b> (set in Projects → Home card). Turn that off to use the image above.</Note> : <span class="small faint">Tip: in Projects you can use a project's cover here instead.</span>}
+            {homeCover ? <Note>{homeCovers.length > 1 ? <>Cycling through the covers of <b>{coverNames}</b></> : <>Currently showing the cover of <b>{homeCover.title}</b></>} (set in Projects → Home card). Turn those off to use the image above.</Note> : <span class="small faint">Tip: in Projects you can show project covers here instead — pick several and the card cycles through them.</span>}
             <a class="link-btn" href="#/projects"><I n="layers" s={13} />Manage projects</a>
           </Card>}
           {sel === 'mockups' && <Card title="Mockups carousel" sub="Drifting row of images on the right">
@@ -92,7 +94,7 @@ export function HomePage() {
           {sel === 'socials' && <Card title="Socials" sub={`${site.socials.filter((x) => x.visible).length} visible links`}><a class="btn" href="#/socials"><I n="at-sign" s={14} />Edit in Socials & contact</a></Card>}
           {sel === 'header' && <Card title="Header" sub="Logo, Projects / About links and the heart toggle"><Note>The header is part of the site's structure. Its links always point to your Projects and About panels.</Note></Card>}
           <Card title="Also on this page">
-            {([['user', site.home.aboutTitle + ' card', `${site.home.aboutImage.split('/').pop()} · focus ${site.home.aboutFocus}`, 'about'], ['layers', 'Projects card', homeCover ? `Cover of ${homeCover.title}` : 'Own image', 'projects'], ['mail', 'Email', site.contact.email, 'email'], ['gamepad-2', 'Logo game', `Survival ${site.home.survival ? 'on' : 'off'} · sounds ${site.appearance.gameSounds ? 'on' : 'off'}`, 'game']] as const).map(([ic, t, v, id]) => (
+            {([['user', site.home.aboutTitle + ' card', `${site.home.aboutImage.split('/').pop()} · focus ${site.home.aboutFocus}`, 'about'], ['layers', 'Projects card', homeCovers.length > 1 ? `${homeCovers.length} covers, cycling` : homeCover ? `Cover of ${homeCover.title}` : 'Own image', 'projects'], ['mail', 'Email', site.contact.email, 'email'], ['gamepad-2', 'Logo game', `Survival ${site.home.survival ? 'on' : 'off'} · sounds ${site.appearance.gameSounds ? 'on' : 'off'}`, 'game']] as const).map(([ic, t, v, id]) => (
               <button type="button" class="toggle-row" style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', textAlign: 'left' }} onClick={() => setSel(id as Blk)}>
                 <span style={{ width: '28px', height: '28px', borderRadius: '8px', background: '#ffffff0a', display: 'grid', placeItems: 'center', flex: 'none' }}><I n={ic} s={14} /></span>
                 <div><b style={{ fontWeight: 600 }}>{t}</b><span class="ellipsis">{v}</span></div>

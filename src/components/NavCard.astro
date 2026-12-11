@@ -6,10 +6,12 @@ interface Props {
   position?: string;
   class?: string;
   cms?: string;
+  /** JSON list of covers to cycle through */
+  covers?: string;
 }
-const { title, href, image, position = 'center', class: className, cms } = Astro.props;
+const { title, href, image, position = 'center', class: className, cms, covers } = Astro.props;
 ---
-<a class:list={['nav-card card', className]} href={href} data-tilt>
+<a class:list={['nav-card card', className]} href={href} data-tilt data-covers={covers}>
   <img class="nav-card__cover" data-tilt-img src={image} alt="" loading="eager" style={`object-position:${position}`} data-cms-img={cms ? cms + ".image" : undefined} />
   <span class="nav-card__footer">
     <span class="nav-card__title" data-cms={cms ? cms + ".title" : undefined}>{title}</span>

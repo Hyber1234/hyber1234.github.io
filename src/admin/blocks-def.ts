@@ -14,7 +14,7 @@ export const CATALOG: { group: string; items: { type: BlockType; label: string; 
     { type: 'imageText', label: 'Image + text', desc: 'Side by side', icon: 'panel-left' },
     { type: 'image', label: 'Full image', desc: 'Edge to edge or inset', icon: 'image' },
     { type: 'carousel', label: 'Carousel', desc: 'Swipe through images', icon: 'gallery-horizontal' },
-    { type: 'gallery', label: 'Gallery grid', desc: 'Mosaic, grid or masonry', icon: 'layout-grid' },
+    { type: 'gallery', label: 'Gallery grid', desc: 'Justified rows, grid, masonry or mosaic', icon: 'layout-grid' },
     { type: 'gif', label: 'GIF', desc: 'Looping animation', icon: 'sparkles' },
     { type: 'video', label: 'Video', desc: 'Upload, YouTube, Vimeo', icon: 'play' },
     { type: 'compare', label: 'Before / after', desc: 'Drag to compare', icon: 'columns-2' },
@@ -37,7 +37,7 @@ export function newBlock(type: BlockType): Block {
     case 'image': return { ...base, type, src: '', alt: '', width: 'wide', aspect: '16:9', focus: '50% 50%', caption: '', zoom: true, parallax: false };
     case 'imageText': return { ...base, type, media: { kind: 'image', src: '', poster: '' }, position: 'left', ratio: '1/2', valign: 'center', eyebrow: 'Approach', heading: 'What I did', body: '<p>Describe this part of the project.</p>', stack: true };
     case 'carousel': return { ...base, type, eyebrow: 'Process', slides: [], size: 'm', shape: 'landscape', autoplay: false, speed: 4, arrows: true, dots: true, loop: false };
-    case 'gallery': return { ...base, type, images: [], layout: 'grid', columns: 3, phoneColumns: 2, gap: 'normal', lightbox: true };
+    case 'gallery': return { ...base, type, images: [], layout: 'justified', rowHeight: 'm', columns: 3, phoneColumns: 2, gap: 'normal', lightbox: true };
     case 'gif': return { ...base, type, src: '', poster: '', playback: 'view', speed: 1, frame: 'rounded', caption: '' };
     case 'video': return { ...base, type, source: 'youtube', url: '', poster: '', aspect: '16:9', autoplay: false, loop: false, controls: true };
     case 'compare': return { ...base, type, before: '', after: '', beforeLabel: 'Before', afterLabel: 'After', start: 50, direction: 'x', hint: true };

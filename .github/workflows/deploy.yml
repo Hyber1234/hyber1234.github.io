@@ -1,4 +1,6 @@
 # Builds the Astro site and publishes it to GitHub Pages on every push to main.
+# Hashed files (/_astro/*) from earlier builds are kept for two weeks, so a page the browser
+# still has cached from before a deploy finds its stylesheet/scripts instead of a 404.
 name: Deploy to GitHub Pages
 
 on:
@@ -20,9 +22,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: withastro/action@v3
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Restore earlier build assets
+        uses: actions/cache/restore@v4
+        with:
+          path: .asset-cache
+          key: astro-assets-${{ github.run_id }}
+          restore-keys: astro-assets-
+      - name: Keep earlier build assets
+        run: |
+          mkdir -p .asset-cache
+          find .asset-cache -type f -mtime +14 -delete
+          cp -an .asset-cache/. dist/_astro/
+          rm -rf .asset-cache && cp -a dist/_astro .asset-cache
+      - name: Save build assets
+        uses: actions/cache/save@v4
+        with:
+          path: .asset-cache
+          key: astro-assets-${{ github.run_id }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
 
   deploy:
     needs: build
