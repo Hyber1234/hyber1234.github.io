@@ -50,7 +50,7 @@ const rows = ICONS[name] ?? [];
 const cells: { x: number; y: number; t: string }[] = [];
 rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'a' || c === 'b') cells.push({ x, y, t: c }); }));
 ---
-<svg class:list={['px-icon', cls]} viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+<svg class:list={['card-px', cls]} viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
   <g class="px-b">{cells.filter((c) => c.t === 'b').map((c) => <rect x={c.x} y={c.y} width="1" height="1" />)}</g>
   <g class="px-a">{cells.filter((c) => c.t === 'a').map((c) => <rect x={c.x} y={c.y} width="1" height="1" />)}</g>
 </svg>

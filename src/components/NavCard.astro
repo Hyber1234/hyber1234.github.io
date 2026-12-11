@@ -45,8 +45,8 @@ const { title, href, image, position = 'center', class: className, cms, covers, 
   .nav-card__footer {
     position: absolute;
     inset: auto 0 0 0;
-    padding: 48px 20px 18px;
-    background: linear-gradient(to bottom, rgb(0 0 0 / 0), rgb(0 0 0 / 0.7));
+    padding: 72px 20px 18px;
+    background: linear-gradient(to bottom, rgb(0 0 0 / 0), rgb(0 0 0 / 0.32) 32%, rgb(0 0 0 / 0.72) 68%, rgb(0 0 0 / 0.95));
   }
   .nav-card__title {
     display: inline-block;
@@ -57,7 +57,7 @@ const { title, href, image, position = 'center', class: className, cms, covers, 
     line-height: 1;
   }
   @media (max-width: 639px) {
-    .nav-card__footer { padding: 40px 16px 14px; }
+    .nav-card__footer { padding: 60px 16px 14px; }
     .nav-card__title { font-size: clamp(18px, 4.6vw, 24px); }
   }
 </style>

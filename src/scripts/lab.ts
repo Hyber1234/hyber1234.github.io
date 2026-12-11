@@ -49,24 +49,33 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     const w = card.clientWidth, h = card.clientHeight;
     if (!w || !h) return;
     const b = JSON.parse(cardWorld.dataset.bounds || JSON.stringify(bounds));
-    // zoomed out: the whole canvas with breathing room (big canvases stop at ~half of "cover"), centred on an axis that fits,
-    // drifting across the axis that overflows
+    // zoomed out: the whole canvas with room around it (big canvases stop at ~a third of "cover")
     const cover = Math.max(w / b.w, h / b.h), contain = Math.min(w / b.w, h / b.h);
-    cardZ = Math.max(contain * 0.75, cover * 0.45);
+    cardZ = Math.max(contain * 0.6, cover * 0.35);
     const sw = b.w * cardZ, sh = b.h * cardZ;
-    const ox = -b.x * cardZ + (sw < w ? (w - sw) / 2 : 0), oy = -b.y * cardZ + (sh < h ? (h - sh) / 2 : 0);
+    // slow pan: across the overflow on an axis that doesn't fit, inside the free margin on one that does
+    const axis = (size: number, space: number) => size > space
+      ? { start: 0, travel: space - size }
+      : { start: (space - size) / 2 - Math.min(space - size, space * 0.18) * 0.4, travel: Math.min(space - size, space * 0.18) * 0.8 };
+    const ax = axis(sw, w), ay = axis(sh, h);
+    const ox = -b.x * cardZ + ax.start, oy = -b.y * cardZ + ay.start;
     cardWorld.style.transform = `translate(${ox}px, ${oy}px) scale(${cardZ})`;
-    drift.style.setProperty('--dx', `${Math.min(0, w - sw).toFixed(1)}px`);
-    drift.style.setProperty('--dy', `${Math.min(0, h - sh).toFixed(1)}px`);
+    drift.style.setProperty('--dx', `${ax.travel.toFixed(1)}px`);
+    drift.style.setProperty('--dy', `${ay.travel.toFixed(1)}px`);
   };
   layoutCard();
   if (card) new ResizeObserver(layoutCard).observe(card);
 
   /* ---------- view ---------- */
+  let lastZ = NaN;
+  const paint = () => { world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`; };
   const apply = () => {
-    world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
-    if (pct) pct.textContent = `${Math.round(view.z * 100)}%`;
-    panel.style.setProperty('--z', String(view.z));
+    paint();
+    if (view.z !== lastZ) {
+      lastZ = view.z;
+      if (pct) pct.textContent = `${Math.round(view.z * 100)}%`;
+      panel.style.setProperty('--z', String(view.z));
+    }
     upgradeSoon();
   };
   const fitView = (box = bounds, pad = 0.9) => {
@@ -82,10 +91,16 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     const from = `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
     Object.assign(view, t);
     apply();
-    if (!reduce && ms) tween = world.animate([{ transform: from }, { transform: world.style.transform }], { duration: ms, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+    if (!reduce && ms) {
+      const a = world.animate([{ transform: from }, { transform: world.style.transform }], { duration: ms, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+      tween = a; touched();
+      a.finished.then(() => { if (tween === a) tween = null; }).catch(() => { if (tween === a) tween = null; });
+    }
   };
   const fit = (box?: { x: number; y: number; w: number; h: number }, animate = true) => {
-    const t = fitView(box ?? bounds, box ? 0.86 : 0.9);
+    const t = fitView(box ?? bounds, box ? 0.86 : 0.6);
+    // the opening view never starts zoomed in past 100 %: you see the board with room around it
+    if (!box && t.z > 1) { const W = viewport.clientWidth || innerWidth, H = viewport.clientHeight || innerHeight, k = 1 / t.z; t.x = W / 2 - (W / 2 - t.x) * k; t.y = (H + 10) / 2 - ((H + 10) / 2 - t.y) * k; t.z = 1; }
     if (animate) go(t); else { Object.assign(view, t); apply(); }
   };
   const zoomAt = (f: number, cx: number, cy: number) => {
@@ -194,6 +209,47 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     const list = imgs.map((x) => { const im = x.querySelector('img')!; return { src: im.currentSrc || im.src, full: im.dataset.full || im.src, alt: im.alt, from: im as HTMLElement }; });
     openLightbox(list, Math.max(0, imgs.indexOf(el)));
   };
+  /* Figma-like wheel zoom: every wheel/pinch event is ±1 %, whatever its size; the view eases to the target */
+  let zt: { z: number; cx: number; cy: number } | null = null, zRaf = 0;
+  const zoomStep = (dir: 1 | -1, cx: number, cy: number) => {
+    const base = zt ? zt.z : view.z;
+    zt = { z: Math.min(ZMAX, Math.max(ZMIN, base * (dir > 0 ? 1.01 : 1 / 1.01))), cx, cy };
+    if (reduce) { zoomAt(zt.z / view.z, cx, cy); zt = null; return; }
+    if (!zRaf) zRaf = requestAnimationFrame(zoomTick);
+  };
+  const zoomTick = () => {
+    zRaf = 0;
+    if (!zt) return;
+    const d = Math.log(zt.z / view.z);
+    if (Math.abs(d) < 0.0004) { zoomAt(zt.z / view.z, zt.cx, zt.cy); zt = null; return; }
+    zoomAt(Math.exp(d * 0.3), zt.cx, zt.cy);
+    zRaf = requestAnimationFrame(zoomTick);
+  };
+
+  /* idle drift: the board pans very slowly on its own; any interaction stops it, it eases back after a pause */
+  let lastTouch = 0, driftRaf = 0, driftPrev = 0, driftT = 0, driftAmt = 0;
+  const touched = () => { lastTouch = performance.now(); };
+  const driftTick = (now: number) => {
+    driftRaf = 0;
+    if (!open) return;
+    const dt = Math.min(0.05, driftPrev ? (now - driftPrev) / 1000 : 0);
+    driftPrev = now;
+    const idle = !api.editing && !pointers.size && !zt && !tween && now - lastTouch > 3500 && !panel.classList.contains('is-animating');
+    driftAmt += ((idle ? 1 : 0) - driftAmt) * Math.min(1, dt * (idle ? 0.6 : 6));
+    if (driftAmt > 0.001) {
+      driftT += dt * driftAmt;
+      const sp = 9; // px / s
+      view.x += Math.cos(driftT * 0.11) * sp * dt * driftAmt;
+      view.y += Math.sin(driftT * 0.07) * sp * 0.6 * dt * driftAmt;
+      paint();
+    }
+    driftRaf = requestAnimationFrame(driftTick);
+  };
+  const startDrift = () => { if (reduce || driftRaf) return; driftPrev = 0; driftAmt = 0; lastTouch = performance.now(); driftRaf = requestAnimationFrame(driftTick); };
+  const stopDrift = () => { cancelAnimationFrame(driftRaf); driftRaf = 0; };
+  viewport.addEventListener('pointerdown', touched);
+  window.addEventListener('keydown', () => { if (open) touched(); });
+
   viewport.addEventListener('wheel', (e) => {
     e.preventDefault();
     tween?.cancel();
@@ -201,9 +257,9 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     const cx = e.clientX - r.left, cy = e.clientY - r.top;
     // pinch on a trackpad / ctrl+wheel zooms; a mouse wheel (whole notches) zooms; two-finger scroll pans
     const mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
-    if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), cx, cy);
-    else if (mouseWheel) zoomAt(Math.exp(-(e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * 0.0018), cx, cy);
-    else { view.x -= e.deltaX; view.y -= e.deltaY; apply(); }
+    touched();
+    if ((e.ctrlKey || e.metaKey || mouseWheel) && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy);
+    else { zt = null; view.x -= e.deltaX; view.y -= e.deltaY; apply(); }
   }, { passive: false });
   viewport.addEventListener('dblclick', (e) => {
     if (api.editing) return;
@@ -275,12 +331,15 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
       setTimeout(() => { repaint(); upgrade(); }, 350);
     }
     playVideos(true);
+    startDrift();
     requestAnimationFrame(() => panel.querySelector<HTMLElement>('.lab__close')?.focus({ preventScroll: true }));
   };
   const hide = (mode: Mode) => {
     if (!open) return;
     open = false;
     settle();
+    stopDrift();
+    zt = null;
     playVideos(false);
     const done = () => {
       panel.classList.remove('is-open', 'is-animating');

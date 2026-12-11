@@ -1499,9 +1499,9 @@ html.revealing .lab-card { animation: lab-card-fill 0.8s ease-out both; }
 .lab-card__drift { position: absolute; inset: 0; animation: lab-drift var(--drift-t, 36s) ease-in-out infinite alternate; }
 @keyframes lab-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(var(--dx, 0px), var(--dy, 0px), 0); } }
 html.view-open .lab-card__drift, html.home-holding .lab-card__drift { animation-play-state: paused; }
-.lab-card__footer { position: absolute; inset: auto 0 0 0; padding: 48px 20px 18px; background: linear-gradient(to bottom, rgb(0 0 0 / 0), rgb(0 0 0 / 0.75)); }
+.lab-card__footer { position: absolute; inset: auto 0 0 0; padding: 72px 20px 18px; background: linear-gradient(to bottom, rgb(0 0 0 / 0), rgb(0 0 0 / 0.32) 32%, rgb(0 0 0 / 0.72) 68%, rgb(0 0 0 / 0.95)); }
 .lab-card__title { display: inline-block; font-family: var(--font-display); font-size: clamp(22px, 1.3vw, 44px); font-weight: 700; letter-spacing: -0.05em; line-height: 1; }
-@media (max-width: 639px) { .lab-card__footer { padding: 36px 16px 14px; } .lab-card__title { font-size: clamp(18px, 4.6vw, 24px); } }
+@media (max-width: 639px) { .lab-card__footer { padding: 60px 16px 14px; } .lab-card__title { font-size: clamp(18px, 4.6vw, 24px); } }
 @media (prefers-reduced-motion: reduce) { .lab-card__drift { animation: none; } }
 
 /* fullscreen panel */
@@ -1738,17 +1738,17 @@ html.view-lab .cms-edit-chip { display: none; }
 .survival__levelup.is-chest .survival__lvtitle { color: #ffd84a; text-shadow: 0 0 16px rgb(255 216 74 / 0.55); }
 
 /* ---- home card pixel icons: duotone white, coloured per card on hover ---- */
-:is(.nav-card__footer, .lab-card__footer) { display: flex; align-items: center; gap: 0.5em; }
-.px-icon { flex: none; width: clamp(20px, 1.15vw, 38px); height: auto; image-rendering: pixelated; }
-.px-icon .px-a { fill: var(--pa, #fff); transition: fill 0.35s ease; }
-.px-icon .px-b { fill: var(--pb, rgb(255 255 255 / 0.32)); transition: fill 0.35s ease; }
+:is(.nav-card__footer, .lab-card__footer) { display: flex; align-items: center; gap: 0.42em; }
+.card-px { flex: none; width: clamp(14px, 0.78vw, 26px); height: auto; image-rendering: pixelated; }
+.card-px .px-a { fill: var(--pa, #fff); transition: fill 0.35s ease; }
+.card-px .px-b { fill: var(--pb, rgb(255 255 255 / 0.32)); transition: fill 0.35s ease; }
 .tone-lab { --ic: #4ff08f; --ic2: #1d7a46; }
 .tone-projects { --ic: #50e6ff; --ic2: #1b6f86; }
 .tone-about { --ic: #b77dff; --ic2: #5a2ea2; }
 @media (hover: hover) {
   :is(.tone-lab, .tone-projects, .tone-about):is(:hover, :focus-visible) { --pa: var(--ic); --pb: var(--ic2); }
 }
-@media (max-width: 639px) { .px-icon { width: clamp(16px, 4.2vw, 22px); } }
+@media (max-width: 639px) { .card-px { width: clamp(12px, 3.2vw, 16px); } }
 
 /* Lab card: a dimmed miniature that lights up on hover */
 .lab-card__drift { opacity: 0.4; transition: opacity 0.5s ease; }
