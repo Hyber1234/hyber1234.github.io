@@ -1,16 +1,30 @@
 {
-  "updated": "2026-12-11T00:58:37.026Z",
+  "updated": "2026-12-11T12:34:49.126Z",
   "items": [
     {
       "id": "jw8ihe0",
       "kind": "video",
-      "x": 205,
-      "y": 184,
-      "w": 640,
-      "h": 640,
+      "x": 492,
+      "y": 446,
+      "w": 275,
+      "h": 275,
       "src": "/media/lab/logo-v9-b-smooth-jw8ihe0.mp4",
       "poster": "/media/lab/logo-v9-b-smooth-jw8ihe0-poster.webp",
       "radius": 16
+    },
+    {
+      "id": "pkwm1ue",
+      "kind": "text",
+      "x": 508,
+      "y": 385,
+      "w": 360,
+      "h": 32,
+      "text": "Logo Animation",
+      "size": 28,
+      "weight": 600,
+      "font": "display",
+      "color": "#f2f2f0",
+      "align": "left"
     }
   ]
 }
