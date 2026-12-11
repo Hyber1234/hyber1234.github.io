@@ -220,10 +220,10 @@
       "nextStyle": "image",
       "bg": [
         "#051211",
-        "#074B45",
-        "#01988B",
-        "#65F6E9",
-        "#CBF6F2"
+        "#074b45",
+        "#01988b",
+        "#65f6e9",
+        "#cbf6f2"
       ]
     },
     "seo": {
@@ -277,7 +277,7 @@
         "lightbox": true
       }
     ],
-    "updated": "2026-12-10T20:41:58.000Z",
+    "updated": "2026-12-11T13:36:32.071Z",
     "logo": "/media/fulfilled-logo.svg",
     "logoPosition": "left",
     "logoSize": "m"
@@ -318,11 +318,11 @@
       "next": "auto",
       "nextStyle": "image",
       "bg": [
-        "#35052A",
-        "#D6008F",
-        "#FF40D6",
-        "#FF7DE1",
-        "#FFD6F0"
+        "#12050f",
+        "#4b063d",
+        "#ff40d6",
+        "#f764d7",
+        "#f6cbed"
       ]
     },
     "seo": {
@@ -357,7 +357,7 @@
         "full": true
       }
     ],
-    "updated": "2026-12-11T12:38:19.172Z",
+    "updated": "2026-12-11T13:36:01.247Z",
     "logo": "/media/hypetally-logo.svg",
     "logoPosition": "left",
     "logoSize": "m"
@@ -397,11 +397,11 @@
       "next": "auto",
       "nextStyle": "image",
       "bg": [
-        "#1B0631",
-        "#4B008F",
-        "#A020F0",
-        "#C77DFF",
-        "#E9D8FF"
+        "#0d0611",
+        "#300a47",
+        "#a020f0",
+        "#bc6dee",
+        "#e5cef3"
       ]
     },
     "seo": {
@@ -455,7 +455,7 @@
         "lightbox": true
       }
     ],
-    "updated": "2026-12-10T20:41:58.000Z",
+    "updated": "2026-12-11T13:36:21.497Z",
     "logo": "/media/rudescore-logo.svg",
     "logoPosition": "left",
     "logoSize": "m"
@@ -496,11 +496,11 @@
       "next": "auto",
       "nextStyle": "image",
       "bg": [
-        "#0F0A04",
-        "#CC5B00",
-        "#F97316",
-        "#FB923C",
-        "#FED7AA"
+        "#110a05",
+        "#4a2308",
+        "#f97316",
+        "#f3a168",
+        "#f5ddcc"
       ]
     },
     "seo": {
@@ -799,7 +799,7 @@
         "stack": true
       }
     ],
-    "updated": "2026-12-11T00:03:50.012Z",
+    "updated": "2026-12-11T13:36:09.872Z",
     "logo": "/media/cs2dle-logo.svg",
     "logoPosition": "left",
     "logoSize": "m"
