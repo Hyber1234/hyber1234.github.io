@@ -9,7 +9,7 @@
  */
 import type { Mode, ViewController } from './router';
 import type { LabItem } from '../lib/types';
-import { labBounds } from '../lib/lab';
+import { labBounds, renderLab } from '../lib/lab';
 import { openLightbox } from './lightbox';
 
 const EASE = 'cubic-bezier(0.65, 0, 0.25, 1)';
@@ -51,16 +51,18 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
   if (drift && cardWorld) { drift.insertBefore(driftY, cardWorld); driftY.appendChild(cardWorld); }
   let clones: HTMLElement[] = [];
   let tileB = { x: 0, y: 0, w: 1, h: 1 };
+  let cardBounds: { x: number; y: number; w: number; h: number } = JSON.parse(cardWorld?.dataset.bounds || JSON.stringify(bounds));
   const SPEED = 26; // px / s along the path
   const DIR = { x: -0.94, y: -0.34 }; // up-left, a shallow straight diagonal
   const layoutCard = () => {
     if (!card || !cardWorld || !drift) return;
     const w = card.clientWidth, h = card.clientHeight;
     if (!w || !h) return;
-    const b = JSON.parse(cardWorld.dataset.bounds || JSON.stringify(bounds));
+    const b = cardBounds;
     tileB = b;
     const cover = Math.max(w / b.w, h / b.h), contain = Math.min(w / b.w, h / b.h);
-    cardZ = Math.max(contain * 0.6, cover * 0.35);
+    void cover;
+    cardZ = contain * 0.86; // the whole board fits on the card; the copies around it fill the rest
     // one tile = the board plus a canvas-like gap, so the copies read as more of the same canvas
     const gap = Math.max(90, Math.min(b.w, b.h) * 0.3);
     const px = (b.w + gap) * cardZ, py = (b.h + gap) * cardZ;
@@ -177,6 +179,7 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
 
   /* ---------- pan / pinch / click ---------- */
   const api: LabApi = { panel, viewport, world, view, apply, fit, zoomAt, toWorld, refresh: (l) => setItems(l), editing: false };
+  if (import.meta.env.DEV) (window as unknown as { __lab: LabApi }).__lab = api;
   const pointers = new Map<number, { x: number; y: number }>();
   let downAt = { x: 0, y: 0, t: 0 }, moved = false, pinch: { d: number; cx: number; cy: number } | null = null;
   viewport.addEventListener('pointerdown', (e) => {
@@ -231,7 +234,7 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     const list = imgs.map((x) => { const im = x.querySelector('img')!; return { src: im.currentSrc || im.src, full: im.dataset.full || im.src, alt: im.alt, from: im as HTMLElement }; });
     openLightbox(list, Math.max(0, imgs.indexOf(el)));
   };
-  /* Figma-like wheel zoom: fixed steps (wheel notch 4 %, pinch event 1.5–3 %), never accelerating; the view eases to the target */
+  /* Figma-like wheel zoom: fixed steps (wheel notch 5.4 %, pinch event 2–4 %), never accelerating; the view eases to the target */
   let zt: { z: number; cx: number; cy: number } | null = null, zRaf = 0;
   const zoomStep = (dir: 1 | -1, cx: number, cy: number, step = 0.04) => {
     const base = zt ? zt.z : view.z;
@@ -280,9 +283,9 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     // pinch on a trackpad / ctrl+wheel zooms; a mouse wheel (whole notches) zooms; two-finger scroll pans
     const mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
     touched();
-    // a mouse-wheel notch = 4 %; a pinch event = 1.5–3 % by its size (pinches send many small events)
-    if (mouseWheel && !e.ctrlKey && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, 0.04);
-    else if ((e.ctrlKey || e.metaKey) && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, Math.min(0.03, Math.max(0.015, Math.abs(e.deltaY) * 0.006)));
+    // a mouse-wheel notch = 5.4 %; a pinch event = 2–4 % by its size (pinches send many small events)
+    if (mouseWheel && !e.ctrlKey && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, 0.054);
+    else if ((e.ctrlKey || e.metaKey) && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, Math.min(0.04, Math.max(0.02, Math.abs(e.deltaY) * 0.0081)));
     else { zt = null; view.x -= e.deltaX; view.y -= e.deltaY; apply(); }
   }, { passive: false });
   viewport.addEventListener('dblclick', (e) => {
@@ -303,10 +306,28 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
   window.addEventListener('resize', () => { if (open && !api.editing) fit(undefined, false); });
 
   /* ---------- content ---------- */
+  /** re-render the home card's miniature from the board as it is now (published or being edited) */
+  let lastSample = '', sampleT = 0;
+  const resampleCard = (list: LabItem[]) => {
+    if (!cardWorld) return;
+    const key = JSON.stringify(list);
+    if (key === lastSample) return;
+    const first = !lastSample;
+    lastSample = key;
+    cardBounds = labBounds(list.length ? list : [{ id: '_', kind: 'rect', x: 0, y: 0, w: 1200, h: 800 }]);
+    if (!(first && cardWorld.childElementCount)) { // the build already rendered the published board
+      cardWorld.innerHTML = renderLab(list, { thumbs: true });
+      cardWorld.dataset.bounds = JSON.stringify(cardBounds);
+    }
+    layoutCard();
+  };
   const setItems = (list: LabItem[]) => {
     items = list;
     bounds = labBounds(list.length ? list : [{ id: '_', kind: 'rect', x: 0, y: 0, w: 1200, h: 800 }]);
     buildSections();
+    // edits can arrive every frame while dragging: resample the card once they settle
+    clearTimeout(sampleT);
+    if (!lastSample) resampleCard(list); else sampleT = window.setTimeout(() => resampleCard(items), 300);
   };
   // the board as built (the editor may swap in a draft)
   try { setItems(JSON.parse(document.getElementById('lab-data')?.textContent || '{"items":[]}').items); } catch { setItems([]); }
