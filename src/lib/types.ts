@@ -52,6 +52,8 @@ export interface EmbedBlock extends Base { url: string; height: number; lazy: bo
 export interface SpacerBlock extends Base { size: 's' | 'm' | 'l' | 'xl'; divider: 'none' | 'line' | 'dots' | 'lines'; dividerWidth: 'short' | 'content' | 'full'; phoneSmaller: boolean }
 
 export interface ProjectDisplay {
+  /** background colours while this project is open (5, darkest → lightest); unset = the site's */
+  bg?: string[];
   hero: 'full' | 'split' | 'text';
   heroHeight: 'short' | 'tall' | 'full';
   shade: number;

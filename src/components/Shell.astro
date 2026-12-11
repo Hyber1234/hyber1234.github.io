@@ -14,7 +14,7 @@ import NavCard from './NavCard.astro';
 import HeartFire from './HeartFire.astro';
 import { site, publishedProjects, lab } from '../lib/content';
 import { renderLab, labBounds } from '../lib/lab';
-import { renderArticle, renderCard, sized, srcset, esc, setAltResolver } from '../lib/render';
+import { renderArticle, renderCard, projectBg, sized, srcset, esc, setAltResolver } from '../lib/render';
 import { SOCIAL_PLATFORMS } from '../lib/types';
 import logoRaw from '../logo.svg?raw';
 
@@ -238,7 +238,7 @@ const cardHover = pp.hover;
     <section class:list={["pview", { "is-active": !!current }]} aria-label="Project" aria-hidden={current ? 'false' : 'true'} inert={!current}>
       <div class="pview__scroll">
         {projects.map((p) => (
-          <article class="pp" data-slug={p.slug} data-title={p.seo.title || `${p.title} — Gordan Golubović`} hidden={p.slug !== openProject} set:html={renderArticle(p, projects, { eager: p.slug === openProject })} />
+          <article class="pp" data-slug={p.slug} data-bg={projectBg(p)?.join(',')} data-title={p.seo.title || `${p.title} — Gordan Golubović`} hidden={p.slug !== openProject} set:html={renderArticle(p, projects, { eager: p.slug === openProject })} />
         ))}
       </div>
     </section>

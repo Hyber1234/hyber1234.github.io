@@ -32,7 +32,14 @@
         "next": true
       },
       "next": "auto",
-      "nextStyle": "image"
+      "nextStyle": "image",
+      "bg": [
+        "#4A0718",
+        "#8F0B2B",
+        "#F01643",
+        "#F65B78",
+        "#F9B7C4"
+      ]
     },
     "seo": {
       "title": "",
@@ -210,7 +217,14 @@
         "next": true
       },
       "next": "auto",
-      "nextStyle": "image"
+      "nextStyle": "image",
+      "bg": [
+        "#051211",
+        "#074B45",
+        "#01988B",
+        "#65F6E9",
+        "#CBF6F2"
+      ]
     },
     "seo": {
       "title": "",
@@ -302,7 +316,14 @@
         "next": true
       },
       "next": "auto",
-      "nextStyle": "image"
+      "nextStyle": "image",
+      "bg": [
+        "#35052A",
+        "#D6008F",
+        "#FF40D6",
+        "#FF7DE1",
+        "#FFD6F0"
+      ]
     },
     "seo": {
       "title": "",
@@ -374,7 +395,14 @@
         "next": true
       },
       "next": "auto",
-      "nextStyle": "image"
+      "nextStyle": "image",
+      "bg": [
+        "#1B0631",
+        "#4B008F",
+        "#A020F0",
+        "#C77DFF",
+        "#E9D8FF"
+      ]
     },
     "seo": {
       "title": "",
@@ -466,7 +494,14 @@
         "next": true
       },
       "next": "auto",
-      "nextStyle": "image"
+      "nextStyle": "image",
+      "bg": [
+        "#0F0A04",
+        "#CC5B00",
+        "#F97316",
+        "#FB923C",
+        "#FED7AA"
+      ]
     },
     "seo": {
       "title": "",

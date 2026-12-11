@@ -17,6 +17,7 @@ import { fxOff } from './fx';
 const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 // background values come from the CMS (Appearance → Background)
 const AP = site.appearance;
+const BASE = AP.palette.map(hex);
 const BG: Record<string, number | number[]> = {
   u_speed: AP.speed, u_grain: AP.grain, u_grainSize: 1, u_grainSpeed: 1.54, u_opacity: AP.opacity,
   u_halftone: AP.halftone ? 1 : 0, u_dotSpacing: 6.64,
@@ -499,6 +500,30 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     }
   };
 
+  /* ---------- Per-project colours: the five gradient colours blend over ~1.2 s ---------- */
+  let palFrom = BASE.map((c) => [...c]), palTo = palFrom, palT0 = -1;
+  const PAL_MS = 1200;
+  const setPal = (cols: number[][]) => { cols.forEach((c, i) => { BG[`u_c${i}`] = c; }); };
+  // opened straight on a project page: start in its colours
+  const early = (window as unknown as { __bgPalette?: string[] | null }).__bgPalette;
+  if (early) setPal(early.map(hex));
+  const stepPalette = (now: number) => {
+    if (palT0 < 0) return false;
+    const t = Math.min(1, (now - palT0) / PAL_MS), e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+    setPal(palFrom.map((a, i) => a.map((v, j) => v + (palTo[i][j] - v) * e)));
+    if (t >= 1) palT0 = -1;
+    return true;
+  };
+  window.addEventListener('bgpalette', (ev) => {
+    const cols = ((ev as CustomEvent<string[] | null>).detail?.map(hex)) ?? BASE;
+    palFrom = [0, 1, 2, 3, 4].map((i) => [...(BG[`u_c${i}`] as number[])]);
+    palTo = cols;
+    if (reduceMotion) { setPal(cols); palT0 = -1; lastGlass = ''; render(); return; }
+    palT0 = performance.now();
+    // frozen (low-power) mode: drive the blend with its own short loop
+    if (frozen) { const tick = (now: number) => { const going = stepPalette(now); lastGlass = ''; render(); if (going) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+  });
+
   /* ---------- Loop ---------- */
   let frozen = k.frozen;
   let first = true;
@@ -519,6 +544,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
 
     // the background drifts on its own clock (stopped while frozen / reduced motion)
     if (!reduceMotion && !fxOff('sim')) bgTime += dt;
+    stepPalette(now);
     render();
     if (q) { gl.endQuery(timer!.TIME_ELAPSED_EXT); pending.push(q); }
     pollTimer();

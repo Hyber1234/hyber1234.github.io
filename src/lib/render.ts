@@ -248,6 +248,10 @@ export function renderCard(p: Project, i: number, pp: Site['projectsPage'], o: {
   return `<a class="pcard${logoMods(p, 'pcard')}" href="/projects/${esc(p.slug)}/" style="--k:${i}${o.style ? ';' + o.style : ''}"${o.tilt ? ' data-tilt' : ''}${o.attrs ? ' ' + o.attrs : ''}>${cover}${f.year && p.display.cardYear ? `<span class="pcard__year">${esc(p.year)}</span>` : ''}<span class="pcard__foot"><span class="pcard__id">${logoHtml(p, 'pcard__logo')}<span class="pcard__text">${text}</span></span></span></a>`;
 }
 
+/* ---------- per-project background ---------- */
+/** a project's own background palette, or null for the site's */
+export const projectBg = (p: Project): string[] | null => (p.display.bg && p.display.bg.length === 5 && p.display.bg.every((c) => /^#[0-9a-f]{6}$/i.test(c)) ? p.display.bg : null);
+
 /* ---------- whole article ---------- */
 export function nextProject(p: Project, all: Project[]): Project | undefined {
   const pub = all.filter((x) => x.status === 'published' && x.slug !== p.slug);

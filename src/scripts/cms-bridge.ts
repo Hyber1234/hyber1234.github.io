@@ -5,7 +5,7 @@
  *  - an owner-only "Edit" chip (only when signed in to the CMS in this browser) that opens
  *    the CMS on the section you're looking at.
  */
-import { renderArticle, renderCard, setMediaResolver } from '../lib/render';
+import { renderArticle, renderCard, projectBg, setMediaResolver } from '../lib/render';
 import type { Project, Site } from '../lib/types';
 import { initBlocks } from './blocks';
 
@@ -46,7 +46,7 @@ export function applyPreview() {
   if (grid) grid.innerHTML = pub.map((p, i) => renderCard(p, i, s.projectsPage, { tilt: s.projectsPage.hover === 'tilt' })).join('');
   document.querySelectorAll<HTMLElement>('.pp').forEach((a) => {
     const p = data!.projects.find((x) => x.slug === a.dataset.slug);
-    if (p) a.innerHTML = renderArticle(p, pub);
+    if (p) { a.innerHTML = renderArticle(p, pub); const bg = projectBg(p); if (bg) a.dataset.bg = bg.join(','); else delete a.dataset.bg; }
   });
   initBlocks();
   const bar = document.createElement('div');

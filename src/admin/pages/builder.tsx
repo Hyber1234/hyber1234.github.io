@@ -281,6 +281,10 @@ export function Builder({ p }: { p: Project }) {
       if (!doc || editingDev.current === dv.id) continue;
       const root = doc.getElementById('root');
       if (!root) continue;
+      // the project's own background colours, as the static stand-in the previews use
+      const pal = pRef.current.display.bg?.length === 5 ? pRef.current.display.bg : null;
+      const fbg = doc.querySelector<HTMLElement>('.frame-bg');
+      if (fbg) { fbg.dataset.base ??= fbg.style.background; fbg.style.background = pal ? `radial-gradient(ellipse at 20% 0%, ${pal[1]} 0%, ${pal[0]} 55%), ${pal[0]}` : fbg.dataset.base; }
       if (root.dataset.html !== html) {
         root.innerHTML = `<article class="pp cms-editing">${html}</article>`;
         root.dataset.html = html;

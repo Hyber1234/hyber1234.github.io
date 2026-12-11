@@ -75,6 +75,11 @@ export function initRouter() {
       a.classList.toggle('is-active', on);
     });
     document.title = v.kind === 'project' ? titles.get(v.slug) ?? TITLE : TITLE;
+    // the background blends to the open project's colours (or back to the site's)
+    const bg = v.kind === 'project' ? document.querySelector<HTMLElement>(`.pp[data-slug="${CSS.escape(v.slug)}"]`)?.dataset.bg : '';
+    const detail = bg ? bg.split(',') : null;
+    (window as unknown as { __bgPalette?: string[] | null }).__bgPalette = detail; // for a background that starts later
+    window.dispatchEvent(new CustomEvent('bgpalette', { detail }));
     window.dispatchEvent(new CustomEvent('viewchange', { detail: v }));
   };
 

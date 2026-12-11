@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useStore, state, updateProject, edit, undo, redo, previewPayload, toast, SLUG_RE, isUrl } from '../store';
-import type { Block, BlockType, Project } from '../../lib/types';
+import type { Block, BlockType, Project, Site } from '../../lib/types';
 import { renderArticle, renderBlock, renderCard, esc, sized } from '../../lib/render';
 import { I, Btn, Card, Field, Text, Area, Seg, SegField, Toggle, Slider, MediaField, TagInput, Select, FocusGrid, Note, thumb, ago, Pill, useOutside } from '../ui';
 import { nav, siteUrl, PublishButton, ChangesStatus } from '../app';
@@ -305,6 +305,51 @@ function LogoCard({ p, upd }: { p: Project; upd: (fn: (x: Project) => void, key?
   );
 }
 
+/** a dark → light background palette (5 colours) built around one colour */
+function paletteFrom(hexIn: string): string[] {
+  const n = parseInt(hexIn.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  const sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  const hsl = (S: number, L: number) => {
+    const c = (1 - Math.abs(2 * L - 1)) * S, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = L - c / 2;
+    const [a, bb, cc] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return '#' + [a, bb, cc].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
+  };
+  return [hsl(sat * 0.55, 0.045), hsl(sat * 0.85, 0.16), hexIn.toLowerCase(), hsl(Math.min(1, sat * 0.9), 0.68), hsl(Math.min(1, sat * 0.7), 0.88)];
+}
+
+/** the site's background blends to these colours while this project is open */
+function BgCard({ p, upd, site }: { p: Project; upd: (fn: (x: Project) => void, key?: string) => void; site: Site }) {
+  const own = !!p.display.bg && p.display.bg.length === 5;
+  const pal = own ? p.display.bg! : site.appearance.palette;
+  const [seed, setSeed] = useState(pal[2]);
+  const setAt = (i: number, v: string) => upd((x) => { x.display.bg = pal.map((c, k) => (k === i ? v : c)); }, `bg${i}`);
+  return (
+    <Card title="Background colours" sub="While this project is open, the site's background smoothly blends to these colours (darkest → lightest).">
+      <Toggle on={own} onChange={(v) => upd((x) => { if (v) x.display.bg = [...site.appearance.palette]; else delete x.display.bg; })} label="Use this project's own colours" desc={own ? 'Click a colour to change it' : 'Off: the site colours from Appearance'} />
+      <div style={{ display: 'flex', height: '40px', borderRadius: '9px', overflow: 'hidden', opacity: own ? 1 : 0.45 }}>
+        {pal.map((c, i) => (
+          <label style={{ flex: 1, background: c, position: 'relative', cursor: own ? 'pointer' : 'default' }} title={own ? `Colour ${i + 1} — click to change` : ''}>
+            {own && <input type="color" value={c} onInput={(e) => setAt(i, (e.target as HTMLInputElement).value)} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />}
+          </label>
+        ))}
+      </div>
+      <div style={{ display: 'flex' }}>{pal.map((c) => <span class="mono small faint" style={{ flex: 1 }}>{c.toUpperCase()}</span>)}</div>
+      {own && (
+        <div class="row" style={{ alignItems: 'center', gap: '10px' }}>
+          <label style={{ width: '34px', height: '34px', borderRadius: '9px', background: seed, position: 'relative', flex: 'none', boxShadow: 'inset 0 0 0 1px #ffffff26' }} title="Pick a colour">
+            <input type="color" value={seed} onInput={(e) => setSeed((e.target as HTMLInputElement).value)} style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }} />
+          </label>
+          <Btn sm icon="sparkles" onClick={() => upd((x) => { x.display.bg = paletteFrom(seed); }, 'bg-gen')}>Build palette from this colour</Btn>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function DisplayTab({ p }: { p: Project }) {
   const s = useStore();
   const upd = (fn: (x: Project) => void, key = '') => updateProject(p.slug, fn, key);
@@ -313,6 +358,7 @@ function DisplayTab({ p }: { p: Project }) {
     <FormLayout side={<>
       <Card title="Live preview"><MiniFrame html={heroHtml(p)} site={s.draft!.site} width={1440} avail={360} maxH={1400} /></Card>
     </>}>
+      <BgCard p={p} upd={upd} site={s.draft!.site} />
       <Card title="Project card" sub="How this project appears in the Projects grid and on the home Projects card">
         <div class="row" style={{ alignItems: 'flex-start' }}>
           <div style={{ width: '300px', flex: 'none' }}><MiniFrame html={cardHtml(p)} site={s.draft!.site} width={520} avail={300} /></div>
