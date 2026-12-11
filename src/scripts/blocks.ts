@@ -6,52 +6,91 @@
  */
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 import { openLightbox, itemFromImg } from './lightbox';
+import { splitLetters } from './intro';
 let delegated = false;
 
-/* ---------- carousel ---------- */
-function carStep(car: HTMLElement, dir: number) {
-  const track = car.querySelector<HTMLElement>('.blk-car__track');
-  const slides = track ? Array.from(track.querySelectorAll<HTMLElement>('.blk-car__slide')) : [];
-  if (!track || !slides.length) return;
-  const i = carIndex(car);
-  let n = i + dir;
-  const loop = car.dataset.loop === '1' || car.dataset.autoplay !== '0';
-  if (n >= slides.length) n = loop ? 0 : slides.length - 1;
-  if (n < 0) n = loop ? slides.length - 1 : 0;
-  track.scrollTo({ left: slides[n].offsetLeft - track.offsetLeft, behavior: reduce ? 'auto' : 'smooth' });
+/* ---------- carousel ----------
+   Paged by where the track can actually scroll to: when several slides fit in view, the last
+   few share one final page, so the dots match the real number of stops. */
+const carTrack = (car: HTMLElement) => car.querySelector<HTMLElement>('.blk-car__track');
+/** scroll positions the carousel can stop at (one per slide start, clamped, de-duplicated) */
+function carPages(car: HTMLElement): number[] {
+  const track = carTrack(car);
+  if (!track) return [0];
+  const max = Math.max(0, track.scrollWidth - track.clientWidth);
+  const out: number[] = [];
+  for (const sl of Array.from(track.querySelectorAll<HTMLElement>('.blk-car__slide'))) {
+    const x = Math.min(max, Math.max(0, sl.offsetLeft - track.offsetLeft));
+    if (!out.length || x - out[out.length - 1] > 4) out.push(x);
+  }
+  if (max > 4 && (!out.length || max - out[out.length - 1] > 4)) out.push(max);
+  return out.length ? out : [0];
 }
 function carIndex(car: HTMLElement) {
-  const track = car.querySelector<HTMLElement>('.blk-car__track')!;
-  const slides = Array.from(track.querySelectorAll<HTMLElement>('.blk-car__slide'));
+  const track = carTrack(car)!;
+  const pages = carPages(car);
   let best = 0, d = Infinity;
-  slides.forEach((s, i) => { const dd = Math.abs(s.offsetLeft - track.offsetLeft - track.scrollLeft); if (dd < d) { d = dd; best = i; } });
+  pages.forEach((x, i) => { const dd = Math.abs(x - track.scrollLeft); if (dd < d) { d = dd; best = i; } });
   return best;
+}
+function carGo(car: HTMLElement, i: number) {
+  const track = carTrack(car), pages = carPages(car);
+  if (!track) return;
+  track.scrollTo({ left: pages[Math.max(0, Math.min(pages.length - 1, i))], behavior: reduce ? 'auto' : 'smooth' });
+}
+function carStep(car: HTMLElement, dir: number) {
+  const pages = carPages(car);
+  if (pages.length < 2) return;
+  const loop = car.dataset.loop === '1' || car.dataset.autoplay !== '0';
+  let n = carIndex(car) + dir;
+  if (n >= pages.length) n = loop ? 0 : pages.length - 1;
+  if (n < 0) n = loop ? pages.length - 1 : 0;
+  carGo(car, n);
 }
 function initCarousel(car: HTMLElement) {
   if (car.dataset.ready) return;
   car.dataset.ready = '1';
-  const track = car.querySelector<HTMLElement>('.blk-car__track');
+  const track = carTrack(car);
   if (!track) return;
-  const dots = Array.from(car.querySelectorAll<HTMLElement>('.blk-car__dot'));
-  track.addEventListener('scroll', () => {
-    const i = carIndex(car);
-    dots.forEach((d, k) => d.classList.toggle('is-on', k === i));
-  }, { passive: true });
-  // mouse drag to scroll (touch scrolls natively)
-  let sx = 0, sl = 0, down = false, moved = false;
-  track.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') return; down = true; moved = false; sx = e.clientX; sl = track.scrollLeft; track.setPointerCapture(e.pointerId); });
-  track.addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - sx; if (Math.abs(dx) > 4) { moved = true; track.classList.add('is-drag'); } track.scrollLeft = sl - dx; });
-  const up = () => { if (!down) return; down = false; track.classList.remove('is-drag'); if (moved) { car.dataset.dragEnd = String(performance.now()); const i = carIndex(car); const s = track.querySelectorAll<HTMLElement>('.blk-car__slide')[i]; s && track.scrollTo({ left: s.offsetLeft - track.offsetLeft, behavior: 'smooth' }); } };
+  const dotsBox = car.querySelector<HTMLElement>('.blk-car__dots');
+  const nav = car.querySelector<HTMLElement>('.blk-car__nav');
+  // one dot per page, rebuilt whenever the layout changes (images load, resize)
+  let count = -1;
+  const sync = () => {
+    const n = carPages(car).length;
+    if (nav) nav.style.visibility = n > 1 ? '' : 'hidden';
+    if (!dotsBox || n === count) return;
+    count = n;
+    dotsBox.hidden = n < 2;
+    dotsBox.innerHTML = Array.from({ length: n }, (_, i) => `<button type="button" class="blk-car__dot" data-go="${i}" aria-label="Page ${i + 1} of ${n}"></button>`).join('');
+    mark();
+  };
+  const mark = () => { const i = carIndex(car); dotsBox?.querySelectorAll('.blk-car__dot').forEach((d, k) => d.classList.toggle('is-on', k === i)); };
+  new ResizeObserver(sync).observe(track);
+  track.querySelectorAll('img').forEach((im) => im.addEventListener('load', sync, { once: true }));
+  sync();
+  track.addEventListener('scroll', mark, { passive: true });
+  // mouse drag to scroll (touch scrolls natively). The pointer is only captured once it's
+  // really a drag, so a plain click still reaches the image (and opens it in the viewer).
+  let sx = 0, sl = 0, down = false, moved = false, pid = -1;
+  track.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' || e.button !== 0) return; down = true; moved = false; sx = e.clientX; sl = track.scrollLeft; pid = e.pointerId; });
+  track.addEventListener('pointermove', (e) => {
+    if (!down) return;
+    const dx = e.clientX - sx;
+    if (!moved && Math.abs(dx) > 4) { moved = true; track.classList.add('is-drag'); try { track.setPointerCapture(pid); } catch { /* gone */ } }
+    if (moved) track.scrollLeft = sl - dx;
+  });
+  const up = () => { if (!down) return; down = false; track.classList.remove('is-drag'); if (moved) { car.dataset.dragEnd = String(performance.now()); carGo(car, carIndex(car)); } };
   track.addEventListener('pointerup', up);
   track.addEventListener('pointercancel', up);
-  track.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
+  track.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
   const secs = parseFloat(car.dataset.autoplay || '0');
   if (secs > 0 && !reduce) {
     let hover = false, vis = false;
     car.addEventListener('pointerenter', () => { hover = true; });
     car.addEventListener('pointerleave', () => { hover = false; });
     new IntersectionObserver(([en]) => { vis = en.isIntersecting; }).observe(car);
-    setInterval(() => { if (vis && !hover && !document.hidden && !down) carStep(car, 1); }, secs * 1000);
+    setInterval(() => { if (vis && !hover && !document.hidden && !down && !document.documentElement.classList.contains('lb-open')) carStep(car, 1); }, secs * 1000);
   }
 }
 
@@ -109,13 +148,47 @@ function onView(el: Element) {
   if (h.matches('.blk')) h.classList.add('is-in');
 }
 
+/* ---------- timeline entrance ----------
+   Once per page load, the first time its section comes in: each piece of line draws, its
+   marker pops, then that step's text rises in with the site's wave (same letter-rise as
+   everywhere else, timed per step). Afterwards it stays drawn — reopening the project shows
+   it complete. Static in the CMS canvas and with reduced motion. */
+const TL_STEP = 0.38; // s between steps — matches the CSS delays
+function initTimeline(tl: HTMLElement) {
+  if (tl.dataset.tl) return;
+  tl.dataset.tl = '1';
+  if (tl.closest('.cms-editing, .cms-canvas') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const section = tl.closest<HTMLElement>('.blk') ?? tl;
+  const texts = (li: Element) => Array.from(li.querySelectorAll<HTMLElement>('.blk-tl__when, strong, .blk-tl__text')).filter((t) => t.textContent?.trim());
+  tl.classList.add('tl-anim');
+  tl.querySelectorAll<HTMLElement>('.blk-tl__step').forEach((li) => texts(li).forEach((t) => { splitLetters(t, t.classList.contains('blk-tl__text') && (t.textContent?.length ?? 0) > 60); t.classList.add('wave'); }));
+  const play = () => {
+    tl.classList.add('tl-go');
+    let end = 0;
+    tl.querySelectorAll<HTMLElement>('.blk-tl__step').forEach((li, i) => {
+      texts(li).forEach((t, j) => {
+        const d = i * TL_STEP + 0.22 + j * 0.09;
+        t.style.setProperty('--wd', `${d.toFixed(2)}s`);
+        t.classList.add('is-waved');
+        end = Math.max(end, d + (t.textContent?.length ?? 0) * 0.022 + 0.8);
+      });
+    });
+    // done: leave the letters plain, so later project reopenings don't hide / replay them
+    window.setTimeout(() => tl.querySelectorAll<HTMLElement>('.wave').forEach((t) => t.classList.remove('wave', 'is-waved')), end * 1000);
+  };
+  if (section.classList.contains('is-in')) { requestAnimationFrame(play); return; }
+  const mo = new MutationObserver(() => { if (section.classList.contains('is-in')) { mo.disconnect(); play(); } });
+  mo.observe(section, { attributes: true, attributeFilter: ['class'] });
+}
+
 /** project images that open in the viewer: content images, not the compare slider or linked ones */
-const ZOOMABLE = '.pp .blk img:not(.blk-compare img):not(a img), .pp .pp-gallery img';
+const ZOOMABLE = '.pp .blk img:not(.blk-compare img):not(a img):not(.blk-quote__avatar):not(.blk-video img):not(.blk-embed img), .pp .pp-gallery img';
 export function initBlocks(root: ParentNode = document) {
   root.querySelectorAll<HTMLImageElement>(ZOOMABLE).forEach((im) => { im.dataset.zoomable = ''; });
   io ??= new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { onView(e.target); io!.unobserve(e.target); } }), { threshold: 0.25 });
   root.querySelectorAll<HTMLElement>('.blk-car').forEach(initCarousel);
   root.querySelectorAll<HTMLElement>('.blk-compare').forEach(initCompare);
+  root.querySelectorAll<HTMLElement>('.blk-tl').forEach(initTimeline);
   root.querySelectorAll('[data-count], img[data-playback="view"], video[data-playback="view"], .blk:not(.pp-reveal)').forEach((el) => io!.observe(el));
   root.querySelectorAll<HTMLVideoElement>('video[data-speed]').forEach((v) => { v.playbackRate = parseFloat(v.dataset.speed!) || 1; });
   if (delegated) return;
@@ -125,14 +198,15 @@ export function initBlocks(root: ParentNode = document) {
     const nav = t.closest<HTMLElement>('.blk-car__btn');
     if (nav) { carStep(nav.closest('.blk-car')!, Number(nav.dataset.dir)); return; }
     const dot = t.closest<HTMLElement>('.blk-car__dot');
-    if (dot) { const car = dot.closest<HTMLElement>('.blk-car')!; const s = car.querySelectorAll<HTMLElement>('.blk-car__slide')[Number(dot.dataset.go)]; const tr = car.querySelector<HTMLElement>('.blk-car__track')!; s && tr.scrollTo({ left: s.offsetLeft - tr.offsetLeft, behavior: 'smooth' }); return; }
+    if (dot) { carGo(dot.closest<HTMLElement>('.blk-car')!, Number(dot.dataset.go)); return; }
     const vp = t.closest<HTMLElement>('.blk-video__poster');
     if (vp) { const f = document.createElement('iframe'); f.src = vp.dataset.src!; f.allow = 'autoplay; fullscreen; picture-in-picture'; f.allowFullscreen = true; f.title = 'Video'; vp.replaceWith(f); return; }
     const ld = t.closest<HTMLElement>('.blk-embed__load');
     if (ld) { const f = document.createElement('iframe'); f.src = ld.dataset.src!; f.title = 'Embedded content'; if (ld.dataset.fs !== undefined) f.allowFullscreen = true; ld.replaceWith(f); return; }
     // every image on a project page opens in the focused viewer; arrows step through the page
-    const z = t.closest<HTMLImageElement>('img[data-zoomable]');
-    if (z && !t.closest('.cms-canvas') && !document.body.classList.contains('cms-editing')) {
+    // carousel images ignore the pointer (for dragging), so a click on their slide counts too
+    const z = t.closest<HTMLImageElement>('img[data-zoomable]') ?? t.closest('.blk-car__slide')?.querySelector<HTMLImageElement>('img[data-zoomable]') ?? null;
+    if (z && !t.closest('.cms-canvas, .cms-editing')) {
       const car = z.closest<HTMLElement>('.blk-car');
       if (car && performance.now() - Number(car.dataset.dragEnd || 0) < 350) return; // that was a drag
       const scope = z.closest('.pp') ?? z.closest('.blk') ?? document;

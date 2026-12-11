@@ -187,7 +187,8 @@ export function renderBlock(b: Block): string {
     }
     case 'video': {
       const tru = b.aspect === 'true' && b.source === 'upload';
-      const ar = tru ? 'class="blk-video is-true"' : `class="blk-video" style="aspect-ratio:${(b.aspect === 'true' ? '16:9' : b.aspect).replace(':', '/')};--ar:${(() => { const [w, h] = (b.aspect === 'true' ? '16:9' : b.aspect).split(':').map(Number); return (w / h).toFixed(4); })()}"`;
+      const full = b.full ? ' is-full' : '';
+      const ar = tru ? `class="blk-video is-true${full}"` : `class="blk-video${full}" style="aspect-ratio:${(b.aspect === 'true' ? '16:9' : b.aspect).replace(':', '/')};--ar:${(() => { const [w, h] = (b.aspect === 'true' ? '16:9' : b.aspect).split(':').map(Number); return (w / h).toFixed(4); })()}"`;
       let inner = '<div class="blk-empty">Add a video</div>';
       if (b.source === 'upload' && b.url) inner = `<video src="${esc(R(b.url))}"${b.poster ? ` poster="${esc(R(b.poster))}"` : ''}${b.controls ? ' controls' : ''}${b.loop ? ' loop' : ''}${b.autoplay ? ' autoplay muted' : ''} playsinline preload="metadata"></video>`;
       else if (b.url) {
@@ -265,7 +266,7 @@ export function renderArticle(p: Project, all: Project[], opts: { eager?: boolea
     ${img(p.cover, { cls: 'pp-hero__img', sizes: 'min(100vw, 1740px)', pos: p.coverFocus, lazy: !opts.eager, attrs: opts.eager ? 'fetchpriority="high"' : '' })}
     <a class="pp-back" href="/#projects" aria-label="All projects" title="All projects">${icon('arrowLeft', 20)}</a>
     <div class="pp-hero__shade"><div class="pp-hero__text"><h1 class="pp-title">${esc(p.title)}</h1>${d.showStatement && p.statement ? `<p class="pp-hero__statement">${esc(p.statement)}</p>` : ''}</div>${tags ? `<ul class="pp-tags">${tags}</ul>` : ''}</div></section>`;
-  const facts = d.sections.facts ? `<dl class="pp-facts">${p.role ? `<div><dt>Role</dt><dd>${esc(p.role)}</dd></div>` : ''}${p.services ? `<div><dt>Services</dt><dd>${esc(p.services)}</dd></div>` : ''}<div><dt>Year</dt><dd>${esc(p.year)}</dd></div>${d.sections.live && p.live?.href ? `<div><dt>Live site</dt><dd><a href="${esc(p.live.href)}" target="_blank" rel="noopener">${esc(p.live.label || p.live.href)} ↗</a></dd></div>` : ''}</dl>` : '';
+  const facts = d.sections.facts ? `<dl class="pp-facts">${p.role ? `<div><dt>Role</dt><dd>${esc(p.role)}</dd></div>` : ''}${d.sections.live && p.live?.href ? `<div><dt>Live site</dt><dd><a href="${esc(p.live.href)}" target="_blank" rel="noopener">${esc(p.live.label || p.live.href)} ↗</a></dd></div>` : ''}</dl>` : '';
   const overview = d.sections.overview ? `<section class="card pp-overview pp-reveal"><div class="pp-overview__lead"><p class="pp-eyebrow">Overview</p>${p.statement ? `<p class="pp-statement">${esc(p.statement)}</p>` : ''}${p.body ? `<p class="pp-body-copy">${esc(p.body)}</p>` : ''}</div>${facts}</section>` : '';
   const blocks = p.blocks.map(opts.blockHtml ?? renderBlock).join('');
   const nx = next ? (d.nextStyle === 'text'

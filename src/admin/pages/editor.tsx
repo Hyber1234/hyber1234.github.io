@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { useStore, state, updateProject, edit, undo, redo, previewPayload, toast, SLUG_RE, isUrl } from '../store';
 import type { Block, BlockType, Project } from '../../lib/types';
 import { renderArticle, renderBlock, renderCard, esc, sized } from '../../lib/render';
-import { I, Btn, Card, Field, Text, Area, Seg, SegField, Toggle, Slider, MediaField, TagInput, Select, FocusGrid, Note, thumb, ago, Pill } from '../ui';
+import { I, Btn, Card, Field, Text, Area, Seg, SegField, Toggle, Slider, MediaField, TagInput, Select, FocusGrid, Note, thumb, ago, Pill, useOutside } from '../ui';
 import { nav, siteUrl, PublishButton, ChangesStatus } from '../app';
 import { CATALOG, META, newBlock, blockLabel, blockKind } from '../blocks-def';
 import { BlockSettings, SharedSettings, makeSetter, setPath, getPath } from '../blocks-ui';
@@ -11,6 +11,7 @@ import { MiniFrame, DEVICES, type Device } from '../frame';
 import { Builder, DEVS, visibleOn, type Dev } from './builder';
 import { DeleteProjectDialog, newId } from './dialogs';
 import { projectStatus, isLive } from './projects';
+import { ApplyTemplateDialog, SaveTemplateDialog } from './templates';
 
 type Tab = 'basics' | 'content' | 'display' | 'seo';
 
@@ -19,6 +20,9 @@ export function Editor({ slug, tab }: { slug: string; tab: Tab }) {
   const s = useStore();
   const p = s.draft!.projects.find((x) => x.slug === slug);
   const [del, setDel] = useState(false);
+  const [tplMenu, setTplMenu] = useState(false);
+  const [tplDialog, setTplDialog] = useState<'insert' | 'save' | null>(null);
+  const tplRef = useOutside(tplMenu, () => setTplMenu(false));
   const [preview, setPreview] = useState(false);
   if (!p) return (
     <div class="builder"><div class="loading"><div class="col" style={{ alignItems: 'center' }}><I n="file-question" s={28} /><b>No project at /projects/{slug}</b><span class="muted">It may have been renamed or deleted.</span><a class="btn btn--primary" href="#/projects">Back to projects</a></div></div></div>
@@ -39,6 +43,17 @@ export function Editor({ slug, tab }: { slug: string; tab: Tab }) {
         <Btn icon="undo-2" title="Undo (⌘Z)" disabled={!s.past.length} onClick={undo} />
         <Btn icon="redo-2" title="Redo (⇧⌘Z)" disabled={!s.future.length} onClick={redo} />
         <span class="small faint" style={{ minWidth: '70px' }}>{s.savedAt ? `Saved ${ago(s.savedAt)}` : 'Autosave on'}</span>
+        <div ref={tplRef} style={{ position: 'relative' }}>
+          <Btn icon="layout-template" title="Templates" aria-haspopup="menu" aria-expanded={tplMenu} onClick={() => setTplMenu(!tplMenu)}>Templates</Btn>
+          {tplMenu && (
+            <div class="cms-menu" role="menu" style={{ position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 150, minWidth: '240px' }}>
+              <button type="button" onClick={() => { setTplMenu(false); setTplDialog('insert'); }}><I n="layout-template" s={15} />Insert a template…</button>
+              <button type="button" onClick={() => { setTplMenu(false); setTplDialog('save'); }}><I n="bookmark-plus" s={15} />Save this page as a template…</button>
+              <hr />
+              <a href="#/templates"><I n="layers" s={15} />All templates</a>
+            </div>
+          )}
+        </div>
         <Btn kind="danger" icon="trash-2" title="Delete project" onClick={() => setDel(true)} />
         <Btn icon="eye" onClick={openPreview} title={isLive(p.slug) ? 'Preview this page on the real site with your changes' : 'Preview this page'}>Preview</Btn>
         {isLive(p.slug) && <a class="btn btn--icon" href={siteUrl(`/projects/${p.slug}/`)} target="_blank" rel="noopener" title="View the live page"><I n="external-link" s={15} /></a>}
@@ -50,6 +65,8 @@ export function Editor({ slug, tab }: { slug: string; tab: Tab }) {
       {tab === 'display' && <DisplayTab p={p} />}
       {tab === 'seo' && <SeoTab p={p} />}
       {del && <DeleteProjectDialog project={p} onClose={() => setDel(false)} />}
+      {tplDialog === 'insert' && <ApplyTemplateDialog slug={p.slug} onClose={() => setTplDialog(null)} />}
+      {tplDialog === 'save' && <SaveTemplateDialog project={p} onClose={() => setTplDialog(null)} />}
       {preview && <PreviewOverlay p={p} onClose={() => setPreview(false)} />}
     </div>
   );
@@ -165,10 +182,10 @@ export function Inspector({ p, sel, block, onDup, onRemove, activeDev }: { p: Pr
       <div class="ihead"><span class="ihead__icon"><I n="file-text" s={15} /></span><div><b>Overview</b><span>Statement, text and project facts</span></div></div>
       <Field label="Statement"><Area value={p.statement} onInput={(v) => upd((x) => { x.statement = v; }, 'statement')} rows={3} /></Field>
       <Field label="Text"><Area value={p.body} onInput={(v) => upd((x) => { x.body = v; }, 'body')} rows={5} /></Field>
-      <Toggle on={p.display.sections.facts} onChange={(v) => upd((x) => { x.display.sections.facts = v; })} label="Project facts" desc="Role, services, year and live link" />
+      <Toggle on={p.display.sections.facts} onChange={(v) => upd((x) => { x.display.sections.facts = v; })} label="Project facts" desc="Role and live link" />
       <Toggle on={p.display.sections.live} onChange={(v) => upd((x) => { x.display.sections.live = v; })} label="Live link" />
       <Toggle on={p.display.sections.overview} onChange={(v) => upd((x) => { x.display.sections.overview = v; })} label="Show overview card" />
-      <a class="btn" href={`#/projects/${p.slug}/basics`}><I n="pencil" s={14} />Edit role, services & link</a>
+      <a class="btn" href={`#/projects/${p.slug}/basics`}><I n="pencil" s={14} />Edit role & link</a>
     </div>
   );
   if (sel === 'next') return (
@@ -246,7 +263,6 @@ function BasicsTab({ p }: { p: Project }) {
         <div class="row">
           <Field label="Year" error={!/^\d{4}$/.test(p.year) ? 'Use a 4-digit year.' : ''}><Text value={p.year} onInput={(v) => upd((x) => { x.year = v.replace(/\D/g, '').slice(0, 4); }, 'year')} icon="calendar" /></Field>
           <Field label="Role"><Text value={p.role} onInput={(v) => upd((x) => { x.role = v; }, 'role')} /></Field>
-          <Field label="Services"><Text value={p.services} onInput={(v) => upd((x) => { x.services = v; }, 'services')} /></Field>
         </div>
         <div class="row">
           <Field label="Live link label"><Text value={p.live?.label ?? ''} icon="link" placeholder="e.g. northwind.design" onInput={(v) => upd((x) => { x.live = v || x.live?.href ? { label: v, href: x.live?.href ?? '' } : null; }, 'livel')} /></Field>
@@ -310,7 +326,7 @@ function DisplayTab({ p }: { p: Project }) {
       <Card title="Hero" sub="Top of the project page"><HeroOptions p={p} upd={upd} /></Card>
       <Card title="Sections">
         <Toggle on={p.display.sections.overview} onChange={(v) => upd((x) => { x.display.sections.overview = v; })} label="Overview card" desc="Statement and overview text" />
-        <Toggle on={p.display.sections.facts} onChange={(v) => upd((x) => { x.display.sections.facts = v; })} label="Role & services" desc="Facts list in the overview card" />
+        <Toggle on={p.display.sections.facts} onChange={(v) => upd((x) => { x.display.sections.facts = v; })} label="Role" desc="Facts list in the overview card" />
         <Toggle on={p.display.sections.live} onChange={(v) => upd((x) => { x.display.sections.live = v; })} label="Live link" />
       </Card>
       <Card title="Gallery arrangement" sub={gal ? 'For the first gallery block on this page' : 'This page has no gallery block'}>

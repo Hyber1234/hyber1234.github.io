@@ -357,3 +357,26 @@ html.cms-html body { overflow: hidden; }
 .faint { color: var(--faint); }
 .small { font-size: 11px; }
 .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- templates ---------- */
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.tpl { padding: 0; gap: 0; overflow: hidden; }
+.tpl__skel { display: flex; flex-direction: column; gap: 5px; padding: 16px 16px 14px; background: #0c0d10; border-bottom: 1px solid var(--line); max-height: 230px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
+.tpl__hero { height: 52px; border-radius: 8px; background: linear-gradient(135deg, #50ecff33, #50ecff0a 60%), #15171c; margin-bottom: 4px; flex: none; }
+.tpl__row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 7px; background: #ffffff08; color: var(--dim); font-size: 12px; flex: none; }
+.tpl__row svg { color: #50ecff; flex: none; }
+.tpl__body { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px 12px; flex: 1; }
+.tpl__actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 18px 18px; }
+.tpl-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tpl-pick__item { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 12px; border-radius: 12px; background: #ffffff05; border: 1px solid var(--line); color: inherit; cursor: pointer; font: inherit; }
+.tpl-pick__item:hover { background: #ffffff0a; }
+.tpl-pick__item.is-on { border-color: #50ecff; background: #50ecff0f; }
+.tpl-pick__head { display: flex; align-items: center; gap: 8px; }
+.tpl-pick__head b { font-size: 13px; flex: 1; }
+.tpl-pick__head svg { color: #50ecff; }
+.tpl-pick__outline { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.tpl-pick__outline span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: #ffffff0a; color: var(--dim); }
+@media (max-width: 700px) { .tpl-pick { grid-template-columns: 1fr; } }
+.tpl__head { display: flex; align-items: center; gap: 9px; }
+.tpl__head > svg { color: #50ecff; flex: none; }
+.tpl__head > b { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

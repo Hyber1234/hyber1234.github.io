@@ -1,11 +1,11 @@
 import Matter from 'matter-js';
 
 /**
- * About panel decoration: faint white logos (5% opacity) drop into the text section and pile
+ * About panel decoration: faint white logos (3% opacity) drop into the text section and pile
  * up at the bottom, like the logo game but untouchable — no mouse, no touch. They fall each
  * time the panel opens, and the simulation stops as soon as everything has settled.
  */
-const OPACITY = 0.05;
+const OPACITY = 0.03;
 const RATIO = 49 / 50; // logo.svg viewBox height / width
 
 export function initAboutLogos() {

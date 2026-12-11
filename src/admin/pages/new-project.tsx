@@ -4,10 +4,11 @@ import { Btn, Field, Text, MediaField, Select, I } from '../ui';
 import { nav } from '../app';
 import { newProject } from '../blocks-def';
 import { newId } from './dialogs';
+import { allTemplates, templateById, instantiate, outline } from '../templates';
 
 const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-');
 
-export function NewProject() {
+export function NewProject({ template }: { template?: string }) {
   const s = useStore();
   const d = s.draft!;
   const [title, setTitle] = useState('');
@@ -15,7 +16,8 @@ export function NewProject() {
   const [touched, setTouched] = useState(false);
   const [year, setYear] = useState(String(new Date().getFullYear()));
   const [cover, setCover] = useState('');
-  const [tpl, setTpl] = useState<'blank' | 'copy'>('blank');
+  const [tpl, setTpl] = useState<'blank' | 'template' | 'copy'>(template && templateById(template) ? 'template' : 'blank');
+  const [tid, setTid] = useState(template && templateById(template) ? template : allTemplates()[0].id);
   const [src, setSrc] = useState(d.projects[0]?.slug ?? '');
   const [tried, setTried] = useState(false);
   const sl = touched ? slug : slugify(title);
@@ -28,6 +30,10 @@ export function NewProject() {
     setTried(true);
     if (errs.title || errs.slug || errs.year) return;
     const p = newProject(title.trim(), sl, year, cover);
+    if (tpl === 'template') {
+      const t = templateById(tid);
+      if (t) { p.blocks = instantiate(t); if (t.display) Object.assign(p.display, t.display); }
+    }
     if (tpl === 'copy') {
       const from = d.projects.find((x) => x.slug === src);
       if (from) { p.display = JSON.parse(JSON.stringify(from.display)); p.blocks = JSON.parse(JSON.stringify(from.blocks)).map((b: { id: string }) => ({ ...b, id: newId() })); p.tags = [...from.tags]; p.role = from.role; p.services = from.services; p.display.next = 'auto'; }
@@ -57,12 +63,23 @@ export function NewProject() {
           <div class="field">
             <span class="field__label"><span>Start from</span></span>
             <div class="row">
-              {([['blank', 'Blank', 'A text block and an empty gallery'], ['copy', 'Copy a project', 'Duplicate its layout & settings']] as const).map(([v, l, dsc]) => (
+              {([['blank', 'Blank', 'A text block and an empty gallery'], ['template', 'Template', 'A ready-made page layout'], ['copy', 'Copy a project', 'Duplicate its layout & settings']] as const).map(([v, l, dsc]) => (
                 <button type="button" class="card" style={{ padding: '12px', gap: '3px', cursor: 'pointer', textAlign: 'left', borderColor: tpl === v ? '#50ECFF' : undefined, background: tpl === v ? '#50ECFF0F' : '#ffffff05' }} onClick={() => setTpl(v)}>
                   <b style={{ fontSize: '13px' }}>{l}</b><span class="small faint">{dsc}</span>
                 </button>
               ))}
             </div>
+            {tpl === 'template' && (
+              <div class="tpl-pick">
+                {allTemplates().map((t) => (
+                  <button type="button" class={`tpl-pick__item ${tid === t.id ? 'is-on' : ''}`} onClick={() => setTid(t.id)} aria-pressed={tid === t.id}>
+                    <span class="tpl-pick__head"><I n={t.icon} s={14} /><b>{t.name}</b><span class="small faint">{t.blocks().length} blocks</span></span>
+                    <span class="small faint">{t.desc}</span>
+                    <span class="tpl-pick__outline">{outline(t).map((r) => <span title={r.label}><I n={r.icon} s={11} /></span>)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             {tpl === 'copy' && <Select value={src} onChange={setSrc} options={d.projects.map((p) => ({ value: p.slug, label: p.title }))} icon="copy" />}
           </div>
         </div>

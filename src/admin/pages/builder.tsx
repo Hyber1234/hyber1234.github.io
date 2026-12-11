@@ -204,16 +204,23 @@ export function Builder({ p }: { p: Project }) {
   }, [heights]);
 
   /** drag-to-pan using screen coordinates (works for drags that start inside a preview too) */
-  const startPan = (e: PointerEvent, target: Element, onClick?: () => void) => {
+  type Pt = (ev: PointerEvent) => { x: number; y: number };
+  const screenPt: Pt = (ev) => ({ x: ev.screenX, y: ev.screenY });
+  /** pointer position on screen for events inside a preview: the frame is scaled and moves while
+      panning, so its own coordinates go through its live on-screen box (same speed as empty canvas) */
+  const framePt = (d: Dev): Pt => (ev) => toScreen(d, ev.clientX, ev.clientY);
+  const startPan = (e: PointerEvent, target: Element, onClick?: () => void, at: Pt = screenPt) => {
     e.preventDefault();
-    let lx = e.screenX, ly = e.screenY;
-    const sx = e.screenX, sy = e.screenY;
+    const p0 = at(e);
+    let lx = p0.x, ly = p0.y;
+    const sx = p0.x, sy = p0.y;
     let moved = false;
     target.setPointerCapture?.(e.pointerId);
     canvasRef.current?.classList.add('is-panning');
     const mv = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.screenX - sx, ev.screenY - sy) > 3) moved = true;
-      pan(ev.screenX - lx, ev.screenY - ly); lx = ev.screenX; ly = ev.screenY;
+      const q = at(ev);
+      if (!moved && Math.hypot(q.x - sx, q.y - sy) > 3) moved = true;
+      pan(q.x - lx, q.y - ly); lx = q.x; ly = q.y;
     };
     const up = (ev: Event) => {
       // a press that didn't move is a click on empty space
@@ -307,10 +314,14 @@ export function Builder({ p }: { p: Project }) {
 
   /** interactions inside one preview */
   const bindDoc = (d: Dev, doc: Document) => {
+    // the canvas handles touch gestures itself (pan / hold-to-move), not the frame's own scrolling
+    doc.documentElement.style.touchAction = 'none';
     doc.addEventListener('pointerdown', (e) => {
-      if (e.button === 1) { startPan(e, doc.documentElement); return; }
+      if (e.button === 1) { startPan(e, doc.documentElement, undefined, framePt(d)); return; }
       if (activeRef.current !== d) setActive(d);
-      if (e.button === 0 && !e.altKey) armDrag(d, doc, e);
+      if (e.button !== 0 || e.altKey) return;
+      if (e.pointerType === 'touch') touchPress(d, doc, e);
+      else armDrag(d, doc, e);
     }, true);
     // images and links inside blocks must not start the browser's own drag
     doc.addEventListener('dragstart', (e) => e.preventDefault());
@@ -473,6 +484,34 @@ export function Builder({ p }: { p: Project }) {
     html.addEventListener('pointercancel', done);
   };
 
+  /** touch on a preview: a drag pans the canvas (same as empty space); press and hold on a block
+      picks it up to move it; a tap still selects */
+  const touchPress = (d: Dev, doc: Document, e: PointerEvent) => {
+    if (dragging.current) return;
+    const src = (e.target as Element).closest<HTMLElement>('.pp > [data-block]');
+    const html = doc.documentElement;
+    const at = framePt(d);
+    const p0 = at(e);
+    let done = false;
+    const stop = () => { done = true; clearTimeout(hold); html.removeEventListener('pointermove', mv); html.removeEventListener('pointerup', stop); html.removeEventListener('pointercancel', stop); };
+    const hold = window.setTimeout(() => {
+      if (done || !src) return;
+      stop();
+      navigator.vibrate?.(12);
+      beginDrag(d, doc, src.dataset.block!, e, { x: e.clientX, y: e.clientY });
+    }, 380);
+    const mv = (ev: PointerEvent) => {
+      const q = at(ev);
+      if (Math.hypot(q.x - p0.x, q.y - p0.y) < 8) return;
+      stop();
+      pan(q.x - p0.x, q.y - p0.y); // catch up with the finger, then follow it
+      startPan(ev, html, undefined, at);
+    };
+    html.addEventListener('pointermove', mv);
+    html.addEventListener('pointerup', stop);
+    html.addEventListener('pointercancel', stop);
+  };
+
   /** FLIP: move DOM nodes, then animate every block from where it was to where it is now */
   const flip = (art: HTMLElement, mutate: () => void) => {
     const kids = Array.from(art.children).filter((c): c is HTMLElement => c instanceof HTMLElement && !c.classList.contains('cms-lift'));
@@ -548,9 +587,10 @@ export function Builder({ p }: { p: Project }) {
     const tick = () => {
       const c = canvasRef.current?.getBoundingClientRect();
       if (c) {
-        const edge = 60;
-        const vy = sy < c.top + edge ? (c.top + edge - sy) / 3 : sy > c.bottom - edge ? -(sy - c.bottom + edge) / 3 : 0;
-        const vx = sx < c.left + edge ? (c.left + edge - sx) / 3 : sx > c.right - edge ? -(sx - c.right + edge) / 3 : 0;
+        const edge = Math.min(60, c.width / 8, c.height / 8); // small screens: a thin edge band
+        const cap = (v: number) => Math.max(-14, Math.min(14, v)); // never fling the camera away
+        const vy = cap(sy < c.top + edge ? (c.top + edge - sy) / 3 : sy > c.bottom - edge ? -(sy - c.bottom + edge) / 3 : 0);
+        const vx = cap(sx < c.left + edge ? (c.left + edge - sx) / 3 : sx > c.right - edge ? -(sx - c.right + edge) / 3 : 0);
         if (vx || vy) { pan(vx, vy); place(); }
       }
       raf = requestAnimationFrame(tick);

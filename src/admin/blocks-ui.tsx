@@ -117,11 +117,13 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
       <Sec label="Content">
         <Field label="Quote"><Area value={b.text} onInput={S('text')} rows={4} /></Field>
         <div class="row"><Field label="Name"><Text value={b.name} onInput={S('name')} /></Field><Field label="Role"><Text value={b.role} onInput={S('role')} /></Field></div>
-        <MediaField label="Avatar" value={b.avatar} onChange={S('avatar')} />
+      </Sec>
+      <Sec label="Profile picture">
+        <MediaField value={b.avatar} onChange={(v) => { set('avatar', v); set('showAvatar', !!v); }} meta={b.avatar ? 'Shown as a round picture beside the name' : 'Optional · a photo or logo of the person quoted'} />
+        {b.avatar && <Toggle on={b.showAvatar} onChange={S('showAvatar')} label="Show profile picture" />}
       </Sec>
       <Sec label="Style">
         <Seg value={b.style} onChange={S('style')} options={[{ value: 'line', label: 'Side line' }, { value: 'large', label: 'Large' }, { value: 'card', label: 'Card' }]} />
-        <Toggle on={b.showAvatar} onChange={S('showAvatar')} label="Show avatar" />
         <Toggle on={b.marks} onChange={S('marks')} label="Quote marks" />
       </Sec>
     </>;
@@ -210,6 +212,7 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
           <SegField label="Aspect" value={b.aspect} onChange={S('aspect')} options={[...(b.source === 'upload' ? [{ value: 'true' as const, label: 'True size', title: 'The video at its own size and proportions' }] : []), { value: '16:9', label: '16:9' }, { value: '4:3', label: '4:3' }, { value: '1:1', label: '1:1' }, { value: '9:16', label: '9:16' }]} />
           {b.source === 'upload' && b.url && b.aspect === 'true' && <MediaDims url={b.url} mode="true" video />}
           {b.source !== 'upload' && b.aspect === 'true' && <Note>YouTube and Vimeo don't report their size — showing 16:9.</Note>}
+          <Toggle on={!!b.full} onChange={S('full')} label="Full width" desc="Fills the page width; the height follows the video's proportions" />
           <Toggle on={b.autoplay} onChange={S('autoplay')} label="Autoplay muted" desc="Starts silently when the page loads" />
           <Toggle on={b.loop} onChange={S('loop')} label="Loop" />
           <Toggle on={b.controls} onChange={S('controls')} label="Show controls" />
@@ -246,7 +249,6 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
         <SegField label="Markers" value={b.markers} onChange={S('markers')} options={[{ value: 'dots', label: 'Dots' }, { value: 'numbers', label: 'Numbers' }, { value: 'icons', label: 'Icons' }]} />
         <Field label="Highlight progress up to"><Select value={String(b.highlight)} onChange={(v) => set('highlight', Number(v))} options={[{ value: '-1', label: 'Nothing highlighted' }, ...b.steps.map((s, i) => ({ value: String(i), label: s.title || `Step ${i + 1}` }))]} /></Field>
         <Toggle on={b.stepImages} onChange={S('stepImages')} label="Step images" desc="Show an image or GIF under each step" />
-        <Toggle on={b.drawLine} onChange={S('drawLine')} label="Scroll-drawn line" desc="The rail draws itself as the visitor scrolls" />
         <Note>On phones a horizontal timeline becomes vertical automatically.</Note>
       </Sec>
     </>;

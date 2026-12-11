@@ -44,7 +44,7 @@ export interface ImageTextBlock extends Base { media: { kind: 'image' | 'gif' | 
 export interface CarouselBlock extends Base { eyebrow: string; slides: MediaRef[]; size: 's' | 'm' | 'l' | 'full'; shape: 'original' | 'true' | 'landscape' | 'square' | 'portrait'; autoplay: boolean; speed: number; arrows: boolean; dots: boolean; loop: boolean }
 export interface GalleryBlock extends Base { images: MediaRef[]; layout: 'mosaic' | 'grid' | 'masonry'; columns: 2 | 3 | 4; phoneColumns: 1 | 2; gap: 'tight' | 'normal' | 'loose'; lightbox: boolean }
 export interface GifBlock extends Base { src: string; poster: string; playback: 'always' | 'hover' | 'view'; speed: number; frame: 'none' | 'rounded' | 'device'; caption: string }
-export interface VideoBlock extends Base { source: 'upload' | 'youtube' | 'vimeo'; url: string; poster: string; aspect: 'true' | '16:9' | '4:3' | '1:1' | '9:16'; autoplay: boolean; loop: boolean; controls: boolean }
+export interface VideoBlock extends Base { source: 'upload' | 'youtube' | 'vimeo'; url: string; poster: string; aspect: 'true' | '16:9' | '4:3' | '1:1' | '9:16'; autoplay: boolean; loop: boolean; controls: boolean; /** fill the content width, height from the aspect ratio */ full?: boolean }
 export interface CompareBlock extends Base { before: string; after: string; beforeLabel: string; afterLabel: string; start: number; direction: 'x' | 'y'; hint: boolean }
 export interface TimelineBlock extends Base { eyebrow: string; steps: { label: string; title: string; text: string; image: string }[]; direction: 'horizontal' | 'vertical'; markers: 'dots' | 'numbers' | 'icons'; highlight: number; stepImages: boolean; drawLine: boolean }
 export interface StatsBlock extends Base { eyebrow: string; items: { value: string; label: string }[]; style: 'cards' | 'plain' | 'divided'; columns: 2 | 3 | 4; countUp: boolean; color: 'white' | 'accent' }
@@ -92,6 +92,9 @@ export type LogoPosition = 'left' | 'top';
 export type LogoSize = 's' | 'm' | 'l';
 
 export interface SocialLink { platform: string; href: string; visible: boolean }
+/** a reusable page layout: a set of blocks (plus optional hero settings) a project can start from */
+export interface ProjectTemplate { id: string; name: string; desc: string; blocks: Block[]; display?: Partial<Pick<ProjectDisplay, 'hero' | 'heroHeight' | 'shade'>>; created: string }
+
 export interface Site {
   meta: { title: string; description: string; shareImage: string; favicon: string; url: string };
   hero: { eyebrow: string; line1: string; line2: string; scatter: boolean; fitOneLine: boolean };
@@ -107,6 +110,8 @@ export interface Site {
     intro: boolean; wave: boolean; cursor: boolean; gameSounds: boolean; quality: 'auto' | 'high' | 'low';
   };
   media: Record<string, { alt?: string; focus?: string }>;
+  /** templates saved from the CMS (the built-in ones live in src/admin/templates.ts) */
+  templates?: ProjectTemplate[];
 }
 
 export const SOCIAL_PLATFORMS: Record<string, { label: string; icon: string; host: string }> = {

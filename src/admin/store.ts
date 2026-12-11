@@ -354,6 +354,7 @@ const SITE_SECTIONS: { keys: (keyof Site)[]; title: string; icon: string }[] = [
   { keys: ['projectsPage'], title: 'Projects page settings', icon: 'layout-grid' },
   { keys: ['meta'], title: 'Site settings', icon: 'settings' },
   { keys: ['media'], title: 'Media details (alt text, crop)', icon: 'images' },
+  { keys: ['templates'], title: 'Templates', icon: 'layout-template' },
 ];
 export function changes(): Change[] {
   const r = state.remote, d = state.draft;

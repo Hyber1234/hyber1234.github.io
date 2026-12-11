@@ -14,6 +14,7 @@ import { SocialsPage } from './pages/socials';
 import { AppearancePage } from './pages/appearance';
 import { HistoryPage } from './pages/history';
 import { SettingsPage } from './pages/settings';
+import { TemplatesPage } from './pages/templates';
 
 /* ---------- routing ---------- */
 export const nav = (path: string) => { if (location.hash !== `#${path}`) location.hash = path; };
@@ -140,6 +141,7 @@ function Sidebar({ route }: { route: string[] }) {
       <nav class="cms-group">
         <span class="cms-group__label">Content</span>
         {item('layers', 'Projects', 'projects', d?.projects.length)}
+        {item('layout-template', 'Templates', 'templates')}
         {item('image', 'Media library', 'media')}
         {item('house', 'Home page', 'home')}
         {item('user', 'About', 'about')}
@@ -226,8 +228,9 @@ export function App() {
   const [a, b, c] = route;
   let page: ComponentChildren;
   const full = a === 'projects' && b && b !== 'new';
-  if (a === 'projects' && b === 'new') page = <NewProject />;
+  if (a === 'projects' && b === 'new') page = <NewProject template={c} />;
   else if (a === 'projects' && b) page = <Editor slug={b} tab={(c as 'basics' | 'content' | 'display' | 'seo') ?? 'content'} />;
+  else if (a === 'templates') page = <TemplatesPage />;
   else if (a === 'media') page = <MediaPage />;
   else if (a === 'home') page = <HomePage />;
   else if (a === 'about') page = <AboutPage />;
