@@ -52,13 +52,18 @@ const RULES = {
   LIFE_CHANCE: 0.1,
   PU_TIME: 5000,
   PU_MAX_FILL: 1.2, // inner circle may overshoot the threshold by 20 %
-  RED_AFTER: 1500, // red hunters only spawn once the score reaches this
+  RED_LEVEL: 5, // red hunters only spawn from this player level
   MAX_POWER_TIME: 10000, // rainbow logo: maximum power for 10 s
   SPIN_TURNS: 1.4, // spin power-up: turns per second the cursor must reach on the ring
   SPIN_HOLD: 200, // … and keep up for this long (ms)
-  WARDEN_AFTER: 1500, // Wardens appear once the score reaches this …
+  WARDEN_LEVEL: 7, // Wardens appear from this player level …
   WARDEN_EVERY: 45000, // … and again this long after the last one died
   WARDEN_BUFF: 1.6, // while one lives, every other logo has +60 % health
+  CHEST_FIRST: 45000, // the first upgrade chest appears after this much game time …
+  CHEST_EVERY: 70000, // … then one roughly this often (and one drops from every boss)
+  CHEST_LIFE: 30000, // a chest waits this long (a power-up only 5 s)
+  CHEST_MAX: 2,
+  CHEST_R: 30, // reach it within this distance to open it
 };
 // a basic logo at the start of a run has 100 HP = shrinking from size 1 to DEATH_SIZE
 const HP = (1 - DEATH_SIZE) / 100;
@@ -138,7 +143,13 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   // progression
   let levels: Levels = {};
   let stats: Stats = computeStats({});
-  let plvl = 1, xp = 0, levelsWaiting = 0, choosing = false, rerollsUsed = 0;
+  let plvl = 1, xp = 0, choosing = false, rerollsUsed = 0;
+  // upgrade picks waiting to be shown: one per level gained, one per chest opened
+  let picks: ('level' | 'chest')[] = [];
+  type Chest = { x: number; y: number; born: number; until: number };
+  let chests: Chest[] = [];
+  let nextChestAt = 0;
+  let inPUWas = false;
   let cards: Card[] = [];
   let shieldReadyAt = 0, secondWindUsed = false, bangReadyAt = 0;
   let warden: Logo | null = null, nextWardenAt = 0;
@@ -184,16 +195,19 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
 
   /* ======================================================== difficulty */
-  const minutes = () => gt / 60000;
-  // 0 → ~1 over the first several minutes / couple of thousand points, then keeps creeping up
-  const level = () => minutes() / 4 + score / 2500;
+  /*
+   * Difficulty follows the player's LEVEL, not the clock or the score: every level adds a small,
+   * steady step, so a build that keeps picking sensible upgrades keeps pace. Rough demand
+   * (enemy HP arriving per second) vs level 1: ×2.8 at 10, ×7 at 20, ×14 at 30, while a typical
+   * build has ×4, ×10 and ×20 the damage by then.
+   */
   const sizeScale = () => clamp(Math.min(width, height) / 760, 0.62, 1.15);
-  // toughness: a capped time/score ramp plus an uncapped score term, so health keeps climbing
-  const toughNow = () => (1 + Math.min(3, level() * 1.4) + score / 2500) * (1 + 0.06 * (plvl - 1));
-  const cruiseNow = () => (1.1 + Math.min(2.2, level() * 1.2)) * (0.75 + Math.random() * 0.5);
-  const spawnGap = () => Math.max(300, 1500 - minutes() * 200 - score * 0.15) / (1 + 0.04 * (plvl - 1));
-  const batchNow = () => Math.min(5, 1 + Math.floor(minutes() / 1.5) + Math.floor(score / 900));
-  const floorPop = () => Math.min(22, 8 + Math.floor(minutes() * 2.5));
+  const L1 = () => plvl - 1;
+  const toughNow = () => 1 + 0.07 * L1() + 0.0025 * L1() * L1();
+  const cruiseNow = () => (1.1 + Math.min(2, 0.05 * L1())) * (0.75 + Math.random() * 0.5);
+  const spawnGap = () => Math.max(260, 1600 / (1 + 0.06 * L1()));
+  const batchNow = () => 1;
+  const floorPop = () => Math.min(24, 8 + Math.floor(L1() * 0.6));
 
   /* ============================================================= logos */
   const tierClass = (t: number) => (t >= 3.4 ? 't3' : t >= 2.4 ? 't2' : t >= 1.6 ? 't1' : '');
@@ -204,7 +218,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const purple = !!opts.purple || (!forced && roll < 1 / 200);
     const rainbow = !forced && !purple && roll < 1 / 200 + 1 / 100;
     const green = !forced && !purple && !rainbow && roll < 1 / 200 + 2 / 100;
-    const red = !!opts.red || (!forced && !purple && !rainbow && !green && score >= RULES.RED_AFTER && roll < 1 / 200 + 2 / 100 + 1 / 20);
+    const red = !!opts.red || (!forced && !purple && !rainbow && !green && plvl >= RULES.RED_LEVEL && roll < 1 / 200 + 2 / 100 + 1 / 20);
     const golden = !opts.boss && !opts.minion && !opts.warden && !purple && !rainbow && !green && !red && (opts.golden || Math.random() < 1 / 30);
     // specials are bigger and tougher: green/rainbow +75 % size & health, purple 2× size/mass & 3× hp, red 2× hp
     if (green || rainbow) base = Math.round(base * 1.75);
@@ -225,7 +239,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       density: (opts.boss ? 0.012 : 0.0018) * (purple ? 2 : 1),
       angle: (Math.random() - 0.5) * Math.PI,
     });
-    const tough = opts.boss ? 1 : toughNow() * (opts.warden ? 10 : purple ? 3 : red ? 3 : opts.minion ? 3 : green || rainbow ? 1.75 : 1);
+    const tough = opts.boss ? 1 : toughNow() * (opts.warden ? 6 : purple ? 3 : red ? 3 : opts.minion ? 3 : green || rainbow ? 1.75 : 1);
     const l: Logo = {
       el: e, body, base, hp: 1, w, h, born: gt, tough, golden, goldUntil: gt + GRACE + 5000,
       cruise: opts.boss ? 0.8 : opts.warden ? 0.55 : rainbow ? 4.5 : red ? 6.5 : purple ? 0.8 : cruiseNow(), boss: !!opts.boss,
@@ -310,7 +324,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     }
     pending.clear();
   };
-  const kill = (l: Logo, scored = true) => {
+  const kill = (l: Logo, scored = true, dropsXP = true) => {
     const i = logos.indexOf(l);
     if (i < 0) return;
     logos.splice(i, 1);
@@ -328,7 +342,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const special = l.minion || l.green || l.rainbow || l.purple || goldKill;
     // tougher logos are worth more, so levelling keeps pace with the difficulty
     const worth = Math.max(1, Math.ceil(toughNow() * 0.75));
-    arsenal.dropXP(l.body.position.x, l.body.position.y, l.warden ? 20 * worth : special ? 5 * worth : l.red ? 3 * worth : worth);
+    if (dropsXP) arsenal.dropXP(l.body.position.x, l.body.position.y, l.warden ? 20 * worth : special ? 5 * worth : l.red ? 3 * worth : worth);
     if (goldKill) goldNuke(l.body.position.x, l.body.position.y);
     if (l.green) {
       // green booster: an instant half level of XP
@@ -591,8 +605,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
   // remove every enemy on screen (and the boss if one is out); only kill() with score pays points
   const purge = (scored: boolean) => {
+    // a wipe-out pays score but no XP: otherwise one boss kill would flood several levels (and
+    // the level-based difficulty with them) at once; the boss's chest is the reward instead
     const all = logos.slice();
-    for (const l of all) kill(l, scored);
+    for (const l of all) kill(l, scored, false);
     if (boss) endBoss(scored, true);
     rings.push({ x: width / 2, y: height / 2, age: 0, radius: Math.max(width, height) * 0.75, color: scored ? WHITE : RED, dur: 0.8, flash: 0, width: 4, top: false });
   };
@@ -629,7 +645,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const y = height / 2 + (Math.random() - 0.5) * height * 0.2;
     const l = makeLogo(base, x, y, { boss: true });
     if (sup) l.el.classList.add('is-super');
-    const max = Math.round((28 + (bossCount - 1) * 14 + score / 45) * 1.5 * (sup ? 2.5 : 1) * (1 + 0.1 * (plvl - 1)));
+    const max = Math.round((28 + (bossCount - 1) * 10) * 1.5 * (sup ? 2.5 : 1) * (1 + 0.08 * (plvl - 1)));
     boss = { logo: l, hp: max, max, end: gt + (sup ? 60000 : RULES.BOSS_TIME), index: bossCount, lastFlash: 0, lastTick: -1, super: sup };
     nextBossAt = bossThreshold(bossCount + 1);
     playBossSpawn();
@@ -664,6 +680,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       playBossDown();
       addScore(100 + b.index * 50, x, y, true);
       toast('BOSS DEFEATED', 'is-good');
+      { const id = run; window.setTimeout(() => { if (id === run && running && !over) spawnChest(x, y); }, 600); } // every boss drops a chest
       // defeating a boss eradicates every enemy, and each one pays its points
       if (!quiet) purge(true);
     } else if (!quiet) {
@@ -699,8 +716,6 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     toast(kind === 'spin' ? 'SPIN POWER-UP' : 'EXTRA LIFE', kind === 'spin' ? 'is-blast' : 'is-good');
   };
   // the hit area: the outer timer ring (never smaller than a comfortable touch target)
-  const puOuter = (p: PU) => p.R * (1 + 0.8 * clamp((p.end - gt) / p.dur, 0, 1));
-  const inPU = (x: number, y: number) => !!pu && Math.hypot(x - pu.x, y - pu.y) <= Math.max(puOuter(pu), pu.R * 1.3);
   // spin power-up: the circular track the cursor is held on
   const spinTrack = (p: PU) => p.R * 1.35;
   const spinNeed = () => RULES.SPIN_TURNS * Math.PI * 2; // rad/s
@@ -719,6 +734,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (p.fill >= 1) {
       if (p.kind === 'spin') powerBlast(p.x, p.y, Math.hypot(width, height)); // whole map
       else { burst(p.x, p.y, p.R * 3, LIFE_C, 60); gainLife(); }
+      playPick();
     } else {
       playPowerFail();
       rings.push({ x: p.x, y: p.y, age: 0, radius: p.R, color: WHITE, dur: 0.35, flash: 0, width: 2, top: true });
@@ -768,18 +784,30 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       if (gt >= p.end) resolvePU();
       return;
     }
-    let holding = false;
-    for (const h of p.holds.values()) if (Math.hypot(h.x - p.x, h.y - p.y) <= p.R * 1.15) { holding = true; break; }
-    const room = clamp(1 - p.fill / RULES.PU_MAX_FILL, 0, 1);
-    if (holding) p.fill += (2.4 * Math.pow(room, 0.7) - 0.02) * s; // still slows near the top, but gently
-    else p.fill -= 0.18 * s;
-    p.fill = clamp(p.fill, 0, RULES.PU_MAX_FILL);
+    // the extra-life box charges while the cursor stands inside it (no clicking), drains when it leaves
+    const inside = cursorInPU(p);
+    if (inside) p.fill += 0.85 * s;
+    else p.fill -= 0.25 * s;
+    p.fill = clamp(p.fill, 0, 1);
+    if (p.fill >= 1) { resolvePU(); return; } // collected
     if (gt >= p.end) resolvePU();
   };
-  const puClick = () => {
-    if (!pu || pu.kind !== 'life') return; // pressing never helps the spin power-up
-    const room = clamp(1 - pu.fill / RULES.PU_MAX_FILL, 0, 1);
-    pu.fill = clamp(pu.fill + 0.16 * Math.pow(room, 0.6), 0, RULES.PU_MAX_FILL);
+  // the box's activation area (the life box is a square, the spin ring its track)
+  function cursorInPU(p: PU) {
+    if (p.kind === 'spin') return p.locked;
+    const h = p.R * 1.2;
+    return Math.abs(anchorX - p.x) <= h && Math.abs(anchorY - p.y) <= h;
+  }
+  /** inside an active power-up: every attack is off until the cursor steps out */
+  const disarmed = () => !!pu && !pu.resolved && cursorInPU(pu);
+  // feedback when the cursor steps in / out of a power-up
+  const stepPUFeedback = () => {
+    const now = disarmed();
+    if (now !== inPUWas) {
+      inPUWas = now;
+      root.classList.toggle('is-disarmed', now);
+      if (now && pu) { playCardHover(); rings.push({ x: pu.x, y: pu.y, age: 0, radius: pu.R * 1.5, color: pu.kind === 'life' ? LIFE_C : BLAST_C, dur: 0.35, flash: 0, width: 2, top: true }); toast('WEAPONS OFF · CHARGING', ''); }
+    }
   };
   const powerBlast = (x: number, y: number, radius: number) => {
     playNuke();
@@ -865,6 +893,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
   // the restored click explosion: its old look, much less shove, a cooldown
   const bang = (x: number, y: number) => {
+    if (disarmed()) return; // standing in a power-up: no attacks
     if (gt < bangReadyAt) { rings.push({ x, y, age: 0, radius: 16, color: RED, dur: 0.25, flash: 0, width: 1, top: true }); return; }
     bangReadyAt = gt + stats.bangCd * 1000;
     const radius = stats.bangR * sizeScale();
@@ -914,6 +943,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     frost: frostAt,
     collectXP: (n) => gainXP(n),
     frenzy: () => frenzy(),
+    priority: () => (warden && gt - warden.born >= GRACE ? warden : null),
+    disarmed: () => disarmed(),
     spark: (x, y, c, n) => {
       if (particles.length > 600) return;
       for (let i = 0; i < n; i++) {
@@ -933,8 +964,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   function gainXP(n: number) {
     if (!running) return;
     xp += n * stats.xpMul;
-    while (xp >= xpNeed(plvl)) { xp -= xpNeed(plvl); plvl++; levelsWaiting++; }
-    if (levelsWaiting > 0 && !choosing) openLevelUp();
+    while (xp >= xpNeed(plvl)) { xp -= xpNeed(plvl); plvl++; picks.push('level'); }
+    if (picks.length && !choosing) openLevelUp();
   }
   const cardHtml = (c: Card, i: number) => {
     if (c.kind === 'fallback') {
@@ -959,13 +990,17 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const left = stats.rerolls - rerollsUsed;
     el.reroll.textContent = `REROLL (${Math.max(0, left)})`;
     (el.reroll as HTMLButtonElement).disabled = left <= 0;
-    setText('lvsub', el.lvSub, `LV ${plvl - levelsWaiting + 1} · CHOOSE ONE${levelsWaiting > 1 ? ` · ${levelsWaiting} TO PICK` : ''}`);
+    // the title says where this pick came from: a level gained or a chest opened
+    const chest = picks[0] === 'chest';
+    const levelsLeft = picks.filter((k) => k === 'level').length;
+    setText('lvtitle', el.lvTitle, chest ? 'TREASURE!' : 'LEVEL UP!');
+    el.levelup.classList.toggle('is-chest', chest);
+    setText('lvsub', el.lvSub, `${chest ? 'UPGRADE CHEST' : `LV ${plvl - levelsLeft + 1}`} · CHOOSE ONE${picks.length > 1 ? ` · ${picks.length} TO PICK` : ''}`);
   };
   function openLevelUp() {
     choosing = true;
     cancelAnimationFrame(raf);
     raf = 0;
-    pu?.holds.clear();
     cards = rollCards(levels, stats.luck);
     renderCards();
     el.levelup.hidden = false;
@@ -996,13 +1031,85 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       showLives();
       updateOwned();
     }
-    levelsWaiting--;
-    if (levelsWaiting > 0) { cards = rollCards(levels, stats.luck); renderCards(); el.cards.querySelector<HTMLButtonElement>('.survival__card')?.focus({ preventScroll: true }); return; }
+    picks.shift(); // exactly one upgrade per level / per chest
+    if (picks.length > 0) { cards = rollCards(levels, stats.luck); renderCards(); el.cards.querySelector<HTMLButtonElement>('.survival__card')?.focus({ preventScroll: true }); return; }
     choosing = false;
     el.levelup.hidden = true;
     root.classList.remove('is-choosing');
     if (!paused) startLoop();
   };
+  /* ========================================================= chests */
+  // an upgrade chest waits much longer than a power-up; reaching it opens the 3-card picker
+  // (no XP, no level): one chest = one upgrade
+  const spawnChest = (x?: number, y?: number) => {
+    if (chests.length >= RULES.CHEST_MAX) return;
+    const m = 70;
+    const cx = x ?? m + Math.random() * (width - 2 * m);
+    const cy = y ?? 110 + Math.random() * (height - 110 - m);
+    chests.push({ x: clamp(cx, m, width - m), y: clamp(cy, 110, height - m), born: gt, until: gt + RULES.CHEST_LIFE });
+    playPowerSpawn();
+    toast('UPGRADE CHEST!', 'is-frenzy');
+  };
+  const stepChests = () => {
+    if (gt >= nextChestAt) { spawnChest(); nextChestAt = gt + RULES.CHEST_EVERY * (0.8 + Math.random() * 0.4); }
+    for (let i = chests.length - 1; i >= 0; i--) {
+      const c = chests[i];
+      if (gt >= c.until) { chests.splice(i, 1); rings.push({ x: c.x, y: c.y, age: 0, radius: 30, color: GOLD, dur: 0.4, flash: 0, width: 2, top: true }); continue; }
+      if (choosing || Math.hypot(anchorX - c.x, anchorY - c.y) > RULES.CHEST_R) continue;
+      // opened: gone at once (it can't fire twice), the pick waits in the queue
+      chests.splice(i, 1);
+      burst(c.x, c.y, 90, GOLD, 40);
+      playChargeFull();
+      picks.push('chest');
+      if (!choosing) openLevelUp();
+    }
+  };
+  // pixel chest, drawn 3 px per pixel: gold trim, wooden body, a keyhole; it bobs and sparkles
+  const CHEST_PX = [
+    '..dddddddddd..', '.dyyyyyyyyyyd.', 'dyobbbbbbbboyd', 'dyobbbbbbbboyd', 'dyyyyyyyyyyyyd',
+    'dyobbbywbbboyd', 'dyobbbyybbboyd', 'dyobbbbbbbboyd', 'dyyyyyyyyyyyyd', '.dddddddddddd.',
+  ];
+  const CHEST_C: Record<string, string> = { d: '#3a2410', y: '#ffd84a', o: '#c8861e', b: '#8a4b1c', w: '#ffffff' };
+  const drawChests = (g: CanvasRenderingContext2D) => {
+    const now = performance.now();
+    for (const c of chests) {
+      const left = (c.until - gt) / RULES.CHEST_LIFE;
+      if (c.until - gt < 5000 && Math.floor(now / 150) % 2 === 0) continue; // blinks in its last 5 s
+      const px = 4, bob = Math.round(Math.sin(now / 300 + c.x) * 2);
+      const x0 = Math.round(c.x - 7 * px), y0 = Math.round(c.y - 5 * px + bob);
+      // glow and reach ring
+      const near = Math.hypot(anchorX - c.x, anchorY - c.y) < RULES.CHEST_R * 3;
+      g.fillStyle = `rgba(255,216,74,${near ? 0.22 : 0.12})`;
+      g.beginPath(); g.arc(c.x, c.y, 42 + Math.sin(now / 200) * 3, 0, Math.PI * 2); g.fill();
+      CHEST_PX.forEach((row, y) => { for (let x = 0; x < row.length; x++) { const k = row[x]; if (k === '.') continue; g.fillStyle = CHEST_C[k]; g.fillRect(x0 + x * px, y0 + y * px, px, px); } });
+      // time left
+      g.strokeStyle = 'rgba(255,216,74,0.8)'; g.lineWidth = 2;
+      g.beginPath(); g.arc(c.x, c.y, 48, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); g.stroke();
+      // sparkles
+      const sa = now / 400 + c.y;
+      g.fillStyle = '#fff';
+      g.fillRect(Math.round(c.x + Math.cos(sa) * 36) - 1, Math.round(c.y + Math.sin(sa) * 26) - 1, 3, 3);
+      g.font = '8px "Press Start 2P", monospace'; g.textAlign = 'center'; g.fillStyle = '#ffd84a';
+      g.fillText('UPGRADE', c.x, c.y - 34 + bob);
+    }
+  };
+  // the Warden: a crown above it and its own health bar (it's the priority target)
+  const CROWN = ['y.y.y.y', 'yyyyyyy', 'ywyrywy', 'yyyyyyy'];
+  const drawWarden = (g: CanvasRenderingContext2D) => {
+    if (!warden) return;
+    const { x, y } = warden.body.position;
+    const top = y - warden.h * 0.6 - 18;
+    const px = 3;
+    const c: Record<string, string> = { y: '#ffd84a', w: '#ffffff', r: '#b066ff' };
+    CROWN.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const k = row[i]; if (k === '.') continue; g.fillStyle = c[k]; g.fillRect(Math.round(x - 3.5 * px + i * px), Math.round(top - 6 + j * px), px, px); } });
+    const f = clamp((warden.hp - DEATH_SIZE) / (1 - DEATH_SIZE), 0, 1);
+    const w = Math.max(60, warden.w * 0.9);
+    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(Math.round(x - w / 2) - 1, Math.round(top + 10), Math.round(w) + 2, 6);
+    g.fillStyle = '#b066ff'; g.fillRect(Math.round(x - w / 2), Math.round(top + 11), Math.round(w * f), 4);
+    g.font = '7px "Press Start 2P", monospace'; g.textAlign = 'center'; g.fillStyle = '#d7b0ff';
+    g.fillText('WARDEN · +60% HP AURA', x, top + 26);
+  };
+
   // the owned upgrades, as small pixel icons with their level
   const updateOwned = () => {
     const owned = UPGRADES.filter((u) => lv(levels, u.id) > 0);
@@ -1123,74 +1230,45 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     g.fillText(p.locked ? 'SPIN IT!' : 'SPIN BLAST', p.x, p.y - T - 32);
     g.fillStyle = '#fff';
     g.fillText(p.locked ? `${Math.round(prog * 100)}%` : `${Math.max(0, (p.end - gt) / 1000).toFixed(1)}`, p.x, p.y + T + 44);
-    if (!p.locked) { g.fillStyle = rgba(WHITE, 0.55 + pulse * 0.3); g.fillText('TOUCH THE RING', p.x, p.y + T + 60); }
+    if (!p.locked) { g.fillStyle = rgba(WHITE, 0.55 + pulse * 0.3); g.fillText('MOVE ONTO THE RING', p.x, p.y + T + 60); }
+    else { g.fillStyle = rgba(WHITE, 0.5); g.fillText('WEAPONS OFF', p.x, p.y + T + 60); }
     g.restore();
   };
+  // the extra-life box: stand inside it until it fills
   const drawPU = (g: CanvasRenderingContext2D, p: PU) => {
     if (p.kind === 'spin') { drawSpin(g, p); return; }
     const c = LIFE_C;
     const remain = clamp((p.end - gt) / p.dur, 0, 1);
-    const outer = puOuter(p);
-    const charged = p.fill >= 1;
+    const h = Math.round(p.R * 1.2);
+    const inside = cursorInPU(p);
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 90);
+    const x0 = Math.round(p.x - h), y0 = Math.round(p.y - h), sz = h * 2;
     g.save();
-    // soft halo so it reads over the logos
-    g.beginPath();
-    g.arc(p.x, p.y, outer + 6, 0, Math.PI * 2);
-    g.fillStyle = 'rgba(5,10,12,0.55)';
-    g.fill();
-    // shrinking timer ring
-    g.beginPath();
-    g.arc(p.x, p.y, outer, 0, Math.PI * 2);
-    g.strokeStyle = rgba(c, 0.9);
-    g.lineWidth = 3;
-    g.stroke();
-    // timer arc on top of it (remaining time)
-    g.beginPath();
-    g.arc(p.x, p.y, outer + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remain);
-    g.strokeStyle = rgba(WHITE, 0.55);
-    g.lineWidth = 2;
-    g.stroke();
-    // inner fill growing up from the bottom of the target
-    const r = p.R * p.fill;
-    if (r > 0.5) {
-      g.beginPath();
-      g.arc(p.x, p.y, r, 0, Math.PI * 2);
-      g.fillStyle = rgba(c, charged ? 0.55 + pulse * 0.25 : 0.45);
-      g.fill();
-    }
-    // threshold (target) outline
-    g.setLineDash([]);
-    g.beginPath();
-    g.arc(p.x, p.y, p.R, 0, Math.PI * 2);
-    g.strokeStyle = charged ? rgba(WHITE, 0.95) : rgba(WHITE, 0.5);
-    g.lineWidth = charged ? 2.5 : 1.5;
-    g.stroke();
-    g.setLineDash([]);
-    // icon
+    g.fillStyle = 'rgba(5,10,12,0.6)';
+    g.fillRect(x0 - 6, y0 - 6, sz + 12, sz + 12);
+    // charge fills the box from the bottom
+    const fh = Math.round(sz * p.fill);
+    g.fillStyle = rgba(c, inside ? 0.45 + 0.15 * pulse : 0.3);
+    g.fillRect(x0, y0 + sz - fh, sz, fh);
+    // frame: thick and bright while you're in it
+    g.strokeStyle = rgba(inside ? WHITE : c, inside ? 1 : 0.9);
+    g.lineWidth = inside ? 4 : 3;
+    g.strokeRect(x0, y0, sz, sz);
+    // time left: a bar under the box
+    g.fillStyle = rgba(WHITE, 0.25); g.fillRect(x0, y0 + sz + 10, sz, 3);
+    g.fillStyle = rgba(WHITE, 0.8); g.fillRect(x0, y0 + sz + 10, Math.round(sz * remain), 3);
+    // pixel heart
+    const H = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'];
+    const px = Math.max(3, Math.round(p.R / 10));
     g.fillStyle = '#fff';
-    g.strokeStyle = '#fff';
-    g.lineWidth = 3;
-    g.lineCap = 'round';
-    const s = p.R * 0.38;
-    {
-      g.beginPath();
-      g.moveTo(p.x, p.y + s * 0.9);
-      g.bezierCurveTo(p.x - s * 1.4, p.y - s * 0.1, p.x - s * 0.6, p.y - s * 1.2, p.x, p.y - s * 0.4);
-      g.bezierCurveTo(p.x + s * 0.6, p.y - s * 1.2, p.x + s * 1.4, p.y - s * 0.1, p.x, p.y + s * 0.9);
-      g.fill();
-    }
-    // labels
+    H.forEach((row, j) => { for (let i = 0; i < 7; i++) if (row[i] === 'X') g.fillRect(Math.round(p.x - 3.5 * px + i * px), Math.round(p.y - 3.5 * px + j * px), px, px); });
     g.font = '10px "Press Start 2P", monospace';
     g.textAlign = 'center';
     g.fillStyle = rgba(c, 1);
-    g.fillText('+1 LIFE', p.x, p.y - outer - 16);
-    g.fillStyle = '#fff';
-    g.fillText(`${Math.max(0, (p.end - gt) / 1000).toFixed(1)}`, p.x, p.y + outer + 24);
-    if (charged) {
-      g.fillStyle = rgba(c, 0.6 + pulse * 0.4);
-      g.fillText('HOLD IT!', p.x, p.y + outer + 40);
-    }
+    g.fillText('+1 LIFE', p.x, y0 - 14);
+    g.fillStyle = inside ? rgba(WHITE, 0.6 + 0.4 * pulse) : rgba(WHITE, 0.7);
+    g.font = '8px "Press Start 2P", monospace';
+    g.fillText(inside ? `CHARGING ${Math.round(p.fill * 100)}% · WEAPONS OFF` : 'STAND INSIDE', p.x, y0 + sz + 30);
     g.restore();
   };
   const drawTop = (dt: number) => {
@@ -1207,8 +1285,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     }
     if (holes.length) drawHoles(g);
     if (shielded()) drawShield(g);
+    if (running) drawChests(g);
     if (pu) drawPU(g, pu);
     if (running) {
+      drawWarden(g);
       arsenal.draw(g);
       // click-explosion cooldown: a ring round the cursor that closes as it recharges
       const left = (bangReadyAt - gt) / (stats.bangCd * 1000);
@@ -1361,7 +1441,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // never let the arena go quiet
     if (logos.length < floorPop()) spawnOne();
     if (!boss && score >= nextBossAt) spawnBoss();
-    if (!warden && score >= RULES.WARDEN_AFTER && gt >= nextWardenAt && logos.length < RULES.HARD_CAP) spawnWarden();
+    if (!warden && plvl >= RULES.WARDEN_LEVEL && gt >= nextWardenAt && logos.length < RULES.HARD_CAP) spawnWarden();
   };
   const stepTimers = () => {
     // boss clock
@@ -1416,8 +1496,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       Engine.update(engine, step);
       const t1 = performance.now();
       updateAnchor();
+      stepPUFeedback();
       refreshTargets();
       arsenal.step(dt / 1000);
+      stepChests();
       if (import.meta.env.DEV) { prof.engine += t1 - t0; prof.weapons += performance.now() - t1; prof.frames++; }
       applyDamage();
       stepGolden();
@@ -1446,7 +1528,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (pu) { pu.resolved = true; unlockSpin(pu); }
     pu = null;
     warden = null;
-    root.classList.remove('is-warded', 'is-choosing');
+    chests = [];
+    picks = [];
+    root.classList.remove('is-warded', 'is-choosing', 'is-disarmed');
     choosing = false;
     if (el.levelup) el.levelup.hidden = true;
     arsenal.reset();
@@ -1465,7 +1549,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const startRun = () => {
     clearRun();
     gt = 0; score = 0; lives = RULES.LIVES; lostLife = false; kills = 0; frenzyUntil = 0; holes = []; shoveX = shoveY = 0;
-    levels = {}; plvl = 1; xp = 0; levelsWaiting = 0; rerollsUsed = 0; cards = [];
+    levels = {}; plvl = 1; xp = 0; picks = []; rerollsUsed = 0; cards = [];
+    chests = []; nextChestAt = RULES.CHEST_FIRST; inPUWas = false; root.classList.remove('is-disarmed');
     shieldReadyAt = 0; secondWindUsed = false; bangReadyAt = 0; nextWardenAt = 0;
     refreshStats();
     arsenal.reset();
@@ -1713,7 +1798,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el = {
       score: q('.survival__score'), frenzy: q('.survival__frenzy'),
       xpFill: q('.survival__xp-fill'), lvl: q('.survival__lvl'), xpN: q('.survival__xp-n'), bestN: q('.survival__best-n'), bestWrap: q('.survival__bestline'),
-      owned: q('.survival__owned'), levelup: q('.survival__levelup'), cards: q('.survival__cards'), reroll: q('.survival__reroll'), lvSub: q('.survival__lvsub'),
+      owned: q('.survival__owned'), levelup: q('.survival__levelup'), cards: q('.survival__cards'), reroll: q('.survival__reroll'), lvSub: q('.survival__lvsub'), lvTitle: q('.survival__lvtitle'),
       newBest: q('.survival__newbest'), bestLine: q('.survival__mybest'),
       record: q('.survival__record'), recordN: q('.survival__record-n'), newRec: q('.survival__newrec'), best: q('.survival__best'), lives: q('.survival__lives'), boss: q('.survival__boss'),
       bossName: q('.survival__boss-name'), bossHp: q('.survival__boss-hp'), bossTime: q('.survival__boss-time'),
@@ -1795,34 +1880,19 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       return { x: clamp(p.x, 0, width), y: clamp(p.y, 0, height) };
     };
     resistRef = resistAt;
-    const puPointers = new Set<number>();
-    // a press holds the extra-life power-up when it's on it; anywhere else it's the click explosion
+    // a click anywhere on the stage is the explosion (power-ups and chests work by standing in them)
     root.addEventListener('pointerdown', (e) => {
       if (!stage.contains(e.target as Node)) return;
       clientX = e.clientX; clientY = e.clientY;
-      if (!running || paused || choosing) return;
+      if (!running || paused || choosing || e.button !== 0) return;
       const { x, y } = local(e.clientX, e.clientY);
-      if (pu?.kind !== 'life' || !inPU(x, y)) { if (e.button === 0) bang(x, y); return; }
-      puPointers.add(e.pointerId);
-      pu.holds.set(e.pointerId, { x, y });
-      puClick();
-      try { stage.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      bang(x, y);
     }, { capture: true });
     window.addEventListener('pointermove', (e) => {
       if (!open) return;
       clientX = e.clientX; clientY = e.clientY;
       { const p0 = toStage(e.clientX, e.clientY); ptrX = clamp(p0.x, 0, width); ptrY = clamp(p0.y, 0, height); }
-      if (puPointers.has(e.pointerId) && pu) {
-        const h = pu.holds.get(e.pointerId);
-        if (h) { const p = local(e.clientX, e.clientY); h.x = p.x; h.y = p.y; }
-      }
     });
-    const up = (e: PointerEvent) => {
-      if (!open) return;
-      if (puPointers.delete(e.pointerId)) pu?.holds.delete(e.pointerId);
-    };
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
 
     /* ---------- HUD buttons & menus ---------- */
     const muteBtn = q('.survival__mute');
@@ -1886,6 +1956,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       pick: (i: number) => choose(i),
       warden: () => { if (!warden) spawnWarden(); return warden ? warden.body.id : null; },
       wardenOn: () => !!warden,
+      wardenHp: () => (warden ? +warden.hp.toFixed(3) : null),
+      chest: (x?: number, y?: number) => spawnChest(x, y),
+      chests: () => chests.map((c) => ({ ...toView(c.x, c.y), left: Math.round((c.until - gt) / 1000) })),
+      picks: () => picks.slice(),
+      disarmed: () => disarmed(),
+      tough: () => +toughNow().toFixed(2),
       arms: () => ({ ...arsenal.counts(), orbXP: arsenal.orbTotal() }),
       orb: () => { const o = arsenal.nearestOrb(anchorX, anchorY); return o ? toView(o.x, o.y) : null; },
       bang: (x: number, y: number) => bang(x, y),

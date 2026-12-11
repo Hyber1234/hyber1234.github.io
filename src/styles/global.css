@@ -1734,3 +1734,5 @@ html.view-lab .cms-edit-chip { display: none; }
 @keyframes sv-warden { 50% { filter: drop-shadow(0 0 18px rgb(176 102 255 / 1)) drop-shadow(0 0 3px #ffd84a); } }
 .survival.is-warded .survival__logo:not(.is-warden):not(.is-boss) svg { outline: 2px solid rgb(176 102 255 / 0.75); outline-offset: 1px; border-radius: 24%; }
 .survival__logo.is-frozen { color: #a6e8ff; }
+/* a chest pick: gold title */
+.survival__levelup.is-chest .survival__lvtitle { color: #ffd84a; text-shadow: 0 0 16px rgb(255 216 74 / 0.55); }

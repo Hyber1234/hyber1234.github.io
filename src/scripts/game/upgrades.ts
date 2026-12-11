@@ -140,7 +140,9 @@ export function rollCards(L: Levels, luck: number, rand = Math.random): Card[] {
 }
 
 /** XP needed to go from level n to n + 1 */
-export const xpNeed = (n: number) => 5 + 3 * n + Math.floor((n * n) / 2);
+// grows about as fast as the enemy flow (difficulty follows the level), so levels keep coming at
+// a steady pace: 8, 11, 13 … 31 at level 10, 56 at level 20
+export const xpNeed = (n: number) => Math.round(6 + 2.5 * n);
 
 export interface Stats {
   dmgMul: number; // all weapons

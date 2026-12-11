@@ -24,6 +24,10 @@ export interface Host {
   frost(x: number, y: number, r: number, slow: number, dur: number): void;
   collectXP(n: number): void;
   frenzy(): boolean;
+  /** a target every weapon goes for first when it's in range (the Warden) */
+  priority(): Target | null;
+  /** standing in a power-up: no attacks at all (shots already flying carry on) */
+  disarmed(): boolean;
   spark(x: number, y: number, color: RGB, n: number): void;
   sound: { shoot(): void; zap(): void; pickup(): void };
 }
@@ -78,6 +82,12 @@ export function createArsenal(host: Host) {
   };
   /** the angle to fire at so a bullet of `speed` px/s meets a moving target (logos drift, so
    *  aiming at where they are now would miss most of the time) */
+  /** the priority target if it's within range, else the nearest one */
+  const pick = (x: number, y: number, range: number) => {
+    const p = host.priority();
+    if (p && host.alive(p) && dist2(x, y, p.body.position.x, p.body.position.y) <= range * range) return p;
+    return nearest(x, y, range);
+  };
   const leadAngle = (x: number, y: number, tg: Target, speed: number) => {
     const v = tg.body.velocity; // px per 60 Hz step
     let px = tg.body.position.x, py = tg.body.position.y;
@@ -108,7 +118,7 @@ export function createArsenal(host: Host) {
   };
   const fireBlaster = () => {
     const a0 = host.anchor();
-    const tg = nearest(a0.x, a0.y, s.range);
+    const tg = pick(a0.x, a0.y, s.range);
     if (!tg) return false;
     const a = leadAngle(a0.x, a0.y, tg, s.bulletSpeed);
     const n = s.bullets;
@@ -195,7 +205,7 @@ export function createArsenal(host: Host) {
     for (let i = missiles.length - 1; i >= 0; i--) {
       const m = missiles[i];
       m.life -= dt;
-      if (!m.t || !host.alive(m.t)) m.t = nearest(m.x, m.y, 900);
+      if (!m.t || !host.alive(m.t)) m.t = pick(m.x, m.y, 900);
       let sp = Math.hypot(m.vx, m.vy);
       sp = Math.min(720, sp + 900 * dt);
       let a = Math.atan2(m.vy, m.vx);
@@ -224,7 +234,7 @@ export function createArsenal(host: Host) {
     const dmg = s.chain?.dmg ?? 40 * s.dmgMul;
     const seen = new Set<number>();
     const pts = [x, y];
-    let cur: Target | null = first ?? nearest(x, y, 420);
+    let cur: Target | null = first ?? pick(x, y, 420);
     let px = x, py = y;
     for (let k = 0; k < jumps && cur; k++) {
       seen.add(cur.body.id);
@@ -250,6 +260,7 @@ export function createArsenal(host: Host) {
     if (!o) return;
     orbitA += o.speed * dt;
     const a0 = host.anchor();
+    if (host.disarmed()) return;
     for (let k = 0; k < o.n; k++) {
       const a = orbitA + (k / o.n) * Math.PI * 2;
       const x = a0.x + Math.cos(a) * o.r, y = a0.y + Math.sin(a) * o.r;
@@ -268,6 +279,7 @@ export function createArsenal(host: Host) {
     const w = s.saw;
     if (!w) return;
     sawA += 2.2 * dt;
+    if (host.disarmed()) return;
     const a0 = host.anchor();
     for (let k = 0; k < w.n; k++) {
       const a = sawA + (k / w.n) * Math.PI * 2;
@@ -294,11 +306,11 @@ export function createArsenal(host: Host) {
     const d = s.drone;
     if (!d) return;
     droneA += 1.1 * dt;
-    if (now < t.drone) return;
+    if (now < t.drone || host.disarmed()) return;
     t.drone = now + d.every;
     for (let k = 0; k < d.n; k++) {
       const p = dronePos(k, d.n);
-      const tg = nearest(p.x, p.y, 520);
+      const tg = pick(p.x, p.y, 520);
       if (!tg) continue;
       droneShots++;
       if (d.missiles && droneShots % 3 === 0) { launch(p.x, p.y, (s.homing?.dmg ?? 45 * s.dmgMul) * 0.7, 45); continue; }
@@ -307,6 +319,7 @@ export function createArsenal(host: Host) {
     }
   };
   const stepTimers = () => {
+    if (host.disarmed()) return; // timers wait; everything fires as soon as you step out
     const a0 = host.anchor();
     if (s.homing && now >= t.homing) {
       t.homing = now + s.homing.every;
@@ -321,7 +334,7 @@ export function createArsenal(host: Host) {
       for (let k = 0; k < s.spiral.n; k++) shoot(a0.x, a0.y, off + (k / s.spiral.n) * Math.PI * 2, { dmg: s.bulletDmg * 0.6, color: LIGHT, left: 520, pierce: 0, bounces: 0, split: false });
     }
     if (s.laser && now >= t.laser) {
-      const tg = nearest(a0.x, a0.y, 900);
+      const tg = pick(a0.x, a0.y, 900);
       if (tg) {
         t.laser = now + s.laser.every;
         const a = Math.atan2(tg.body.position.y - a0.y, tg.body.position.x - a0.x);
@@ -345,7 +358,8 @@ export function createArsenal(host: Host) {
       const b = beams[i];
       b.age += dt;
       if (b.age > 0.5) { beams.splice(i, 1); continue; }
-      // the beam follows the cursor while it fires
+      // the beam follows the cursor while it fires (and stops when you step into a power-up)
+      if (host.disarmed()) { beams.splice(i, 1); continue; }
       const a0 = host.anchor();
       b.x = a0.x; b.y = a0.y;
       for (const tg of host.targets()) {
@@ -398,6 +412,7 @@ export function createArsenal(host: Host) {
   const draw = (g: CanvasRenderingContext2D) => {
     const a0 = host.anchor();
     g.save();
+    const off = host.disarmed();
     // XP orbs: little pixel diamonds (green → cyan → purple as they get bigger)
     for (const o of orbs) {
       const c: RGB = o.n >= 10 ? [190, 110, 255] : o.n >= 3 ? CYAN : [70, 240, 140];
@@ -449,6 +464,7 @@ export function createArsenal(host: Host) {
         g.stroke();
       }
     }
+    if (off) g.globalAlpha = 0.3; // weapons visibly offline
     // saw blades
     if (s.saw) {
       for (let k = 0; k < s.saw.n; k++) {
@@ -489,6 +505,7 @@ export function createArsenal(host: Host) {
         g.fillRect(x - 3, y - 1, 6, 2);
       }
     }
+    g.globalAlpha = 1;
     // missiles
     for (const m of missiles) {
       g.fillStyle = col(WHITE);
@@ -520,7 +537,7 @@ export function createArsenal(host: Host) {
     step(dt: number) {
       now += dt;
       const interval = s.fireInterval * (host.frenzy() ? 0.5 : 1);
-      if (now >= t.fire) { if (fireBlaster()) t.fire = now + interval; else t.fire = now + 0.1; }
+      if (now >= t.fire && !host.disarmed()) { if (fireBlaster()) t.fire = now + interval; else t.fire = now + 0.1; }
       stepTimers();
       stepBullets(dt);
       stepMissiles(dt);
