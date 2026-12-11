@@ -516,27 +516,6 @@
     },
     "blocks": [
       {
-        "id": "b5spf9",
-        "type": "gallery",
-        "common": {
-          "name": "Gallery",
-          "anchor": "",
-          "bg": "none",
-          "above": "m",
-          "below": "m",
-          "entrance": "fade",
-          "show": "all",
-          "hidden": false
-        },
-        "images": [],
-        "layout": "justified",
-        "columns": 3,
-        "phoneColumns": 2,
-        "gap": "normal",
-        "lightbox": true,
-        "rowHeight": "m"
-      },
-      {
         "id": "b7cvsbz4iz",
         "common": {
           "name": "",
@@ -549,19 +528,21 @@
           "hidden": false
         },
         "type": "gif",
-        "src": "/media/logo-v9-b-smooth-f49o5.mp4",
+        "src": "/media/vid-20261205-063608-478-v0shg.mp4",
         "poster": "",
         "playback": "view",
         "speed": 1,
         "frame": "none",
-        "caption": ""
+        "caption": "",
+        "aspect": "true",
+        "full": true
       },
       {
         "id": "b7tfkmu0qt",
         "common": {
           "name": "",
           "anchor": "",
-          "bg": "none",
+          "bg": "glass",
           "above": "m",
           "below": "m",
           "entrance": "fade",
@@ -597,37 +578,17 @@
         "drawLine": true
       },
       {
-        "id": "b7v6ckikej",
-        "common": {
-          "name": "",
-          "anchor": "",
-          "bg": "none",
-          "above": "m",
-          "below": "m",
-          "entrance": "fade",
-          "show": "all",
-          "hidden": false
-        },
-        "type": "quote",
-        "text": "A short quote from the client or a teammate that captures the impact.",
-        "name": "Name Surname",
-        "role": "Role, Company",
-        "avatar": "",
-        "style": "line",
-        "showAvatar": true,
-        "marks": true
-      },
-      {
         "id": "b7vlk81aen",
         "common": {
           "name": "",
           "anchor": "",
-          "bg": "none",
+          "bg": "glass",
           "above": "m",
           "below": "m",
           "entrance": "fade",
           "show": "all",
-          "hidden": false
+          "hidden": false,
+          "place": "left"
         },
         "type": "list",
         "style": "bullets",
@@ -692,13 +653,76 @@
           "hidden": false
         },
         "type": "gallery",
-        "images": [],
+        "images": [
+          {
+            "src": "https://images.unsplash.com/photo-1727157540259-51c72b9ac315?auto=format&fit=crop&w=600&q=80",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1638560928018-6b242cd81292?auto=format&fit=crop&w=600&q=80",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1663153204592-24da1124205f?auto=format&fit=crop&w=600&q=80",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1648187958671-f8dc71c4104c?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "/media/cs2dle-cover.webp",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "/media/gang-exposed-cover.webp",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "/media/appy-cover.webp",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "https://images.unsplash.com/photo-1626065832013-0ccb7cd21e7b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
+            "alt": "",
+            "caption": ""
+          }
+        ],
         "layout": "justified",
         "columns": 3,
         "phoneColumns": 2,
         "gap": "normal",
         "lightbox": true,
         "rowHeight": "m"
+      },
+      {
+        "id": "b7v6ckikej",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false,
+          "place": "left"
+        },
+        "type": "quote",
+        "text": "A short quote from the client or a teammate that captures the impact.",
+        "name": "Name Surname",
+        "role": "Role, Company",
+        "avatar": "",
+        "style": "line",
+        "showAvatar": true,
+        "marks": true
       },
       {
         "id": "b7x2jio1d2",
@@ -749,7 +773,7 @@
         "common": {
           "name": "",
           "anchor": "",
-          "bg": "glass",
+          "bg": "none",
           "above": "m",
           "below": "m",
           "entrance": "fade",
@@ -772,7 +796,7 @@
             "label": "teams aligned"
           }
         ],
-        "style": "cards",
+        "style": "glass",
         "columns": 3,
         "countUp": true,
         "color": "accent"
@@ -791,8 +815,8 @@
         },
         "type": "imageText",
         "media": {
-          "kind": "image",
-          "src": "",
+          "kind": "video",
+          "src": "/media/image-69-vectorized-37gn9.mp4",
           "poster": ""
         },
         "position": "left",
@@ -804,7 +828,7 @@
         "stack": true
       }
     ],
-    "updated": "2026-12-11T13:36:09.872Z",
+    "updated": "2026-12-11T14:58:06.142Z",
     "logo": "/media/cs2dle-logo.svg",
     "logoPosition": "left",
     "logoSize": "m"
