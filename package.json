@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@astrojs/preact": "^6.1.6",
+    "@fontsource/press-start-2p": "^5.3.1",
     "@phosphor-icons/core": "^2.1.1",
     "astro": "^7.4.14",
     "lucide-static": "^1.88.0",

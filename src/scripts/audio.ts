@@ -635,3 +635,36 @@ export const playGameOver = () => seq([
   { f: 262, t: 0.6, d: 0.3, type: 'square', vol: 0.12 },
   { f: 196, to: 98, t: 0.9, d: 0.9, type: 'square', vol: 0.12 },
 ]);
+
+/* ---------- survival shooter ---------- */
+let lastShot = 0, lastPick = 0, lastZap = 0;
+/** blaster shot: a short soft pew (rate-limited: fast fire never turns into a drone) */
+export const playShoot = () => {
+  const now = performance.now();
+  if (now - lastShot < 70) return;
+  lastShot = now;
+  seq([{ f: 1500 + Math.random() * 200, to: 700, t: 0, d: 0.05, type: 'square', vol: 0.022 }]);
+};
+/** chain lightning / laser */
+export const playZap = () => {
+  const now = performance.now();
+  if (now - lastZap < 90) return;
+  lastZap = now;
+  seq([{ f: 2400, to: 300, t: 0, d: 0.12, type: 'sawtooth', vol: 0.05 }, { f: 1800, to: 500, t: 0.03, d: 0.1, type: 'square', vol: 0.03 }]);
+};
+/** XP orb picked up: tiny rising blip, pitch climbs with quick pickups */
+let pickStep = 0;
+export const playPickup = () => {
+  const now = performance.now();
+  if (now - lastPick < 35) return;
+  pickStep = now - lastPick < 400 ? Math.min(pickStep + 1, 12) : 0;
+  lastPick = now;
+  const f = 880 * Math.pow(2, pickStep / 12);
+  seq([{ f, t: 0, d: 0.06, type: 'triangle', vol: 0.05 }]);
+};
+/** level up: bright arpeggio */
+export const playLevelUp = () => seq([523, 659, 784, 1047, 1319, 1568].map((f, i) => ({ f, t: i * 0.05, d: 0.18, type: 'square' as OscillatorType, vol: 0.07 })));
+/** an upgrade card picked */
+export const playPick = () => seq([{ f: 784, t: 0, d: 0.08, type: 'square', vol: 0.08 }, { f: 1175, t: 0.07, d: 0.14, type: 'square', vol: 0.08 }]);
+/** card hover */
+export const playCardHover = () => seq([{ f: 1320, t: 0, d: 0.03, type: 'square', vol: 0.025 }]);

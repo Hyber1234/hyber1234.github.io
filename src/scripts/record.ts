@@ -16,15 +16,34 @@ let record: number | null = null;
 const listeners = new Set<Listener>();
 let pollTimer = 0;
 
+/** this browser's best survival score (always available, no server needed) */
+const BEST_KEY = 'survival-best';
+const readBest = () => { try { return Math.max(0, parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0); } catch { return 0; } };
+export const personalBest = {
+  get: readBest,
+  /** remember a finished run's score; true when it beat the previous best */
+  save(score: number) {
+    const prev = readBest();
+    if (score <= prev) return false;
+    try { localStorage.setItem(BEST_KEY, String(score)); } catch { /* private mode: just not kept */ }
+    paint();
+    return true;
+  },
+};
+// every element that shows a high score (the card game's corner label): the world record when
+// the server knows it, otherwise this browser's best
+function paint() {
+  const best = readBest();
+  const label = record !== null && record > 0 ? `WR ${String(record).padStart(5, '0')}` : best > 0 ? `BEST ${String(best).padStart(5, '0')}` : '';
+  document.querySelectorAll<HTMLElement>('[data-game-record]').forEach((e) => {
+    e.hidden = !label;
+    e.textContent = label;
+  });
+}
 const set = (n: number | null) => {
   if (n === record) return;
   record = n;
-  // every element that shows the record (the card game's corner label included)
-  document.querySelectorAll<HTMLElement>('[data-game-record]').forEach((e) => {
-    e.hidden = n === null;
-    const v = e.querySelector<HTMLElement>('[data-game-record-n]') ?? e;
-    v.textContent = n === null ? '' : String(n).padStart(5, '0');
-  });
+  paint();
   listeners.forEach((l) => l(n));
 };
 
@@ -70,8 +89,8 @@ export const gameRecord = {
   },
 };
 
-if (api) {
+{
   // fetch once when idle so the card game can show it; the survival overlay polls while open
   const idle = (cb: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(cb, { timeout: 4000 }) : setTimeout(cb, 1500));
-  idle(refresh);
+  idle(() => { paint(); if (api) refresh(); });
 }
