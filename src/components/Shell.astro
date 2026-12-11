@@ -11,6 +11,7 @@ import '../styles/global.css';
 import '../styles/blocks.css';
 import Icon from './Icon.astro';
 import NavCard from './NavCard.astro';
+import PixelIcon from './PixelIcon.astro';
 import HeartFire from './HeartFire.astro';
 import { site, publishedProjects, lab } from '../lib/content';
 import { renderLab, labBounds } from '../lib/lab';
@@ -119,12 +120,12 @@ const cardHover = pp.hover;
 
       <main id="bento-grid" class="grid">
         <div class="col col--left">
-          <NavCard class="area-about" title={home.aboutTitle} href="/#about" image={home.aboutImage} position={home.aboutFocus} cms="home.about" />
-          <a href="/#lab" class="card lab-card area-lab" data-glow data-tilt aria-label="Lab: experiments and explorations">
+          <NavCard class="area-about" title={home.aboutTitle} href="/#about" image={home.aboutImage} position={home.aboutFocus} cms="home.about" icon="person" tone="about" />
+          <a href="/#lab" class="card lab-card area-lab tone-lab" data-glow data-tilt aria-label="Lab: experiments and explorations">
             <span class="lab-card__view" aria-hidden="true" data-tilt-img>
               <span class="lab-card__drift"><span class="lab-world lab-card__world" data-bounds={JSON.stringify(labB)} set:html={renderLab(lab.items, { thumbs: true })} /></span>
             </span>
-            <span class="lab-card__footer"><span class="lab-card__title">Lab</span></span>
+            <span class="lab-card__footer"><PixelIcon name="flask" /><span class="lab-card__title">Lab</span></span>
           </a>
           <section id="playground" class="card playground area-dvd" aria-label="Logo playground: drag and throw the logos">
             <canvas class="playground__fx" aria-hidden="true"></canvas>
@@ -153,7 +154,7 @@ const cardHover = pp.hover;
             <p class="hero__eyebrow" data-cms="hero.eyebrow">{hero.eyebrow}</p>
             <h1 class="hero__headline"><span class="hero__accent" data-cms-html="hero.line1" set:html={line1} /><br /> <span data-cms="hero.line2">{hero.line2}</span></h1>
           </section>
-          <NavCard class="area-proj" title={home.projectsTitle} href="/#projects" image={projectsCover} position={projectsCoverPos} cms="home.projects" covers={homeCovers} />
+          <NavCard class="area-proj" title={home.projectsTitle} href="/#projects" image={projectsCover} position={projectsCoverPos} cms="home.projects" covers={homeCovers} icon="folder" tone="projects" />
         </div>
 
         <div class="col col--right">

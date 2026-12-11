@@ -1,4 +1,5 @@
 ---
+import PixelIcon from './PixelIcon.astro';
 interface Props {
   title: string;
   href: string;
@@ -8,12 +9,16 @@ interface Props {
   cms?: string;
   /** JSON list of covers to cycle through */
   covers?: string;
+  /** pixel icon beside the title + its hover colour family (see .px-icon in global.css) */
+  icon?: string;
+  tone?: 'lab' | 'projects' | 'about';
 }
-const { title, href, image, position = 'center', class: className, cms, covers } = Astro.props;
+const { title, href, image, position = 'center', class: className, cms, covers, icon, tone } = Astro.props;
 ---
-<a class:list={['nav-card card', className]} href={href} data-tilt data-covers={covers}>
+<a class:list={['nav-card card', className, tone && `tone-${tone}`]} href={href} data-tilt data-covers={covers}>
   <img class="nav-card__cover" data-tilt-img src={image} alt="" loading="eager" style={`object-position:${position}`} data-cms-img={cms ? cms + ".image" : undefined} />
   <span class="nav-card__footer">
+    {icon && <PixelIcon name={icon} />}
     <span class="nav-card__title" data-cms={cms ? cms + ".title" : undefined}>{title}</span>
   </span>
 </a>

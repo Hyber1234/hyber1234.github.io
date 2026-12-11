@@ -49,12 +49,15 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     const w = card.clientWidth, h = card.clientHeight;
     if (!w || !h) return;
     const b = JSON.parse(cardWorld.dataset.bounds || JSON.stringify(bounds));
-    // fill the card (a little larger than "cover") and drift across the overflow
-    cardZ = Math.max(w / b.w, h / b.h) * 1.35;
-    const ox = -b.x * cardZ, oy = -b.y * cardZ;
+    // zoomed out: the whole canvas with breathing room (big canvases stop at ~half of "cover"), centred on an axis that fits,
+    // drifting across the axis that overflows
+    const cover = Math.max(w / b.w, h / b.h), contain = Math.min(w / b.w, h / b.h);
+    cardZ = Math.max(contain * 0.75, cover * 0.45);
+    const sw = b.w * cardZ, sh = b.h * cardZ;
+    const ox = -b.x * cardZ + (sw < w ? (w - sw) / 2 : 0), oy = -b.y * cardZ + (sh < h ? (h - sh) / 2 : 0);
     cardWorld.style.transform = `translate(${ox}px, ${oy}px) scale(${cardZ})`;
-    drift.style.setProperty('--dx', `${Math.min(0, w - b.w * cardZ).toFixed(1)}px`);
-    drift.style.setProperty('--dy', `${Math.min(0, h - b.h * cardZ).toFixed(1)}px`);
+    drift.style.setProperty('--dx', `${Math.min(0, w - sw).toFixed(1)}px`);
+    drift.style.setProperty('--dy', `${Math.min(0, h - sh).toFixed(1)}px`);
   };
   layoutCard();
   if (card) new ResizeObserver(layoutCard).observe(card);

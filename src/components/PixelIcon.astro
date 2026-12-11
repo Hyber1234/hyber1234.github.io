@@ -1,0 +1,56 @@
+---
+/** 12×12 duotone pixel icon: "a" cells use --pa, "b" cells use --pb (white until the card is hovered) */
+const ICONS: Record<string, string[]> = {
+  flask: [
+    '...aaaaaa...',
+    '....a..a....',
+    '....a..a....',
+    '....a..a....',
+    '...a....a...',
+    '..a......a..',
+    '..abbbbbba..',
+    '.abbbbbbbba.',
+    '.abbabbbbba.',
+    '.abbbbbabba.',
+    '.abbbbbbbba.',
+    '..aaaaaaaa..',
+  ],
+  folder: [
+    '............',
+    '.aaaa.......',
+    '.abbaa......',
+    '.abbbaaaaaa.',
+    '.abbbbbbbba.',
+    '.aaaaaaaaaa.',
+    '.abbbbbbbba.',
+    '.abbbbbbbba.',
+    '.abbbbbbbba.',
+    '.abbbbbbbba.',
+    '.aaaaaaaaaa.',
+    '............',
+  ],
+  person: [
+    '....aaaa....',
+    '...abbbba...',
+    '...abbbba...',
+    '...abbbba...',
+    '....aaaa....',
+    '............',
+    '..aaaaaaaa..',
+    '.abbbbbbbba.',
+    '.abbbbbbbba.',
+    '.abbbbbbbba.',
+    '.aaaaaaaaaa.',
+    '............',
+  ],
+};
+interface Props { name: keyof typeof ICONS | string; class?: string }
+const { name, class: cls } = Astro.props;
+const rows = ICONS[name] ?? [];
+const cells: { x: number; y: number; t: string }[] = [];
+rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === 'a' || c === 'b') cells.push({ x, y, t: c }); }));
+---
+<svg class:list={['px-icon', cls]} viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+  <g class="px-b">{cells.filter((c) => c.t === 'b').map((c) => <rect x={c.x} y={c.y} width="1" height="1" />)}</g>
+  <g class="px-a">{cells.filter((c) => c.t === 'a').map((c) => <rect x={c.x} y={c.y} width="1" height="1" />)}</g>
+</svg>

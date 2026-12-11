@@ -1736,3 +1736,21 @@ html.view-lab .cms-edit-chip { display: none; }
 .survival__logo.is-frozen { color: #a6e8ff; }
 /* a chest pick: gold title */
 .survival__levelup.is-chest .survival__lvtitle { color: #ffd84a; text-shadow: 0 0 16px rgb(255 216 74 / 0.55); }
+
+/* ---- home card pixel icons: duotone white, coloured per card on hover ---- */
+:is(.nav-card__footer, .lab-card__footer) { display: flex; align-items: center; gap: 0.5em; }
+.px-icon { flex: none; width: clamp(20px, 1.15vw, 38px); height: auto; image-rendering: pixelated; }
+.px-icon .px-a { fill: var(--pa, #fff); transition: fill 0.35s ease; }
+.px-icon .px-b { fill: var(--pb, rgb(255 255 255 / 0.32)); transition: fill 0.35s ease; }
+.tone-lab { --ic: #4ff08f; --ic2: #1d7a46; }
+.tone-projects { --ic: #50e6ff; --ic2: #1b6f86; }
+.tone-about { --ic: #b77dff; --ic2: #5a2ea2; }
+@media (hover: hover) {
+  :is(.tone-lab, .tone-projects, .tone-about):is(:hover, :focus-visible) { --pa: var(--ic); --pb: var(--ic2); }
+}
+@media (max-width: 639px) { .px-icon { width: clamp(16px, 4.2vw, 22px); } }
+
+/* Lab card: a dimmed miniature that lights up on hover */
+.lab-card__drift { opacity: 0.4; transition: opacity 0.5s ease; }
+.lab-card:is(:hover, :focus-visible) .lab-card__drift { opacity: 1; }
+@media (hover: none) { .lab-card__drift { opacity: 0.75; } }
