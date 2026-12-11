@@ -2,8 +2,9 @@
  * Custom cursor (mouse / trackpad only): a white dot that
  * stretches along its direction of travel when it moves fast and rounds back when it
  * slows. It sits exactly on the pointer (no trailing lag); only its shape responds to
- * speed. Over anything interactive the dot morphs into a four-point star (a clip-path
- * polygon with the same vertex count as the dot, so the browser tweens between them).
+ * speed. Over anything interactive it morphs into a ring with a small dot in the middle
+ * (the dot shrinks while a ring grows out of its edge). It blends by difference, so it is
+ * white on dark backgrounds and dark on light ones.
  */
 /** hook used by the survival game to resist / pin the cursor; null restores normal tracking */
 export let setCursorResist: (fn: ((x: number, y: number) => { dx: number; dy: number }) | null) => void = () => {};
@@ -15,6 +16,7 @@ export function initCursor() {
   dot.setAttribute('aria-hidden', 'true');
   const shape = document.createElement('div');
   shape.className = 'cursor__shape';
+  shape.innerHTML = '<span class="cursor__ring"></span><span class="cursor__dot"></span>';
   dot.append(shape);
   document.body.append(dot);
   const html = document.documentElement;
@@ -39,7 +41,7 @@ export function initCursor() {
     const r = resist ? resist(x, y) : null;
     const rx = x + (r?.dx ?? 0), ry = y + (r?.dy ?? 0);
     dot.style.transform = `translate3d(${rx}px, ${ry}px, 0)`;
-    // stretch along the direction of travel without turning the shape itself (the star stays upright)
+    // stretch along the direction of travel without turning the shape itself
     shape.style.transform = s > 0.002 ? `rotate(${angle}rad) scale(${1 + s}, ${1 / (1 + s * 0.45)}) rotate(${-angle}rad)` : '';
     raf = speed > 0.05 || resist ? requestAnimationFrame(frame) : 0;
   };
@@ -50,24 +52,35 @@ export function initCursor() {
     if (!html.classList.contains('has-cursor')) { html.classList.add('has-cursor'); px = e.clientX; py = e.clientY; }
     x = e.clientX; y = e.clientY; moved = true;
     dot.classList.add('is-on');
+    classify(document.elementFromPoint(x, y));
     kick();
   }, { passive: true });
-  // a star over anything you can click (delegated, so elements added later count too);
-  // the game areas keep their own cursor (a bigger dot): the card game's charge ring and the
-  // survival flail are drawn around the exact pointer position
+  // ring + dot over anything you can click: links, buttons, cards, every image that opens in
+  // the viewer, carousel slides … The game areas keep their own cursor (a bigger dot: in
+  // survival mode it is the weapon, and its size is its hit area).
   const INTERACTIVE = [
     'a[href]', 'button:not(:disabled)', 'summary', 'select', 'label[for]',
     'input:is([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])',
     '[role="button"]', '[role="link"]', '[role="tab"]', '[role="menuitem"]', '[role="option"]', '[role="checkbox"]', '[role="switch"]',
-    '[onclick]', '[data-zoom]', '[data-lightbox]', '.heart', '.pcard', '.nav-card', '.lab-card', '.email', '.mockups',
+    '[onclick]', '[data-zoom]', '[data-zoomable]', '[data-lightbox]', '.heart', '.pcard', '.nav-card', '.lab-card', '.email',
+    '.mockups', '.mockups__item', '.blk-car__slide', '.blk-split__media img', '.blk-split__media video', '.lightbox__img', '.lab__viewport img',
   ].join(', ');
   const GAME = '.playground, .survival__stage';
-  document.addEventListener('pointerover', (e) => {
-    const t = e.target as Element | null;
+  let lastEl: Element | null = null;
+  const classify = (t: Element | null) => {
+    if (t === lastEl) return;
+    lastEl = t;
     const game = !!t?.closest?.(GAME) && !t?.closest?.('button, a[href]');
     dot.classList.toggle('is-game', game);
     dot.classList.toggle('is-link', !game && !!t?.closest?.(INTERACTIVE));
-  }, { passive: true });
+  };
+  // what's under the cursor: the element itself (never just its container), re-checked as the
+  // pointer moves and a few times a second while it rests, so content that slides underneath a
+  // still cursor (the drifting carousel, a view opening) is picked up too
+  const probe = () => { if (x >= 0 && dot.classList.contains('is-on')) classify(document.elementFromPoint(x, y)); };
+  document.addEventListener('pointerover', () => probe(), { passive: true });
+  window.addEventListener('scroll', () => probe(), { passive: true, capture: true });
+  setInterval(probe, 160);
   html.addEventListener('pointerleave', () => dot.classList.remove('is-on'));
   window.addEventListener('blur', () => dot.classList.remove('is-on'));
 }
