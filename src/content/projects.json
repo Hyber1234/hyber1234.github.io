@@ -329,13 +329,14 @@
         "source": "upload",
         "url": "/media/1102-9oqzi.mp4",
         "poster": "",
-        "aspect": "16:9",
+        "aspect": "true",
         "autoplay": false,
-        "loop": false,
-        "controls": true
+        "loop": true,
+        "controls": true,
+        "full": true
       }
     ],
-    "updated": "2026-12-11T12:29:49.769Z",
+    "updated": "2026-12-11T12:38:19.172Z",
     "logo": "/media/hypetally-logo.svg",
     "logoPosition": "left",
     "logoSize": "m"
