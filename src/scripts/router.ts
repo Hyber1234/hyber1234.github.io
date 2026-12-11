@@ -66,6 +66,7 @@ export function initRouter() {
 
   let current: View = parse(new URL(location.href)) ?? { kind: 'home' };
 
+  let baseAccent: string | undefined;
   const setChrome = (v: View) => {
     html.classList.toggle('view-open', v.kind !== 'home');
     for (const k of ['projects', 'about', 'project', 'lab']) html.classList.toggle(`view-${k}`, v.kind === k);
@@ -79,6 +80,9 @@ export function initRouter() {
     const bg = v.kind === 'project' ? document.querySelector<HTMLElement>(`.pp[data-slug="${CSS.escape(v.slug)}"]`)?.dataset.bg : '';
     const detail = bg ? bg.split(',') : null;
     (window as unknown as { __bgPalette?: string[] | null }).__bgPalette = detail; // for a background that starts later
+    // the accent follows the project's main colour (the middle one of its five)
+    baseAccent ??= getComputedStyle(html).getPropertyValue('--accent').trim() || '#50ecff';
+    html.style.setProperty('--accent', detail ? detail[2] : baseAccent);
     window.dispatchEvent(new CustomEvent('bgpalette', { detail }));
     window.dispatchEvent(new CustomEvent('viewchange', { detail: v }));
   };

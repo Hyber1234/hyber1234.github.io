@@ -235,6 +235,8 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     const r = h.getBoundingClientRect();
     Object.assign(logo.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
   };
+  /** re-set the board's transform so the browser paints it (it sometimes skips a board that was hidden) */
+  const repaint = () => { world.style.transform = 'none'; void world.offsetWidth; apply(); };
   const playVideos = (on: boolean) => world.querySelectorAll('video').forEach((v) => (on ? v.play().catch(() => {}) : v.pause()));
   let anims: Animation[] = [];
   const settle = () => { anims.forEach((a) => a.cancel()); anims = []; };
@@ -263,10 +265,11 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
         panel.animate([{ clipPath: g.clip }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: DUR, easing: EASE }),
         world.animate([{ transform: `translate(${g.origin.left}px, ${g.origin.top}px) scale(${cardZ})` }, { transform: end }], { duration: DUR, easing: EASE }),
       ];
-      anims[0].finished.then(() => { panel.classList.remove('is-animating'); card!.style.visibility = ''; settle(); upgrade(); }).catch(() => {});
+      anims[0].finished.then(() => { panel.classList.remove('is-animating'); card!.style.visibility = ''; settle(); repaint(); upgrade(); }).catch(() => {});
     } else {
       anims = [panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduce ? 1 : 320, easing: 'ease' })];
-      setTimeout(upgrade, 350);
+      requestAnimationFrame(repaint);
+      setTimeout(() => { repaint(); upgrade(); }, 350);
     }
     playVideos(true);
     requestAnimationFrame(() => panel.querySelector<HTMLElement>('.lab__close')?.focus({ preventScroll: true }));
