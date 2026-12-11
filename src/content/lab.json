@@ -1,4 +1,16 @@
 {
-  "updated": "2026-12-11T00:55:06.818Z",
-  "items": []
+  "updated": "2026-12-11T00:58:37.026Z",
+  "items": [
+    {
+      "id": "jw8ihe0",
+      "kind": "video",
+      "x": 205,
+      "y": 184,
+      "w": 640,
+      "h": 640,
+      "src": "/media/lab/logo-v9-b-smooth-jw8ihe0.mp4",
+      "poster": "/media/lab/logo-v9-b-smooth-jw8ihe0-poster.webp",
+      "radius": 16
+    }
+  ]
 }
