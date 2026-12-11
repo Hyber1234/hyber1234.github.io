@@ -88,6 +88,7 @@ const cardHover = pp.hover;
       })();
     </script>
     <meta name="description" content={description} />
+    {home.survival && home.recordApi && <meta name="game-record-api" content={home.recordApi} />}
     <link rel="canonical" href={canonical} />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={canonical} />
@@ -128,6 +129,7 @@ const cardHover = pp.hover;
           <section id="playground" class="card playground area-dvd" aria-label="Logo playground: drag and throw the logos">
             <canvas class="playground__fx" aria-hidden="true"></canvas>
             <span class="playground__score" aria-live="polite">000</span>
+            {home.survival && home.recordApi && <span class="playground__record" data-game-record hidden>WR <span data-game-record-n></span></span>}
             <button class="playground__mute" type="button" aria-label="Mute game sounds" aria-pressed="false">
               <span class="playground__mute-on"><Icon name="speaker-high" size={16} /></span>
               <span class="playground__mute-off"><Icon name="speaker-slash" size={16} /></span>

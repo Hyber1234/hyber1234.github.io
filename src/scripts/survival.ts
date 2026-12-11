@@ -3,8 +3,13 @@
  *
  * A separate game instance in a fixed overlay (the small card game is paused meanwhile):
  * zero gravity, ever-growing waves of tougher logos, a boss every 500 points (30 s to beat
- * it), an overflow limit (more than 50 logos → 3 s to clear them), three lives and two
- * charge-up power-ups (blast / extra life).
+ * it), an overflow limit (more than 75 logos → 3 s to clear them), three lives and two
+ * power-ups (spin-to-blast / extra life).
+ *
+ * Combat is a physics flail on the cursor (scripts/flail.ts): swing it around and the ball
+ * smashes logos; damage follows the impact speed and the power built up by spinning. Every
+ * 5 green boosters add another, longer flail. The rainbow logo grants 10 s of maximum power:
+ * every hit explodes, and each flail can also send one directional force wave at a time.
  *
  * Every timer runs on one game clock (`gt`) that only advances while the run is live, so
  * pausing, losing focus or hiding the tab freezes everything exactly where it was.
@@ -18,8 +23,10 @@ import {
 } from './audio';
 import { getKnobs } from './perf';
 import { setCursorResist } from './cursor';
+import { makeFlail, stepFlail, setBallVelocity, moveBall, collideBalls, drawFlail, heatColor, type Flail } from './flail';
+import { gameRecord } from './record';
 
-const { Engine, Bodies, Body, Composite, Mouse, MouseConstraint, Events, Query } = Matter;
+const { Engine, Bodies, Body, Composite, Events } = Matter;
 
 const html = document.documentElement;
 export const isSurvivalOpen = () => html.classList.contains('survival-open');
@@ -38,15 +45,30 @@ const RULES = {
   OVERFLOW_TIME: 3000,
   OVERFLOW_PURGE_TO: 60, // overflow extras cleared before the life loss wipes the rest
   HARD_CAP: 90, // never more bodies than this (performance guard)
-  CHECK_EVERY: 30000, // power-up spawn checks (blast every check, life every 2nd)
+  CHECK_EVERY: 30000, // power-up spawn checks (spin every check, life every 2nd)
   BLAST_CHANCE: 0.3,
   LIFE_CHANCE: 0.1,
   PU_TIME: 5000,
-  BLAST_TIME: 3000,
   PU_MAX_FILL: 1.2, // inner circle may overshoot the threshold by 20 %
   RED_AFTER: 1500, // red hunters only spawn once the score reaches this
-  CLICK_BLAST_MULT: 1.5, // standard blasts are 50 % larger in fullscreen
+  MAX_POWER_TIME: 10000, // rainbow logo: maximum power for 10 s
+  SPIN_TURNS: 1.4, // spin power-up: turns per second the cursor must reach on the ring
+  SPIN_HOLD: 200, // … and keep up for this long (ms)
+  BOOSTS_PER_FLAIL: 5, // every 5 green boosters add a flail
+  MAX_FLAILS: 6,
 };
+/* flail tuning */
+const FLAIL = {
+  LEN: 160, // ≈ 8 cursor widths
+  LEN_STEP: 0.14, // each extra flail is 14 % longer than the one before
+  BALL: 10,
+  DMG: 0.5, // size taken off a basic logo by a moderate hit (impact 20, half power)
+  MIN_IMPACT: 2.5, // px/frame: slower touches are just contact, no damage
+  COOLDOWN: 200, // ms (game time) before the same flail can hurt the same logo again
+  SUB_MS: 1000 / 120, // physics sub-step
+};
+const WAVE = { DUR: 500, HALF: 0.42, BAND: 70, DMG: 0.35, PUSH: 15 };
+const BLAST = { R: 105, DMG: 0.5, PUSH: 12 };
 
 type RGB = [number, number, number];
 const WHITE: RGB = [255, 255, 255];
@@ -94,12 +116,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
   type Boss = { logo: Logo; hp: number; max: number; end: number; index: number; lastFlash: number; lastTick: number; super: boolean };
   type PU = {
-    kind: 'blast' | 'life'; x: number; y: number; R: number; start: number; end: number; dur: number;
+    kind: 'spin' | 'life'; x: number; y: number; R: number; start: number; end: number; dur: number;
     fill: number; holds: Map<number, { x: number; y: number }>; resolved: boolean;
+    // spin: the cursor is held on a circular track while the player spins round it
+    locked: boolean; ang: number | null; omega: number; okSince: number | null; hum: ReturnType<typeof startChargeHum> | null;
   };
+  type Wave = { x: number; y: number; dx: number; dy: number; start: number; reach: number; hit: Set<number>; flail: number };
   type Particle = { x: number; y: number; vx: number; vy: number; life: number; max: number; size: number; color: RGB; glow: boolean };
   type Ring = { x: number; y: number; age: number; radius: number; color: RGB; dur: number; flash: number; width: number; top: boolean; implode?: boolean };
-  type Charge = { x: number; y: number; t0: number; id: number; hum: ReturnType<typeof startChargeHum>; full: boolean };
 
   let width = 0, height = 0;
   let open = false, running = false, paused = false, over = false;
@@ -119,14 +143,19 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   let shoveX = 0, shoveY = 0; // decaying push from red-logo hits on the cursor
   let ptrX = 0, ptrY = 0; // last pointer position in stage coords
   let resistRef: (x: number, y: number) => { dx: number; dy: number } = () => ({ dx: 0, dy: 0 });
-  let frenzyUntil = 0; // rainbow reward: instant max-charge blasts until this game time
+  let frenzyUntil = 0; // rainbow reward: maximum power until this game time
   const dmgMult = () => 1 + 0.5 * boosts;
   const frenzy = () => running && gt < frenzyUntil;
   let checkIndex = 1;
   let nextSpawn = 0;
   let overflowEnd: number | null = null, overflowSec = -1;
-  let charge: Charge | null = null;
-  let tap: { x: number; y: number; cx: number; cy: number; t: number; id: number } | null = null;
+  let flails: Flail[] = [];
+  let waves: Wave[] = [];
+  let anchorX = 0, anchorY = 0; // where the flails hang from (the cursor as shown), stage coords
+  let clientX = -1, clientY = -1; // last pointer position (viewport)
+  let lastHitSound = 0, lastBoomSound = 0;
+  const prof = { engine: 0, flail: 0, draw: 0, frames: 0 };
+  let runToken: Promise<string | null> | null = null;
   const particles: Particle[] = [];
   const rings: Ring[] = [];
   const pending = new Map<Logo, number>();
@@ -149,14 +178,6 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       Bodies.rectangle(width + WALL / 2, height / 2, WALL, height + WALL * 2, o),
     ];
     Composite.add(engine.world, walls);
-  };
-  let mouse: Matter.Mouse, grab: Matter.MouseConstraint;
-  const release = () => {
-    if (!grab?.body) return;
-    (grab as unknown as { body: Matter.Body | null }).body = null;
-    grab.constraint.bodyB = null as unknown as Matter.Body;
-    mouse.button = -1;
-    root.classList.remove('is-grabbing');
   };
 
   /* ======================================================== difficulty */
@@ -200,7 +221,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       density: (opts.boss ? 0.012 : 0.0018) * (purple ? 2 : 1),
       angle: (Math.random() - 0.5) * Math.PI,
     });
-    const tough = opts.boss ? 1 : toughNow() * (purple ? 3 : red ? 3 : opts.minion ? 3 : green || rainbow ? 1.75 : 1);
+    // ambush reds come ten at a time round the player, so each is only half as tough as a lone hunter
+    const tough = opts.boss ? 1 : toughNow() * (purple ? 3 : red ? (opts.swarm ? 1.5 : 3) : opts.minion ? 3 : green || rainbow ? 1.75 : 1);
     const l: Logo = {
       el: e, body, base, hp: 1, w, h, born: gt, tough, golden, goldUntil: gt + GRACE + 5000,
       cruise: opts.boss ? 0.8 : rainbow ? 4.5 : red ? 6.5 : purple ? 0.8 : cruiseNow(), boss: !!opts.boss,
@@ -239,6 +261,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // 1 in 10 red spawns is an ambush: 10 hunters ring the player and pin the cursor
     if (l.red && !swarmCenter && Math.random() < 0.1) startSwarm(l);
   };
+  // the encircling formation sits where the first flail's ball sweeps, so one spin cuts through it
+  const swarmR = () => FLAIL.LEN * 0.85;
   const startSwarm = (first: Logo) => {
     const cx = clamp(ptrX || width / 2, 130, width - 130);
     const cy = clamp(ptrY || height / 2, 130, height - 130);
@@ -253,7 +277,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     }
     ring.forEach((l, i) => {
       const a = (i / ring.length) * Math.PI * 2;
-      Body.setPosition(l.body, { x: cx + Math.cos(a) * 85, y: cy + Math.sin(a) * 85 });
+      Body.setPosition(l.body, { x: cx + Math.cos(a) * swarmR(), y: cy + Math.sin(a) * swarmR() });
       Body.setVelocity(l.body, { x: 0, y: 0 });
       l.el.classList.add('is-spawning');
     });
@@ -263,7 +287,6 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
 
   const removeLogo = (l: Logo) => {
     byBody.delete(l.body.id);
-    if (grab.body === l.body) release();
     Composite.remove(engine.world, l.body);
     l.el.remove();
     pending.delete(l);
@@ -312,7 +335,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       boosts++;
       playLifeGain();
       burst(l.body.position.x, l.body.position.y, 90, LIFE_C, 30);
-      toast(`+50% DAMAGE (x${boosts})`, 'is-good');
+      toast(`+50% FLAIL DAMAGE (x${boosts})`, 'is-good');
+      syncFlails(true);
       updateBuffs();
     }
     if (l.purple) blackHole(l.body.position.x, l.body.position.y);
@@ -323,11 +347,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       if (boss) burst(boss.logo.body.position.x, boss.logo.body.position.y, boss.logo.w, TIER_COLORS[3], 40);
     }
     if (l.rainbow) {
-      frenzyUntil = gt + 5000;
+      frenzyUntil = gt + RULES.MAX_POWER_TIME;
       playChargeFull();
       burst(l.body.position.x, l.body.position.y, 120, TIER_COLORS[3], 40);
-      toast('MAX POWER · 5s', 'is-frenzy');
-      endCharge();
+      toast('MAX POWER · 10s', 'is-frenzy');
     }
   };
   const isSpecial = (l: Logo) => l.boss || l.minion || l.green || l.rainbow || l.red || l.purple || (l.golden && gt < l.goldUntil);
@@ -639,24 +662,33 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const spawnPU = (kind: PU['kind']) => {
     if (pu || over) return; // one slot only, never replaced
     const R = puRadius();
-    const m = R * 2.4;
+    const m = R * 2.6;
     const x = m + Math.random() * Math.max(1, width - 2 * m);
     const y = m + 70 + Math.random() * Math.max(1, height - 2 * m - 70);
-    const dur = kind === 'blast' ? RULES.BLAST_TIME : RULES.PU_TIME;
-    pu = { kind, x, y, R, start: gt, end: gt + dur, dur, fill: 0, holds: new Map(), resolved: false };
+    pu = { kind, x, y, R, start: gt, end: gt + RULES.PU_TIME, dur: RULES.PU_TIME, fill: 0, holds: new Map(), resolved: false, locked: false, ang: null, omega: 0, okSince: null, hum: null };
     playPowerSpawn();
-    toast(kind === 'blast' ? 'BLAST POWER-UP' : 'EXTRA LIFE', kind === 'blast' ? 'is-blast' : 'is-good');
+    toast(kind === 'spin' ? 'SPIN POWER-UP' : 'EXTRA LIFE', kind === 'spin' ? 'is-blast' : 'is-good');
   };
   // the hit area: the outer timer ring (never smaller than a comfortable touch target)
   const puOuter = (p: PU) => p.R * (1 + 0.8 * clamp((p.end - gt) / p.dur, 0, 1));
   const inPU = (x: number, y: number) => !!pu && Math.hypot(x - pu.x, y - pu.y) <= Math.max(puOuter(pu), pu.R * 1.3);
+  // spin power-up: the circular track the cursor is held on
+  const spinTrack = (p: PU) => p.R * 1.35;
+  const spinNeed = () => RULES.SPIN_TURNS * Math.PI * 2; // rad/s
+  const unlockSpin = (p: PU) => {
+    p.locked = false;
+    p.hum?.stop();
+    p.hum = null;
+    root.classList.remove('is-spinning');
+  };
   const resolvePU = () => {
     const p = pu;
     if (!p || p.resolved) return;
     p.resolved = true;
     pu = null; // slot is free immediately
+    unlockSpin(p);
     if (p.fill >= 1) {
-      if (p.kind === 'blast') powerBlast(p.x, p.y, Math.hypot(width, height)); // whole map
+      if (p.kind === 'spin') powerBlast(p.x, p.y, Math.hypot(width, height)); // whole map
       else { burst(p.x, p.y, p.R * 3, LIFE_C, 60); gainLife(); }
     } else {
       playPowerFail();
@@ -668,14 +700,45 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (over || pu) return; // slot busy → skip entirely
     const lifeDue = k % 2 === 0;
     const lifeOk = lifeDue && lostLife && lives < RULES.LIVES && Math.random() < RULES.LIFE_CHANCE;
-    const blastOk = Math.random() < RULES.BLAST_CHANCE;
+    const spinOk = Math.random() < RULES.BLAST_CHANCE;
     if (lifeOk) spawnPU('life');
-    else if (blastOk) spawnPU('blast');
+    else if (spinOk) spawnPU('spin');
   };
   const stepPU = (dt: number) => {
     const p = pu;
     if (!p) return;
     const s = dt / 1000;
+    if (p.kind === 'spin') {
+      // the cursor gets caught when it touches the ring; from then on only real rotation counts:
+      // the pointer's angle round the centre is tracked and its angular velocity smoothed
+      const rx = ptrX - p.x, ry = ptrY - p.y;
+      if (!p.locked && Math.hypot(anchorX - p.x, anchorY - p.y) <= spinTrack(p) + 16) {
+        p.locked = true;
+        p.ang = null;
+        p.omega = 0; // only spinning on the ring counts, not the approach
+        p.hum = startChargeHum();
+        root.classList.add('is-spinning');
+      }
+      if (p.locked && Math.hypot(rx, ry) > 2) {
+        const a = Math.atan2(ry, rx);
+        if (p.ang !== null && dt > 0) {
+          let da = a - p.ang;
+          if (da > Math.PI) da -= Math.PI * 2;
+          else if (da < -Math.PI) da += Math.PI * 2;
+          const w = da / s; // rad/s
+          p.omega += (w - p.omega) * (1 - Math.exp(-dt / 120));
+        }
+        p.ang = a;
+      } else if (p.locked) p.omega *= Math.exp(-dt / 200);
+      p.fill = clamp(Math.abs(p.omega) / spinNeed(), 0, RULES.PU_MAX_FILL);
+      p.hum?.update(Math.min(1, p.fill), p.fill >= 1);
+      if (p.fill >= 1) {
+        if (p.okSince === null) p.okSince = gt;
+        if (gt - p.okSince >= RULES.SPIN_HOLD) { p.fill = 1; resolvePU(); return; }
+      } else p.okSince = null;
+      if (gt >= p.end) resolvePU();
+      return;
+    }
     let holding = false;
     for (const h of p.holds.values()) if (Math.hypot(h.x - p.x, h.y - p.y) <= p.R * 1.15) { holding = true; break; }
     const room = clamp(1 - p.fill / RULES.PU_MAX_FILL, 0, 1);
@@ -685,7 +748,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (gt >= p.end) resolvePU();
   };
   const puClick = () => {
-    if (!pu) return;
+    if (!pu || pu.kind !== 'life') return; // pressing never helps the spin power-up
     const room = clamp(1 - pu.fill / RULES.PU_MAX_FILL, 0, 1);
     pu.fill = clamp(pu.fill + 0.16 * Math.pow(room, 0.6), 0, RULES.PU_MAX_FILL);
   };
@@ -711,40 +774,6 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     }
   };
 
-  /* =========================================================== blasts */
-  const EXPLOSION = { RADIUS: 240 * RULES.CLICK_BLAST_MULT, FORCE: 20, PARTICLES: 34 };
-  const BASE_DMG = 0.4; // size lost at the epicentre of a plain click (double the card game's)
-  // damage multiplier per charge tier: <1 s +25 %, 1 s +75 %, 2 s +150 %, full charge +400 %
-  const TIER_DMG = [1.25, 1.75, 2.5, 5];
-  const explode = (x: number, y: number, power = 0, color: RGB = WHITE, mult = 1) => {
-    const radius = EXPLOSION.RADIUS * (1 + power * 1.3);
-    const force = EXPLOSION.FORCE * (1 + power * 0.6);
-    for (const L of logos) {
-      const body = L.body;
-      let dx = body.position.x - x, dy = body.position.y - y;
-      if (Math.hypot(dx, dy) < 4) { const a = Math.random() * Math.PI * 2; dx = Math.cos(a) * 4; dy = Math.sin(a) * 4; }
-      const d = Math.hypot(dx, dy);
-      if (d > radius) continue;
-      const fall = Math.pow(1 - d / radius, 1.2);
-      const k = fall * force * (isSpecial(L) ? 0.5 : 1);
-      damage(L, fall * BASE_DMG * mult * dmgMult());
-      Body.setVelocity(body, { x: body.velocity.x + (dx / d) * k, y: body.velocity.y + (dy / d) * k });
-      Body.setAngularVelocity(body, body.angularVelocity + (Math.random() - 0.5) * 0.2 * fall * (1 + power));
-    }
-    if (boss) {
-      const b = boss.logo.body;
-      const d = Math.max(0, Math.hypot(b.position.x - x, b.position.y - y) - boss.logo.w * 0.4);
-      if (d < radius) {
-        const fall = Math.pow(1 - d / radius, 1.1);
-        bossDamage(fall * BASE_DMG * mult * dmgMult() * 10);
-        const dx = b.position.x - x, dy = b.position.y - y, dd = Math.hypot(dx, dy) || 1;
-        Body.setVelocity(b, { x: b.velocity.x + (dx / dd) * fall * 2, y: b.velocity.y + (dy / dd) * fall * 2 });
-      }
-    }
-    debris(x, y, Math.round(EXPLOSION.PARTICLES * (1 + power * 2.2) * getKnobs().particles), color, 2 * (1 + power * 0.9), 7 * (1 + power * 0.9), power > 0.3);
-    rings.push({ x, y, age: 0, radius: radius * 0.75, color, dur: 0.55 + power * 0.35, flash: 70 * (1 + power * 1.5), width: 2, top: false });
-    if (power > 0.5) rings.push({ x, y, age: -0.08, radius: radius * 0.5, color, dur: 0.5 + power * 0.3, flash: 0, width: 2, top: false });
-  };
   const debris = (x: number, y: number, n: number, color: RGB, vmin: number, vmax: number, glow = true) => {
     n = Math.min(n, Math.max(0, 700 - particles.length));
     for (let i = 0; i < n; i++) {
@@ -769,33 +798,197 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
   const shake = () => { const c = stage.parentElement!; c.classList.remove('is-shaking'); void c.offsetWidth; c.classList.add('is-shaking'); };
 
-  /* ========================================================= charging */
-  const CHARGE = { MAX: 3, RING: 22, TAP: 0.15 };
-  const tierOf = (s: number) => (s >= CHARGE.MAX ? 3 : s >= 2 ? 2 : s >= 1 ? 1 : 0);
-  const chargeColor = (s: number): RGB => {
-    if (s >= CHARGE.MAX) return TIER_COLORS[3];
-    if (s >= 2) return TIER_COLORS[2];
-    const i = Math.floor(s), t = s - i, a = TIER_COLORS[i], b = TIER_COLORS[i + 1];
-    return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  /* ============================================================ flails */
+  const flailCount = () => Math.min(RULES.MAX_FLAILS, 1 + Math.floor(boosts / RULES.BOOSTS_PER_FLAIL));
+  const flailLen = (i: number) => FLAIL.LEN * Math.pow(1 + FLAIL.LEN_STEP, i);
+  /** add flails up to what the boosters earned (announce = a new one was just won) */
+  const syncFlails = (announce = false) => {
+    while (flails.length < flailCount()) {
+      const i = flails.length;
+      flails.push(makeFlail(i, anchorX, anchorY, flailLen(i), FLAIL.BALL + i * 0.6));
+      if (announce) { toast(`NEW FLAIL! (×${flails.length})`, 'is-frenzy'); burst(anchorX, anchorY, 80, GOLD, 24); }
+    }
   };
-  const heldFor = () => (charge ? (performance.now() - charge.t0) / 1000 : 0);
-  const endCharge = () => {
-    if (!charge) return null;
-    const c = charge;
-    c.hum.stop();
-    charge = null;
-    root.classList.remove('is-charging');
-    grab.collisionFilter.mask = 0xffffffff;
-    return c;
+  // where the flails hang from: the cursor as the player sees it (red hunters and the spin
+  // ring can move it off the raw pointer), in stage coordinates
+  const updateAnchor = () => {
+    if (clientX < 0) { anchorX = width / 2; anchorY = height / 2; return; }
+    const p0 = toStage(clientX, clientY);
+    ptrX = clamp(p0.x, 0, width); ptrY = clamp(p0.y, 0, height);
+    const o = resistRef(clientX, clientY);
+    const p = toStage(clientX + o.dx, clientY + o.dy);
+    anchorX = p.x; anchorY = p.y;
   };
-  const fireCharge = () => {
-    const s = Math.min(heldFor(), CHARGE.MAX);
-    const c = endCharge();
-    if (!c || !running) return;
-    if (s < CHARGE.TAP) { explode(c.x, c.y, 0, WHITE); playBoom(0); return; }
-    const tier = tierOf(s);
-    explode(c.x, c.y, s / CHARGE.MAX, TIER_COLORS[tier], TIER_DMG[tier]);
-    playBoom(tier);
+  const hitSound = (impact: number) => {
+    const now = performance.now();
+    if (now - lastHitSound < 35) return;
+    lastHitSound = now;
+    playHit(Math.min(1, impact / 40), 0.6);
+  };
+  // maximum power: an explosion on every hit (never limited)
+  const flailBlast = (x: number, y: number) => {
+    const R = BLAST.R * sizeScale() * 1.15;
+    for (const L of logos) {
+      const dx = L.body.position.x - x, dy = L.body.position.y - y, d = Math.hypot(dx, dy) || 1;
+      if (d > R + L.w * 0.5) continue;
+      const fall = clamp(1 - (d - L.w * 0.5) / R, 0, 1);
+      damage(L, fall * BLAST.DMG * dmgMult());
+      const k = fall * BLAST.PUSH * (isSpecial(L) ? 0.5 : 1);
+      Body.setVelocity(L.body, { x: L.body.velocity.x + (dx / d) * k, y: L.body.velocity.y + (dy / d) * k });
+    }
+    if (boss) {
+      const b = boss.logo.body;
+      const d = Math.max(0, Math.hypot(b.position.x - x, b.position.y - y) - boss.logo.w * 0.4);
+      if (d < R) damage(boss.logo, (1 - d / R) * BLAST.DMG * dmgMult() * 0.6);
+    }
+    rings.push({ x, y, age: 0, radius: R, color: TIER_COLORS[3], dur: 0.45, flash: R * 0.9, width: 3, top: false });
+    rings.push({ x, y, age: -0.04, radius: R * 0.6, color: WHITE, dur: 0.35, flash: 0, width: 2, top: false });
+    debris(x, y, Math.round(26 * getKnobs().particles), BLAST_C, 3, 10);
+    const now = performance.now();
+    if (now - lastBoomSound > 70) { lastBoomSound = now; playBoom(2); }
+  };
+  // maximum power: a directional force wave from the impact point along the ball's path
+  const startWave = (f: Flail, x: number, y: number, vx: number, vy: number) => {
+    const sp = Math.hypot(vx, vy) || 1;
+    waves.push({ x, y, dx: vx / sp, dy: vy / sp, start: gt, reach: clamp(sp * 22, 380, 720) * sizeScale(), hit: new Set(), flail: f.idx });
+    f.waveUntil = gt + WAVE.DUR;
+  };
+  const stepWaves = () => {
+    if (!waves.length) return;
+    waves = waves.filter((w) => gt - w.start < WAVE.DUR);
+    for (const w of waves) {
+      const t = (gt - w.start) / WAVE.DUR;
+      const front = w.reach * (1 - Math.pow(1 - t, 2));
+      const targets = boss ? [...logos, boss.logo] : logos;
+      for (const L of targets) {
+        if (w.hit.has(L.body.id)) continue;
+        const rx = L.body.position.x - w.x, ry = L.body.position.y - w.y;
+        const along = rx * w.dx + ry * w.dy;
+        if (along < -L.w * 0.5 || along > front + L.w * 0.5 || along < front - WAVE.BAND - L.w * 0.5) continue;
+        const across = Math.abs(rx * w.dy - ry * w.dx);
+        if (across > Math.max(0, along) * Math.tan(WAVE.HALF) + 24 + L.w * 0.5) continue;
+        w.hit.add(L.body.id);
+        damage(L, WAVE.DMG * dmgMult() * (1 - t * 0.5));
+        // pushed along the wave, with a little spread away from its centre line
+        const side = Math.sign(rx * -w.dy + ry * w.dx) || 0;
+        const k = WAVE.PUSH * (1 - t * 0.6) * (L.boss ? 0.12 : isSpecial(L) ? 0.5 : 1);
+        Body.setVelocity(L.body, {
+          x: L.body.velocity.x + (w.dx + -w.dy * side * 0.25) * k,
+          y: L.body.velocity.y + (w.dy + w.dx * side * 0.25) * k,
+        });
+        Body.setAngularVelocity(L.body, L.body.angularVelocity + (Math.random() - 0.5) * 0.2);
+      }
+    }
+  };
+  const drawWaves = (g: CanvasRenderingContext2D) => {
+    for (const w of waves) {
+      const t = clamp((gt - w.start) / WAVE.DUR, 0, 1);
+      const front = Math.max(8, w.reach * (1 - Math.pow(1 - t, 2)));
+      const a = Math.atan2(w.dy, w.dx);
+      const C = TIER_COLORS[3];
+      g.save();
+      // translucent wedge behind the front, then the bright crest
+      const gr = g.createRadialGradient(w.x, w.y, Math.max(0, front - WAVE.BAND), w.x, w.y, front);
+      gr.addColorStop(0, rgba(C, 0));
+      gr.addColorStop(1, rgba(C, 0.22 * (1 - t)));
+      g.fillStyle = gr;
+      g.beginPath(); g.moveTo(w.x, w.y); g.arc(w.x, w.y, front, a - WAVE.HALF, a + WAVE.HALF); g.closePath(); g.fill();
+      g.lineCap = 'round';
+      g.strokeStyle = rgba(C, 0.85 * (1 - t));
+      g.lineWidth = 6 * (1 - t) + 1;
+      g.beginPath(); g.arc(w.x, w.y, front, a - WAVE.HALF, a + WAVE.HALF); g.stroke();
+      g.strokeStyle = rgba(WHITE, 0.7 * (1 - t));
+      g.lineWidth = 2 * (1 - t) + 0.5;
+      g.beginPath(); g.arc(w.x, w.y, front - 5, a - WAVE.HALF * 0.85, a + WAVE.HALF * 0.85); g.stroke();
+      g.restore();
+    }
+  };
+  /** ball vs logo along the ball's path this sub-step: push, bounce, damage */
+  const ballHits = (f: Flail, x0: number, y0: number) => {
+    const b = f.n;
+    const x1 = f.x[b], y1 = f.y[b];
+    const sx = x1 - x0, sy = y1 - y0, sl = sx * sx + sy * sy;
+    const targets = boss ? [...logos, boss.logo] : logos;
+    for (const L of targets) {
+      const c = L.body.position;
+      const r = L.w * 0.5 + f.ballR;
+      // quick reject on the bounding box of the swept segment
+      if (c.x < Math.min(x0, x1) - r || c.x > Math.max(x0, x1) + r || c.y < Math.min(y0, y1) - r || c.y > Math.max(y0, y1) + r) continue;
+      const t = sl > 0 ? clamp(((c.x - x0) * sx + (c.y - y0) * sy) / sl, 0, 1) : 1;
+      const qx = x0 + sx * t, qy = y0 + sy * t;
+      let nx = c.x - qx, ny = c.y - qy;
+      const d = Math.hypot(nx, ny);
+      if (d >= r) continue;
+      if (d < 0.001) { nx = sx || 1; ny = sy; } // dead centre: along the path
+      const nl = Math.hypot(nx, ny);
+      nx /= nl; ny /= nl;
+      const lv = L.body.velocity;
+      const impact = (f.vx - lv.x) * nx + (f.vy - lv.y) * ny; // closing speed, px per 60 Hz frame
+      // put the ball back on the logo's surface where it touched
+      moveBall(f, c.x - nx * r - x1, c.y - ny * r - y1);
+      if (impact <= 0) continue;
+      // momentum: the light logo is knocked away, the heavy ball keeps most of its speed
+      const give = L.boss ? 0.07 : isSpecial(L) ? 0.55 : 0.95;
+      Body.setVelocity(L.body, { x: lv.x + nx * impact * give, y: lv.y + ny * impact * give });
+      Body.setAngularVelocity(L.body, L.body.angularVelocity + (nx * f.vy - ny * f.vx) * 0.0015);
+      // how much of its closing speed the heavy ball gives up: little, so a swing carries on through
+      // a crowd (and round an ambush ring, hitting each red in turn) instead of stopping at the first
+      const keep = L.boss ? 1.5 : L.swarm ? 0.08 : isSpecial(L) ? 0.35 : 0.25;
+      setBallVelocity(f, f.vx - nx * impact * keep, f.vy - ny * impact * keep);
+      if (impact < FLAIL.MIN_IMPACT) continue;
+      const last = f.hits.get(L.body.id);
+      if (last !== undefined && gt - last < FLAIL.COOLDOWN) continue; // continuous contact ≠ new hits
+      f.hits.set(L.body.id, gt);
+      const hx = c.x - nx * L.w * 0.5, hy = c.y - ny * L.w * 0.5;
+      const dmg = FLAIL.DMG * Math.pow(impact / 20, 1.3) * (0.6 + 0.8 * f.power) * dmgMult();
+      damage(L, dmg);
+      hitSound(impact);
+      if (impact > 14) debris(hx, hy, Math.round(Math.min(14, impact / 3) * getKnobs().particles), heatColor(f.power), 1.5, 4 + impact * 0.15);
+      if (frenzy()) {
+        flailBlast(hx, hy); // every max-power hit explodes …
+        if (gt >= f.waveUntil) startWave(f, hx, hy, f.vx + nx * impact * keep, f.vy + ny * impact * keep); // … and one wave per flail at a time
+      }
+    }
+  };
+  const stepFlails = (dt: number) => {
+    syncFlails();
+    const ax0 = anchorX, ay0 = anchorY;
+    updateAnchor();
+    const n = clamp(Math.ceil(dt / FLAIL.SUB_MS), 1, 4), h = dt / n;
+    for (let s = 1; s <= n; s++) {
+      // the anchor glides through the frame so a fast spin stays a circle, not a polygon
+      const ax = lerp(ax0, anchorX, s / n), ay = lerp(ay0, anchorY, s / n);
+      for (const f of flails) {
+        const b = f.n, bx = f.x[b], by = f.y[b];
+        stepFlail(f, ax, ay, h);
+        if (running) ballHits(f, bx, by);
+      }
+      for (let i = 0; i < flails.length; i++) for (let j = i + 1; j < flails.length; j++) collideBalls(flails[i], flails[j]);
+    }
+    const k = dt / 16.67;
+    const parts = getKnobs().particles;
+    for (const f of flails) {
+      // power: the ball's speed, smoothed (rises quicker than it falls)
+      const target = clamp((f.speed - 7) / 32, 0, 1);
+      f.power += (target - f.power) * (1 - Math.pow(target > f.power ? 0.86 : 0.95, k));
+      const b = f.n;
+      f.trail.push(f.x[b], f.y[b]);
+      if (f.trail.length > 24) f.trail.splice(0, f.trail.length - 24);
+      // flames off a ball near full power
+      if ((f.power > 0.45 || frenzy()) && particles.length < 600) {
+        const m = Math.round(((Math.max(f.power, frenzy() ? 0.6 : 0) - 0.45) * 9 + Math.random()) * parts);
+        for (let i = 0; i < m; i++) {
+          const a = Math.random() * Math.PI * 2, v = 0.6 + Math.random() * 1.8, max = 0.22 + Math.random() * 0.3;
+          particles.push({
+            x: f.x[b] + Math.cos(a) * f.ballR * 0.6, y: f.y[b] + Math.sin(a) * f.ballR * 0.6,
+            vx: -f.vx * 0.08 + Math.cos(a) * v, vy: -f.vy * 0.08 + Math.sin(a) * v,
+            life: max, max, size: 1 + Math.random() * 1.8,
+            color: frenzy() && Math.random() < 0.5 ? TIER_COLORS[3] : Math.random() < 0.5 ? [255, 200, 70] : [255, 110, 30], glow: true,
+          });
+        }
+      }
+      if (f.hits.size > 120) for (const [id, t] of f.hits) if (gt - t > FLAIL.COOLDOWN) f.hits.delete(id);
+    }
   };
 
   /* ========================================================== drawing */
@@ -844,8 +1037,67 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       g.fillRect(q.x - s, q.y - s, s * 2, s * 2);
     }
   };
+  // spin power-up: a track the cursor rides on, a speed gauge round it, spinning arrows inside
+  const drawSpin = (g: CanvasRenderingContext2D, p: PU) => {
+    const now = performance.now();
+    const c = BLAST_C;
+    const T = spinTrack(p);
+    const remain = clamp((p.end - gt) / p.dur, 0, 1);
+    const prog = clamp(p.fill, 0, 1);
+    const pulse = 0.5 + 0.5 * Math.sin(now / 90);
+    g.save();
+    g.beginPath(); g.arc(p.x, p.y, T + 26, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(5,10,12,0.5)'; g.fill();
+    // the track: a broad band with dashes that run with the player's spin
+    g.lineCap = 'round';
+    g.strokeStyle = rgba(c, p.locked ? 0.28 : 0.16);
+    g.lineWidth = 16;
+    g.beginPath(); g.arc(p.x, p.y, T, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([4, 12]);
+    g.lineDashOffset = p.locked ? -((p.ang ?? 0) * T) : -now / 40;
+    g.strokeStyle = rgba(WHITE, p.locked ? 0.75 : 0.45);
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(p.x, p.y, T, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([]);
+    // speed gauge: fills as the spin approaches the required speed, white-hot at the top
+    const gc = prog >= 1 ? WHITE : heatColor(prog);
+    g.shadowColor = rgba(gc, 0.9); g.shadowBlur = 6 + prog * 16;
+    g.strokeStyle = rgba(gc, 0.95);
+    g.lineWidth = 5;
+    g.beginPath(); g.arc(p.x, p.y, T + 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.002, prog)); g.stroke();
+    g.shadowBlur = 0;
+    // required-speed mark at the top of the gauge
+    g.strokeStyle = rgba(WHITE, 0.9); g.lineWidth = 2;
+    g.beginPath(); g.moveTo(p.x, p.y - T - 9); g.lineTo(p.x, p.y - T - 21); g.stroke();
+    // time left (thin outer arc)
+    g.strokeStyle = rgba(WHITE, 0.4); g.lineWidth = 2;
+    g.beginPath(); g.arc(p.x, p.y, T + 23, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remain); g.stroke();
+    // centre: two curved arrows turning with the measured spin
+    const spin = p.locked ? (p.ang ?? 0) : now / 600;
+    const ir = p.R * 0.5;
+    g.strokeStyle = rgba(c, 0.95); g.fillStyle = rgba(c, 0.95); g.lineWidth = 3;
+    for (let k = 0; k < 2; k++) {
+      const a0 = spin + k * Math.PI, a1 = a0 + Math.PI * 0.7;
+      g.beginPath(); g.arc(p.x, p.y, ir, a0, a1); g.stroke();
+      const hx = p.x + Math.cos(a1) * ir, hy = p.y + Math.sin(a1) * ir, ta = a1 + Math.PI / 2;
+      g.beginPath();
+      g.moveTo(hx + Math.cos(ta) * 7, hy + Math.sin(ta) * 7);
+      g.lineTo(hx + Math.cos(ta + 2.4) * 6, hy + Math.sin(ta + 2.4) * 6);
+      g.lineTo(hx + Math.cos(ta - 2.4) * 6, hy + Math.sin(ta - 2.4) * 6);
+      g.closePath(); g.fill();
+    }
+    g.font = '10px "Press Start 2P", monospace';
+    g.textAlign = 'center';
+    g.fillStyle = rgba(c, 1);
+    g.fillText(p.locked ? 'SPIN IT!' : 'SPIN BLAST', p.x, p.y - T - 32);
+    g.fillStyle = '#fff';
+    g.fillText(p.locked ? `${Math.round(prog * 100)}%` : `${Math.max(0, (p.end - gt) / 1000).toFixed(1)}`, p.x, p.y + T + 44);
+    if (!p.locked) { g.fillStyle = rgba(WHITE, 0.55 + pulse * 0.3); g.fillText('TOUCH THE RING', p.x, p.y + T + 60); }
+    g.restore();
+  };
   const drawPU = (g: CanvasRenderingContext2D, p: PU) => {
-    const c = p.kind === 'blast' ? BLAST_C : LIFE_C;
+    if (p.kind === 'spin') { drawSpin(g, p); return; }
+    const c = LIFE_C;
     const remain = clamp((p.end - gt) / p.dur, 0, 1);
     const outer = puOuter(p);
     const charged = p.fill >= 1;
@@ -877,7 +1129,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       g.fill();
     }
     // threshold (target) outline
-    g.setLineDash(p.kind === 'blast' ? [6, 5] : []);
+    g.setLineDash([]);
     g.beginPath();
     g.arc(p.x, p.y, p.R, 0, Math.PI * 2);
     g.strokeStyle = charged ? rgba(WHITE, 0.95) : rgba(WHITE, 0.5);
@@ -890,15 +1142,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     g.lineWidth = 3;
     g.lineCap = 'round';
     const s = p.R * 0.38;
-    if (p.kind === 'blast') {
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 + performance.now() / 900;
-        g.beginPath();
-        g.moveTo(p.x + Math.cos(a) * s * 0.35, p.y + Math.sin(a) * s * 0.35);
-        g.lineTo(p.x + Math.cos(a) * s * (i % 2 ? 0.8 : 1.1), p.y + Math.sin(a) * s * (i % 2 ? 0.8 : 1.1));
-        g.stroke();
-      }
-    } else {
+    {
       g.beginPath();
       g.moveTo(p.x, p.y + s * 0.9);
       g.bezierCurveTo(p.x - s * 1.4, p.y - s * 0.1, p.x - s * 0.6, p.y - s * 1.2, p.x, p.y - s * 0.4);
@@ -909,7 +1153,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     g.font = '10px "Press Start 2P", monospace';
     g.textAlign = 'center';
     g.fillStyle = rgba(c, 1);
-    g.fillText(p.kind === 'blast' ? 'BLAST' : '+1 LIFE', p.x, p.y - outer - 16);
+    g.fillText('+1 LIFE', p.x, p.y - outer - 16);
     g.fillStyle = '#fff';
     g.fillText(`${Math.max(0, (p.end - gt) / 1000).toFixed(1)}`, p.x, p.y + outer + 24);
     if (charged) {
@@ -922,7 +1166,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     sizeCanvas(fxTop, ctxTop);
     const g = ctxTop;
     if (topDrawn) g.clearRect(0, 0, width, height);
-    topDrawn = !!pu || !!charge || holes.length > 0 || shielded() || rings.some((r) => r.top);
+    topDrawn = !!pu || (running && flails.length > 0) || waves.length > 0 || holes.length > 0 || shielded() || rings.some((r) => r.top);
     // ages for all rings advance here (once per frame)
     for (let i = rings.length - 1; i >= 0; i--) {
       const r = rings[i];
@@ -933,24 +1177,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (holes.length) drawHoles(g);
     if (shielded()) drawShield(g);
     if (pu) drawPU(g, pu);
-    if (charge) {
-      const s = Math.min(heldFor(), CHARGE.MAX);
-      const p = s / CHARGE.MAX, full = s >= CHARGE.MAX;
-      if (full && !charge.full) { charge.full = true; playChargeFull(); }
-      charge.hum.update(p, full);
-      const c = chargeColor(s);
-      // centred exactly on the pointer; the excitement shows in the ring's radius, not its position
-      const { x, y } = charge;
-      const r = CHARGE.RING + (full ? Math.sin(performance.now() / 40) * 1.5 : (Math.random() - 0.5) * p * p * 2);
-      g.save();
-      g.lineCap = 'round';
-      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
-      g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 3; g.stroke();
-      g.shadowColor = rgba(c, 0.9); g.shadowBlur = 6 + p * 14;
-      g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.001, p));
-      g.strokeStyle = rgba(c, 0.95); g.lineWidth = 3 + p * 1.5; g.stroke();
-      g.restore();
-    }
+    if (waves.length) drawWaves(g);
+    const now = performance.now();
+    if (running) for (let i = flails.length - 1; i >= 0; i--) drawFlail(g, flails[i], frenzy(), now);
   };
 
   /* ============================================================== HUD */
@@ -958,7 +1187,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const setText = (key: string, e: HTMLElement, v: string) => { if (hudCache[key] !== v) { hudCache[key] = v; e.textContent = v; } };
   const updateBuffs = () => {
     el.boost.hidden = boosts === 0;
-    el.boost.textContent = `DMG +${boosts * 50}%`;
+    const toNext = flailCount() < RULES.MAX_FLAILS ? ` · ${boosts % RULES.BOOSTS_PER_FLAIL}/${RULES.BOOSTS_PER_FLAIL}` : '';
+    el.boost.textContent = `DMG +${boosts * 50}%${toNext}`;
+    el.flails.hidden = flailCount() < 2;
+    el.flails.textContent = `FLAILS ×${flailCount()}`;
     el.frenzy.hidden = !frenzy();
   };
   // 5 pips per super-boss cycle: each spawned boss fills one; the next pip fills with score progress
@@ -978,6 +1210,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
   const updateHud = () => {
     updateTrack();
+    { const r = gameRecord.get(); el.record.classList.toggle('is-beaten', r !== null && score > r); }
     if (frenzy()) setText('fz', el.frenzy, `MAX POWER ${((frenzyUntil - gt) / 1000).toFixed(1)}s`);
     setText('score', el.score, String(score).padStart(5, '0'));
     const n = logos.length;
@@ -1010,7 +1243,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       let sp = Math.hypot(vx, vy);
       if (sp > MAX_SPEED) { vx = (vx / sp) * MAX_SPEED; vy = (vy / sp) * MAX_SPEED; sp = MAX_SPEED; Body.setVelocity(body, { x: vx, y: vy }); }
       // keep floating: anything slower than its cruise speed is eased back up
-      if (body !== grab.body && sp < l.cruise) {
+      if (sp < l.cruise) {
         if (sp < 0.05) { const a = Math.random() * Math.PI * 2; vx = Math.cos(a) * 0.1; vy = Math.sin(a) * 0.1; sp = 0.1; }
         const k = lerp(sp, l.cruise, 0.04) / sp;
         Body.setVelocity(body, { x: vx * k, y: vy * k });
@@ -1028,12 +1261,19 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     for (const l of logos) {
       if (l.golden && gt > l.goldUntil) { l.golden = false; l.el.classList.remove('is-golden'); }
       // red hunters steer hard toward the pointer
-      if (l.red && l.body !== grab.body && gt - l.born > GRACE) {
+      if (l.red && gt - l.born > GRACE) {
         const dx = ptrX - l.body.position.x, dy = ptrY - l.body.position.y;
         const d = Math.hypot(dx, dy) || 1;
-        const sp = l.swarm && swarmCenter ? 1.2 : 7;
-        const tx = l.swarm && swarmCenter ? (swarmCenter.x + (l.body.position.x - swarmCenter.x) / (Math.hypot(l.body.position.x - swarmCenter.x, l.body.position.y - swarmCenter.y) || 1) * 85 - l.body.position.x) : dx / d * sp;
-        const ty = l.swarm && swarmCenter ? (swarmCenter.y + (l.body.position.y - swarmCenter.y) / (Math.hypot(l.body.position.x - swarmCenter.x, l.body.position.y - swarmCenter.y) || 1) * 85 - l.body.position.y) : dy / d * sp;
+        let tx = dx / d * 7, ty = dy / d * 7;
+        if (l.swarm && swarmCenter) {
+          // hold a slowly turning ring around the trapped player
+          const ox = l.body.position.x - swarmCenter.x, oy = l.body.position.y - swarmCenter.y;
+          const a = Math.atan2(oy, ox) + 0.004;
+          tx = swarmCenter.x + Math.cos(a) * swarmR() - l.body.position.x;
+          ty = swarmCenter.y + Math.sin(a) * swarmR() - l.body.position.y;
+          const m = Math.hypot(tx, ty);
+          if (m > 6) { tx = (tx / m) * 6; ty = (ty / m) * 6; }
+        }
         Body.setVelocity(l.body, { x: lerp(l.body.velocity.x, tx, 0.16), y: lerp(l.body.velocity.y, ty, 0.16) });
         // touching the cursor shoves it (a decaying kick, not a stop)
         if (gt >= l.nextJink) {
@@ -1059,7 +1299,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         });
       }
       // rainbow logos dart off in a new random direction every few hundred ms
-      if (l.rainbow && gt >= l.nextJink && l.body !== grab.body) {
+      if (l.rainbow && gt >= l.nextJink) {
         l.nextJink = gt + 250 + Math.random() * 450;
         const a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 4;
         Body.setVelocity(l.body, { x: Math.cos(a) * v, y: Math.sin(a) * v });
@@ -1103,12 +1343,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     while (gt >= checkIndex * RULES.CHECK_EVERY && !over) { runCheck(checkIndex); checkIndex++; }
   };
 
-  // the stage scales around the ambush centre; matter's mouse is told the inverse scale
+  // the stage scales around the ambush centre
   const applyZoom = () => {
     if (!stage) return;
     if (zoom === 1) { stage.style.transform = ''; stage.style.transformOrigin = ''; }
     else { stage.style.transformOrigin = `${zoomOX}px ${zoomOY}px`; stage.style.transform = `scale(${zoom.toFixed(4)})`; }
-    if (mouse) Mouse.setScale(mouse, { x: 1 / zoom, y: 1 / zoom });
   };
   const toView = (x: number, y: number) => ({ x: zoomOX + (x - zoomOX) * zoom, y: zoomOY + (y - zoomOY) * zoom });
   const toStage = (x: number, y: number) => ({ x: zoomOX + (x - zoomOX) / zoom, y: zoomOY + (y - zoomOY) / zoom });
@@ -1129,7 +1368,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (running) {
       const step = Math.min(dt, 1000 / 60);
       gt += dt;
+      const t0 = performance.now();
       Engine.update(engine, step);
+      const t1 = performance.now();
+      stepFlails(dt);
+      stepWaves();
+      if (import.meta.env.DEV) { prof.engine += t1 - t0; prof.flail += performance.now() - t1; prof.frames++; }
       applyDamage();
       stepGolden();
       stepPU(dt);
@@ -1143,8 +1387,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       updateHud();
     }
     { const target = swarmCenter && running ? 1.3 : 1; if (zoom !== target) { zoom = lerp(zoom, target, 1 - Math.pow(0.9, dt / 16.67)); if (Math.abs(target - zoom) < 0.002) zoom = target; applyZoom(); } }
+    const d0 = performance.now();
     drawLow(dt);
     drawTop(dt);
+    if (import.meta.env.DEV) prof.draw += performance.now() - d0;
     // after game over keep animating only until the last effects have faded
     if (running || lowDrawn || topDrawn || rings.length || zoom !== 1) raf = requestAnimationFrame(tick);
   };
@@ -1153,11 +1399,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   /* ======================================================= lifecycle */
   const clearRun = () => {
     run++;
-    endCharge();
-    tap = null;
-    release();
-    if (pu) pu.resolved = true;
+    if (pu) { pu.resolved = true; unlockSpin(pu); }
     pu = null;
+    waves = [];
     for (const l of logos) removeLogo(l);
     logos = [];
     if (boss) removeLogo(boss.logo);
@@ -1173,6 +1417,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const startRun = () => {
     clearRun();
     gt = 0; score = 0; lives = RULES.LIVES; lostLife = false; kills = 0; boosts = 0; frenzyUntil = 0; holes = []; shoveX = shoveY = 0;
+    updateAnchor();
+    flails = [makeFlail(0, anchorX, anchorY, flailLen(0), FLAIL.BALL)];
+    runToken = gameRecord.startRun(); // ask the record server for a one-time run ticket
     bossCount = 0; nextBossAt = bossThreshold(1); checkIndex = 1; nextSpawn = 1200; swarmCenter = null; zoom = 1; applyZoom(); root.classList.remove('is-trapped');
     over = false; paused = false; running = true;
     for (const k in hudCache) delete hudCache[k];
@@ -1197,12 +1444,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     over = true;
     running = false;
     // cancel everything that could still fire
-    if (pu) pu.resolved = true;
+    if (pu) { pu.resolved = true; unlockSpin(pu); }
     pu = null;
+    waves = [];
     overflowEnd = null;
-    endCharge();
-    tap = null;
-    release();
     pending.clear();
     frenzyUntil = 0;
     holes = [];
@@ -1214,17 +1459,36 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     playGameOver();
     el.overScore.textContent = String(score).padStart(5, '0');
     el.overStats.textContent = `${kills} logos · ${bossCount} boss${bossCount === 1 ? '' : 'es'} · ${Math.floor(gt / 60000)}:${String(Math.floor(gt / 1000) % 60).padStart(2, '0')}`;
+    submitRecord();
     root.classList.add('is-over');
     el.over.hidden = false;
     (el.over.querySelector('button') as HTMLButtonElement | null)?.focus({ preventScroll: true });
   }
+  /* ====================================================== world record */
+  // the HUD shows the record; it lights up once this run's score passes it
+  const showRecord = (n: number | null) => {
+    if (!el.record) return;
+    el.record.hidden = n === null;
+    el.record.classList.toggle('is-beaten', n !== null && score > n);
+    if (n !== null) setText('rec', el.recordN, String(n).padStart(5, '0'));
+  };
+  const submitRecord = async () => {
+    el.newRec.hidden = true;
+    el.best.hidden = true;
+    const id = run;
+    const token = runToken ? await runToken : null;
+    runToken = null; // a ticket is sent once, never again
+    if (!token || score <= 0) return;
+    const res = await gameRecord.submit(token, { score, ms: Math.round(gt), kills, bosses: bossCount });
+    if (id !== run || !res) return;
+    if (res.isNew) { el.newRec.hidden = false; playBossDown(); }
+    else { el.best.hidden = false; el.best.textContent = `WORLD RECORD ${String(res.record).padStart(5, '0')}`; }
+  };
+
   const pause = () => {
     if (!open || paused || over) return;
     paused = true;
-    endCharge(); // a held charge is dropped, not fired
-    tap = null;
     pu?.holds.clear();
-    release();
     cancelAnimationFrame(raf);
     raf = 0;
     el.pause.hidden = false;
@@ -1259,6 +1523,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     html.classList.add('survival-open');
     root.hidden = false;
     setCursorResist((x, y) => resistRef(x, y));
+    gameRecord.poll(true);
     requestFs();
     window.dispatchEvent(new Event('viewchange')); // the card game & other home loops pause
     requestAnimationFrame(() => {
@@ -1279,6 +1544,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     root.classList.remove('is-over');
     html.classList.remove('survival-open');
     setCursorResist(null);
+    gameRecord.poll(false);
     exitFs();
     enteredFs = false;
     window.dispatchEvent(new Event('viewchange')); // home loops resume
@@ -1312,7 +1578,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       <div class="survival__hud">
         <div class="survival__left">
           <span class="survival__score" aria-live="polite">00000</span>
-          <span class="survival__buffs"><span class="survival__boost" hidden></span><span class="survival__frenzy" hidden></span></span>
+          <span class="survival__record" hidden><span class="survival__record-label">WORLD RECORD</span> <span class="survival__record-n">00000</span></span>
+          <span class="survival__buffs"><span class="survival__boost" hidden></span><span class="survival__flails" hidden></span><span class="survival__frenzy" hidden></span></span>
           <span class="survival__lives" role="img">${[0, 1, 2].map(() => `<span class="survival__heart">${heart}</span>`).join('')}</span>
         </div>
         <div class="survival__boss" hidden>
@@ -1349,7 +1616,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         <div class="survival__panel">
           <p class="survival__title">GAME OVER</p>
           <p class="survival__final"></p>
+          <p class="survival__newrec" hidden>NEW WORLD RECORD!</p>
           <p class="survival__stats"></p>
+          <p class="survival__best" hidden></p>
           <div class="survival__actions">
             <button class="survival__action is-primary" type="button" data-act="again">Play Again</button>
             <button class="survival__action" type="button" data-act="home">Back to Homepage</button>
@@ -1358,13 +1627,15 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       </div>`;
     document.body.append(root);
     const q = (s: string) => root.querySelector<HTMLElement>(s)!;
+    queueMicrotask(() => gameRecord.onChange(showRecord));
     stage = q('.survival__stage');
     fxLow = q('.survival__fx--low') as HTMLCanvasElement;
     fxTop = q('.survival__fx--top') as HTMLCanvasElement;
     ctxLow = fxLow.getContext('2d')!;
     ctxTop = fxTop.getContext('2d')!;
     el = {
-      score: q('.survival__score'), boost: q('.survival__boost'), frenzy: q('.survival__frenzy'), lives: q('.survival__lives'), boss: q('.survival__boss'),
+      score: q('.survival__score'), boost: q('.survival__boost'), flails: q('.survival__flails'), frenzy: q('.survival__frenzy'),
+      record: q('.survival__record'), recordN: q('.survival__record-n'), newRec: q('.survival__newrec'), best: q('.survival__best'), lives: q('.survival__lives'), boss: q('.survival__boss'),
       bossName: q('.survival__boss-name'), bossHp: q('.survival__boss-hp'), bossTime: q('.survival__boss-time'),
       bossFill: q('.survival__boss-fill'), bossLabel: q('.survival__boss-label'), track: q('.survival__track'), countWrap: q('.survival__count'), count: q('.survival__count-n'),
       overflow: q('.survival__overflow'), overflowTime: q('.survival__overflow-time'), overflowCount: q('.survival__overflow-count'),
@@ -1372,22 +1643,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       overScore: q('.survival__over .survival__final'), overStats: q('.survival__over .survival__stats'),
     };
 
-    // physics mouse on the stage only (HUD and menus sit outside it)
-    mouse = Mouse.create(stage);
-    const m = mouse as unknown as { mousewheel: EventListener; element: HTMLElement };
-    m.element.removeEventListener('wheel', m.mousewheel);
-    m.element.removeEventListener('mousewheel', m.mousewheel);
-    m.element.removeEventListener('DOMMouseScroll', m.mousewheel);
-    grab = MouseConstraint.create(engine, { mouse, constraint: { stiffness: 0.2, damping: 0.1, render: { visible: false } } });
-    Composite.add(engine.world, grab);
-    Events.on(grab, 'startdrag', (ev) => {
-      const e = ev as unknown as { body: Matter.Body };
-      if (byBody.get(e.body.id)?.boss) { release(); return; } // bosses can't be picked up
-      root.classList.add('is-grabbing');
-    });
-    Events.on(grab, 'enddrag', () => root.classList.remove('is-grabbing'));
-
-    // collisions: hard impacts hurt (thrown logos into the boss included), with soft knocks
+    // collisions: hard impacts hurt (logos knocked into others or the boss included), with soft knocks
     let hitsThisFrame = 0;
     const lastHit = new Map<number, number>();
     Events.on(engine, 'beforeUpdate', () => { hitsThisFrame = 0; });
@@ -1419,12 +1675,19 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // x, y are viewport coords (the overlay sits at 0,0); free movement while paused / over
     const resistAt = (x: number, y: number) => {
       if (!running || paused || over) return { dx: 0, dy: 0 };
+      if (pu?.kind === 'spin' && pu.locked) {
+        // caught by the spin ring: the cursor rides the track at the pointer's angle round its centre
+        const c = toView(pu.x, pu.y);
+        const dx = x - c.x, dy = y - c.y, d = Math.hypot(dx, dy) || 1;
+        const T = spinTrack(pu) * zoom;
+        return { dx: c.x + (dx / d) * T - x, dy: c.y + (dy / d) * T - y };
+      }
       if (swarmCenter) {
         // confined inside the ring: you can move (and get bounced) but not leave it
         const c = toView(swarmCenter.x, swarmCenter.y);
         const dx = x - c.x, dy = y - c.y;
         const d = Math.hypot(dx, dy);
-        const R = 55 * zoom;
+        const R = 70 * zoom; // room to wind up the flail
         let tx = x, ty = y;
         if (d > R) { tx = c.x + (dx / d) * R; ty = c.y + (dy / d) * R; }
         return { dx: tx - x + shoveX * 0.5, dy: ty - y + shoveY * 0.5 };
@@ -1453,87 +1716,33 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     };
     resistRef = resistAt;
     const puPointers = new Set<number>();
-    // capture phase on the root runs before matter's own listeners on the stage
+    // presses only matter for the extra-life power-up (hold it to fill); attacking is all flail
     root.addEventListener('pointerdown', (e) => {
       if (!stage.contains(e.target as Node)) return;
+      clientX = e.clientX; clientY = e.clientY;
+      if (!running || pu?.kind !== 'life') return;
       const { x, y } = local(e.clientX, e.clientY);
-      if (!running) { e.stopPropagation(); return; }
-      if (inPU(x, y)) {
-        e.stopPropagation();
-        e.preventDefault();
-        puPointers.add(e.pointerId);
-        pu!.holds.set(e.pointerId, { x, y });
-        puClick();
-        try { stage.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-      }
+      if (!inPU(x, y)) return;
+      puPointers.add(e.pointerId);
+      pu.holds.set(e.pointerId, { x, y });
+      puClick();
+      try { stage.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     }, { capture: true });
-    const blockIfPU = (cx: number, cy: number, e: Event) => {
-      const { x, y } = local(cx, cy);
-      if (!running || inPU(x, y)) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); }
-    };
-    root.addEventListener('mousedown', (e) => { if (stage.contains(e.target as Node)) blockIfPU(e.clientX, e.clientY, e); }, { capture: true });
-    root.addEventListener('touchstart', (e) => {
-      if (!stage.contains(e.target as Node)) return;
-      const t = e.changedTouches[0];
-      if (t) blockIfPU(t.clientX, t.clientY, e);
-    }, { capture: true, passive: false });
-
-    // standard attack (bubble phase: only reached when the press was not on a power-up)
-    stage.addEventListener('pointerdown', (e) => {
-      if (!running || e.button !== 0 || puPointers.has(e.pointerId)) return;
-      const { x, y } = local(e.clientX, e.clientY);
-      if (frenzy()) { // rainbow reward: every press is an instant full-charge blast
-        release();
-        explode(x, y, 1, TIER_COLORS[3], TIER_DMG[3]);
-        playBoom(3);
-        return;
-      }
-      const bodies = logos.map((l) => l.body);
-      if (boss) bodies.push(boss.logo.body);
-      const hit = Query.point(bodies, { x, y });
-      if (!hit.length || (boss && hit[0] === boss.logo.body)) {
-        endCharge();
-        charge = { x, y, t0: performance.now(), id: e.pointerId, hum: startChargeHum(), full: false };
-        root.classList.add('is-charging');
-        grab.collisionFilter.mask = 0;
-      } else {
-        tap = { x, y, cx: e.clientX, cy: e.clientY, t: performance.now(), id: e.pointerId };
-      }
-    });
     window.addEventListener('pointermove', (e) => {
       if (!open) return;
+      clientX = e.clientX; clientY = e.clientY;
       { const p0 = toStage(e.clientX, e.clientY); ptrX = clamp(p0.x, 0, width); ptrY = clamp(p0.y, 0, height); }
       if (puPointers.has(e.pointerId) && pu) {
         const h = pu.holds.get(e.pointerId);
         if (h) { const p = local(e.clientX, e.clientY); h.x = p.x; h.y = p.y; }
       }
-      if (charge && e.pointerId === charge.id) { const p = local(e.clientX, e.clientY); charge.x = p.x; charge.y = p.y; }
-      if (grab?.body) {
-        const p = local(e.clientX, e.clientY);
-        mouse.position.x = mouse.absolute.x = p.x;
-        mouse.position.y = mouse.absolute.y = p.y;
-      }
     });
     const up = (e: PointerEvent) => {
       if (!open) return;
-      if (puPointers.delete(e.pointerId)) { pu?.holds.delete(e.pointerId); return; } // power-up press: nothing else
-      if (charge && e.pointerId === charge.id) fireCharge();
-      if (tap && tap.id === e.pointerId) {
-        const quick = performance.now() - tap.t < 220;
-        const still = Math.hypot(e.clientX - tap.cx, e.clientY - tap.cy) < 6;
-        if (quick && still && running) { release(); explode(tap.x, tap.y); playBoom(0); }
-        tap = null;
-      }
+      if (puPointers.delete(e.pointerId)) pu?.holds.delete(e.pointerId);
     };
     window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', (e) => {
-      if (!open) return;
-      if (puPointers.delete(e.pointerId)) pu?.holds.delete(e.pointerId);
-      if (charge && e.pointerId === charge.id) endCharge();
-      if (tap?.id === e.pointerId) tap = null;
-    });
-    window.addEventListener('mouseup', () => { if (open) release(); });
-    window.addEventListener('touchend', () => { if (open) release(); });
+    window.addEventListener('pointercancel', up);
 
     /* ---------- HUD buttons & menus ---------- */
     const muteBtn = q('.survival__mute');
@@ -1555,7 +1764,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         else if (act === 'home') closeGame();
       });
     });
-    root.addEventListener('keydown', (e) => {
+    window.addEventListener('keydown', (e) => {
+      if (!open || e.ctrlKey || e.metaKey || e.altKey) return;
       if ((e.key === 'p' || e.key === 'P') && !over) { paused ? resume() : pause(); }
     });
 
@@ -1577,14 +1787,24 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
 
   if (import.meta.env.DEV) {
     (window as unknown as Record<string, unknown>).__survival = {
-      powerUp: (k: 'blast' | 'life' = 'blast') => spawnPU(k),
+      powerUp: (k: 'spin' | 'life' = 'spin') => spawnPU(k),
+      green: (n = 1) => { for (let i = 0; i < n; i++) { const l = makeLogo(randomBase(), width / 2, height / 2); l.green = true; l.born = -GRACE; kill(l); } },
+      die: () => { lives = 1; loseLife('TEST'); },
+      maxPower: () => { frenzyUntil = gt + RULES.MAX_POWER_TIME; },
+      flails: () => flails.map((f) => ({ L: f.L, power: +f.power.toFixed(2), speed: +f.speed.toFixed(1), x: Math.round(f.x[f.n]), y: Math.round(f.y[f.n]), waveUntil: f.waveUntil })),
+      waves: () => waves.length,
+      prof: (reset = false) => { const r = { ...prof }; if (reset) { prof.engine = prof.flail = prof.draw = 0; prof.frames = 0; } return r; },
+      reds: () => logos.filter((l) => l.swarm).map((l) => +l.hp.toFixed(2)),
+      swarmPos: () => (swarmCenter ? toView(swarmCenter.x, swarmCenter.y) : null),
+      puPos: () => (pu ? { ...toView(pu.x, pu.y), T: spinTrack(pu) * zoom } : null),
+      spin: () => (pu ? { locked: pu.locked, omega: +pu.omega.toFixed(2), fill: +pu.fill.toFixed(2) } : null),
       boss: () => { if (!boss) spawnBoss(); },
       superBoss: () => { if (!boss) { bossCount = 4; spawnBoss(); } },
       hole: () => blackHole(width / 2, height / 2),
       swarm: () => { const l = makeLogo(randomBase(), width / 2, height / 2, { red: true }); startSwarm(l); },
       score: (n: number) => { score += n; },
       spawn: (n = 10) => { for (let i = 0; i < n; i++) spawnOne(); },
-      state: () => ({ gt, score, lives, logos: logos.length, boss: boss ? { hp: boss.hp, max: boss.max } : null, pu: pu ? { kind: pu.kind, fill: pu.fill } : null, paused, over }),
+      state: () => ({ gt, score, lives, boosts, logos: logos.length, boss: boss ? { hp: boss.hp, max: boss.max } : null, pu: pu ? { kind: pu.kind, fill: pu.fill } : null, paused, over }),
     };
   }
 }

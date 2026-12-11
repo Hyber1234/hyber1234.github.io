@@ -105,7 +105,7 @@ html:not(.revealed) :is(.card, .socials__link, .socials__stripes, .pcard, [data-
 /* content waits, hidden, until the borders are done */
 html:is(.intro, .drawing) :is(
   .header__deco, .header__nav, .nav-card__cover, .nav-card__footer, .lab-card__view, .lab-card__footer, .mockups__item,
-  .playground__score, .playground__mute, .playground__full, .email, .socials__link > *, .socials__stripes
+  .playground__score, .playground__record, .playground__mute, .playground__full, .email, .socials__link > *, .socials__stripes
 ) { opacity: 0; }
 html:is(.intro, .drawing) .split-char { transform: translateY(115%); }
 
@@ -133,7 +133,7 @@ html.revealing :is(.nav-card__footer, .lab-card__footer) { animation: fade-in 0.
 
 html.revealing :is(
   .header__deco, .header__nav, .nav-card__cover, .lab-card__view, .mockups__item,
-  .playground__score, .playground__mute, .playground__full, .email, .socials__link > *, .socials__stripes
+  .playground__score, .playground__record, .playground__mute, .playground__full, .email, .socials__link > *, .socials__stripes
 ) {
   animation: content-in var(--reveal-content, 800ms) ease-out both;
 }
@@ -964,19 +964,31 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 .pp-hero__text { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .pp-back {
   position: absolute; top: 20px; left: 20px; z-index: 3;
-  width: 48px; height: 48px; border-radius: 50%;
-  display: grid; place-items: center;
-  color: #fff; text-decoration: none;
+  height: 48px; min-width: 48px; padding: 0 14px; border-radius: 999px;
+  display: flex; align-items: center;
+  color: #fff; text-decoration: none; white-space: nowrap;
   background: rgb(0 0 0 / 0.38);
   -webkit-backdrop-filter: blur(14px) saturate(1.1); backdrop-filter: blur(14px) saturate(1.1);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 6px 24px rgb(0 0 0 / 0.25);
-  transition: background 0.25s, transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: background 0.25s, padding 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.pp-back svg { transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.pp-back:hover { background: rgb(0 0 0 / 0.6); transform: scale(1.06); }
-.pp-back:hover svg { transform: translateX(-3px); }
+.pp-back svg { flex: none; transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* hover: the pill grows to the right and says where it goes — the whole collection, not "back" */
+.pp-back__label {
+  display: block; overflow: hidden; max-width: 0; margin-left: 0; opacity: 0;
+  font-size: 14px; font-weight: 500; letter-spacing: -0.01em; line-height: 1.3;
+  padding-bottom: 1px; /* room for descenders (the box clips sideways while it grows) */
+  transform: translateX(-6px);
+  transition: max-width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), margin 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease, transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (hover: hover) {
+  .pp-back:hover { background: rgb(0 0 0 / 0.6); padding-right: 18px; }
+  .pp-back:hover svg { transform: translateX(-2px); }
+  .pp-back:hover .pp-back__label { max-width: 120px; margin-left: 10px; opacity: 1; transform: none; transition-delay: 0s, 0s, 0.08s, 0s; }
+}
+.pp-back:focus-visible .pp-back__label { max-width: 120px; margin-left: 10px; opacity: 1; transform: none; }
 .pp-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-@media (max-width: 639px) { .pp-back { top: 14px; left: 14px; width: 42px; height: 42px; } }
+@media (max-width: 639px) { .pp-back { top: 14px; left: 14px; min-width: 42px; height: 42px; padding: 0 11px; } }
 .pp-title { margin: 0; font-family: var(--font-display); font-size: clamp(52px, 8.5vw, 140px); line-height: 0.92; letter-spacing: -0.057em; }
 .pp-tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 /* tags: the tinted-glass look (they sit on the hero image, so the CSS glass, not the WebGL one) */
@@ -1126,17 +1138,26 @@ html.revealed .pcard.is-rolled .pcard__title .split-char { transform: translateY
 html.has-cursor, html.has-cursor * { cursor: none !important; }
 .cursor {
   position: fixed; left: 0; top: 0; z-index: 10000;
-  width: 20px; height: 20px; margin: -10px 0 0 -10px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.35); /* soft drop shadow, no glow */
+  width: 34px; height: 34px; margin: -17px 0 0 -17px;
   pointer-events: none;
   will-change: transform;
   opacity: 0;
-  transition: opacity 0.2s ease, width 0.2s ease, height 0.2s ease, margin 0.2s ease;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.35)); /* soft drop shadow that follows the shape */
+  transition: opacity 0.2s ease;
+}
+.cursor__shape {
+  width: 100%; height: 100%;
+  background: #fff;
+  /* the dot: a 20px circle as a 48-point polygon (same points as the star, so it can morph) */
+  clip-path: polygon(50.00% 20.59%, 53.84% 20.84%, 57.61% 21.59%, 61.26% 22.83%, 64.71% 24.53%, 67.90% 26.67%, 70.80% 29.20%, 73.33% 32.10%, 75.47% 35.29%, 77.17% 38.74%, 78.41% 42.39%, 79.16% 46.16%, 79.41% 50.00%, 79.16% 53.84%, 78.41% 57.61%, 77.17% 61.26%, 75.47% 64.71%, 73.33% 67.90%, 70.80% 70.80%, 67.90% 73.33%, 64.71% 75.47%, 61.26% 77.17%, 57.61% 78.41%, 53.84% 79.16%, 50.00% 79.41%, 46.16% 79.16%, 42.39% 78.41%, 38.74% 77.17%, 35.29% 75.47%, 32.10% 73.33%, 29.20% 70.80%, 26.67% 67.90%, 24.53% 64.71%, 22.83% 61.26%, 21.59% 57.61%, 20.84% 53.84%, 20.59% 50.00%, 20.84% 46.16%, 21.59% 42.39%, 22.83% 38.74%, 24.53% 35.29%, 26.67% 32.10%, 29.20% 29.20%, 32.10% 26.67%, 35.29% 24.53%, 38.74% 22.83%, 42.39% 21.59%, 46.16% 20.84%);
+  scale: 1;
+  transition: clip-path 0.32s cubic-bezier(0.34, 1.4, 0.64, 1), scale 0.25s ease;
 }
 .cursor.is-on { opacity: 1; }
-.cursor.is-link { width: 30px; height: 30px; margin: -15px 0 0 -15px; }
+/* over something clickable: a clean four-point star */
+.cursor.is-link .cursor__shape { clip-path: polygon(50.00% 0.00%, 50.07% 1.36%, 50.66% 5.25%, 52.31% 11.19%, 55.44% 18.45%, 60.21% 26.16%, 66.49% 33.51%, 73.84% 39.79%, 81.55% 44.56%, 88.81% 47.69%, 94.75% 49.34%, 98.64% 49.93%, 100.00% 50.00%, 98.64% 50.07%, 94.75% 50.66%, 88.81% 52.31%, 81.55% 55.44%, 73.84% 60.21%, 66.49% 66.49%, 60.21% 73.84%, 55.44% 81.55%, 52.31% 88.81%, 50.66% 94.75%, 50.07% 98.64%, 50.00% 100.00%, 49.93% 98.64%, 49.34% 94.75%, 47.69% 88.81%, 44.56% 81.55%, 39.79% 73.84%, 33.51% 66.49%, 26.16% 60.21%, 18.45% 55.44%, 11.19% 52.31%, 5.25% 50.66%, 1.36% 50.07%, 0.00% 50.00%, 1.36% 49.93%, 5.25% 49.34%, 11.19% 47.69%, 18.45% 44.56%, 26.16% 39.79%, 33.51% 33.51%, 39.79% 26.16%, 44.56% 18.45%, 47.69% 11.19%, 49.34% 5.25%, 49.93% 1.36%); }
+/* game areas: a slightly bigger dot */
+.cursor.is-game .cursor__shape { scale: 1.25; }
 
 /* ---------- Mini-game: fullscreen survival mode ---------- */
 .playground__full {
@@ -1550,3 +1571,34 @@ html.view-lab .cms-edit-chip { display: none; }
 
 /* home Projects card cycling covers: the incoming cover, faded in over the current one */
 .nav-card__fade { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* badges/tags: centre the text optically — trim the line box to cap height → baseline, then
+   equal padding above and below (fonts otherwise sit low/high by their own metrics) */
+.pp-tags { align-items: center; }
+.pp-tags li, .pcard__year, .about__skills li { text-align: center; }
+@supports (text-box: trim-both cap alphabetic) {
+  .pp-tags li { text-box: trim-both cap alphabetic; line-height: 1; padding: 12px 15px; }
+  .pcard__year { text-box: trim-both cap alphabetic; padding: 7px 10px; }
+  .about__skills li { text-box: trim-both cap alphabetic; line-height: 1; padding: 10px 13px; }
+}
+
+/* ---------- world record (survival) ---------- */
+.playground__record {
+  position: absolute; top: 34px; left: 16px; z-index: 3;
+  font-family: 'Press Start 2P', var(--font-mono); font-size: 8px; line-height: 1; letter-spacing: 1px;
+  color: #ffd84a; opacity: 0.8; pointer-events: none; user-select: none;
+  text-shadow: 0 0 6px rgb(255 216 74 / 0.35);
+}
+.playground__record[hidden] { display: none; }
+@media (hover: none), (pointer: coarse) { .playground__record { display: none !important; } }
+.survival__record { font-size: 9px; letter-spacing: 1px; color: #ffd84a; text-shadow: 0 0 6px rgb(255 216 74 / 0.4); }
+.survival__record[hidden] { display: none; }
+.survival__record-label { opacity: 0.7; }
+.survival__record.is-beaten { color: #fff; animation: sv-blink 0.5s steps(2) infinite; }
+.survival__record.is-beaten .survival__record-label::after { content: ' · BEATEN'; }
+.survival__newrec { margin: 0; font-family: 'Press Start 2P', var(--font-mono); font-size: 12px; color: #ffd84a; text-shadow: 0 0 10px rgb(255 216 74 / 0.6); animation: sv-blink 0.5s steps(2) infinite; }
+.survival__best { margin: 0; font-family: 'Press Start 2P', var(--font-mono); font-size: 9px; color: #ffd84a; opacity: 0.85; }
+.survival__newrec[hidden], .survival__best[hidden] { display: none; }
+.survival__flails { color: #ffd84a; }
+/* the spin power-up has the cursor */
+.survival.is-spinning .survival__stage { cursor: none; }

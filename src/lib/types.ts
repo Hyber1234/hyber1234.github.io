@@ -104,7 +104,7 @@ export interface ProjectTemplate { id: string; name: string; desc: string; block
 export interface Site {
   meta: { title: string; description: string; shareImage: string; favicon: string; url: string };
   hero: { eyebrow: string; line1: string; line2: string; scatter: boolean; fitOneLine: boolean };
-  home: { aboutImage: string; aboutFocus: string; aboutTitle: string; projectsTitle: string; projectsCover: string; mockups: string[]; carouselSpeed: number; survival: boolean };
+  home: { aboutImage: string; aboutFocus: string; aboutTitle: string; projectsTitle: string; projectsCover: string; mockups: string[]; carouselSpeed: number; survival: boolean; /** world-record server for survival mode (worker/ in the repo); empty = no record */ recordApi?: string };
   about: { intro: string; name: string; lead: string; body: string; facts: { label: string; value: string }[]; skills: string[]; photo: string; resume: string; resumeLabel: string; contactLabel: string };
   contact: { email: string; showCopy: boolean; mailto: boolean };
   socials: SocialLink[];

@@ -88,6 +88,10 @@ export function HomePage() {
           </Card>}
           {sel === 'game' && <Card title="Logo game" sub="Drag, throw and blast the logos">
             <Toggle on={site.home.survival} onChange={(v) => setHome('survival', v)} label="Fullscreen survival mode" desc="Shows the fullscreen button on desktop" />
+            {site.home.survival && <Field label="World record server" hint="optional" error={site.home.recordApi && !/^https:\/\/[^/\s]+/.test(site.home.recordApi) ? 'Use the full https:// address of the deployed worker.' : ''}>
+              <Text value={site.home.recordApi ?? ''} onInput={(v) => setHome('recordApi', v.trim())} mono icon="globe" placeholder="https://logo-record.<you>.workers.dev" />
+            </Field>}
+            {site.home.survival && <span class="small faint">The address of the record server from the repo's worker/ folder (see its README). Leave empty to hide the world record.</span>}
             <Toggle on={site.appearance.gameSounds} onChange={(v) => edit((d) => { d.site.appearance.gameSounds = v; })} label="Sounds on by default" desc="Visitors can still mute; phones are always silent" />
           </Card>}
           {sel === 'email' && <Card title="Email" sub="Bottom-right block"><span class="mono small">{site.contact.email}</span><a class="btn" href="#/socials"><I n="at-sign" s={14} />Edit in Socials & contact</a></Card>}

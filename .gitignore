@@ -22,3 +22,7 @@ pnpm-debug.log*
 
 # jetbrains setting folder
 .idea/
+
+# record server (local dev state)
+worker/.wrangler/
+worker/node_modules/

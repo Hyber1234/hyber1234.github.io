@@ -284,7 +284,7 @@ export function renderArticle(p: Project, all: Project[], opts: { eager?: boolea
   const tags = [...(d.showTags ? p.tags.map((t) => `<li>${esc(t)}</li>`) : []), d.showYear ? `<li class="pp-tags__year">${esc(p.year)}</li>` : ''].join('');
   const hero = `<section class="pp-hero pp-reveal pp-hero--${d.hero} pp-hero--h-${d.heroHeight}" data-glow style="--shade:${(d.shade ?? 45) / 100}">
     ${img(p.cover, { cls: 'pp-hero__img', sizes: 'min(100vw, 1740px)', pos: p.coverFocus, lazy: !opts.eager, attrs: opts.eager ? 'fetchpriority="high"' : '' })}
-    <a class="pp-back" href="/#projects" aria-label="All projects" title="All projects">${icon('arrowLeft', 20)}</a>
+    <a class="pp-back" href="/#projects" aria-label="All projects">${icon('arrowLeft', 20)}<span class="pp-back__label" aria-hidden="true">All Projects</span></a>
     <div class="pp-hero__shade"><div class="pp-hero__text"><h1 class="pp-title">${esc(p.title)}</h1>${d.showStatement && p.statement ? `<p class="pp-hero__statement">${esc(p.statement)}</p>` : ''}</div>${tags ? `<ul class="pp-tags">${tags}</ul>` : ''}</div></section>`;
   const facts = d.sections.facts ? `<dl class="pp-facts">${p.role ? `<div><dt>Role</dt><dd>${esc(p.role)}</dd></div>` : ''}${d.sections.live && p.live?.href ? `<div><dt>Live site</dt><dd><a href="${esc(p.live.href)}" target="_blank" rel="noopener">${esc(p.live.label || p.live.href)} ↗</a></dd></div>` : ''}</dl>` : '';
   const overview = d.sections.overview ? `<section class="card pp-overview pp-reveal"><div class="pp-overview__lead"><p class="pp-eyebrow">Overview</p>${p.statement ? `<p class="pp-statement">${esc(p.statement)}</p>` : ''}${p.body ? `<p class="pp-body-copy">${esc(p.body)}</p>` : ''}</div>${facts}</section>` : '';
