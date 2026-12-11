@@ -318,8 +318,8 @@
       "next": "auto",
       "nextStyle": "image",
       "bg": [
-        "#12050f",
-        "#4b063d",
+        "#0b0614",
+        "#4a064b",
         "#ff40d6",
         "#f764d7",
         "#f6cbed"
@@ -357,7 +357,7 @@
         "full": true
       }
     ],
-    "updated": "2026-12-11T13:36:01.247Z",
+    "updated": "2026-12-11T13:39:23.481Z",
     "logo": "/media/hypetally-logo.svg",
     "logoPosition": "left",
     "logoSize": "m"
