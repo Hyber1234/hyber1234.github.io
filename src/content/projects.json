@@ -34,11 +34,11 @@
       "next": "auto",
       "nextStyle": "image",
       "bg": [
-        "#4A0718",
-        "#8F0B2B",
-        "#F01643",
-        "#F65B78",
-        "#F9B7C4"
+        "#110608",
+        "#470a17",
+        "#f01643",
+        "#ee6d87",
+        "#f3ced5"
       ]
     },
     "seo": {
@@ -179,7 +179,7 @@
         "parallax": false
       }
     ],
-    "updated": "2026-12-11T00:21:18.696Z",
+    "updated": "2026-12-11T13:33:24.308Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m"
