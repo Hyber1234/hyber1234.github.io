@@ -2702,7 +2702,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       b.addEventListener('click', () => {
         const act = b.dataset.act;
         if (act === 'resume') resume();
-        else if (act === 'again') { if (enteredFs && !document.fullscreenElement) requestFs(); startRun(); }
+        else if (act === 'again') { if (enteredFs && !document.fullscreenElement) requestFs(); startRun(); if (abyssDoor) jumpToAbyss(); }
         else if (act === 'home') closeGame();
       });
     });
@@ -2746,6 +2746,15 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   }
 
   trigger.addEventListener('click', openGame);
+  // ?abyss on the URL: straight into the level-100 fight (a practice door; Play Again goes back in)
+  const abyssDoor = new URLSearchParams(location.search).has('abyss');
+  const jumpToAbyss = () => { plvl = RULES.ABYSS_LEVEL; xp = 0; refreshStats(); lives = stats.maxLives; showLives(); startAbyss(); };
+  if (abyssDoor) {
+    window.setTimeout(() => {
+      openGame();
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (running) jumpToAbyss(); }));
+    }, 1500);
+  }
   window.addEventListener('pointermove', (e) => { if (!open) { clientX = e.clientX; clientY = e.clientY; } }, { passive: true });
 
   if (import.meta.env.DEV) {
