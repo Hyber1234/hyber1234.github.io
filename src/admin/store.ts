@@ -41,6 +41,7 @@ interface State {
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 const SESSION_KEY = 'cms-session';
 const PREFS_KEY = 'cms-prefs';
+const OWNER_KEY = 'cms-owner';
 const draftKey = (s: Session) => `cms-draft:${s.repo}:${s.branch}`;
 
 const loadSession = (): Session | null => {
@@ -128,11 +129,16 @@ export async function signIn(token: string, repo: string, branch: string, rememb
   await g.canWrite();
   (remember ? localStorage : sessionStorage).setItem(SESSION_KEY, JSON.stringify(s));
   if (!remember) localStorage.removeItem(SESSION_KEY);
+  // a non-secret marker so the live site still offers the owner's Edit buttons when this sign-in
+  // is tab-only or has expired (they then lead back here instead of vanishing)
+  localStorage.setItem(OWNER_KEY, s.login || 'owner');
   state.session = s;
   await load();
 }
-export function signOut(forgetDraft = false) {
+/** `manual` = the owner pressed Sign out (forget the owner marker too); an expired token keeps it */
+export function signOut(forgetDraft = false, manual = true) {
   if (state.session && forgetDraft) { localStorage.removeItem(draftKey(state.session)); idbClear(); }
+  if (manual) localStorage.removeItem(OWNER_KEY);
   localStorage.removeItem(SESSION_KEY);
   sessionStorage.removeItem(SESSION_KEY);
   Object.assign(state, { session: null, status: 'signedout', remote: null, draft: null, uploads: {}, deletions: [], past: [], future: [] });
@@ -192,7 +198,7 @@ export async function load() {
   } catch (e) {
     state.status = 'error';
     state.error = errText(e);
-    if (e instanceof GitHubError && e.status === 401) signOut();
+    if (e instanceof GitHubError && e.status === 401) signOut(false, false);
   }
   emit();
 }

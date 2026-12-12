@@ -18,7 +18,11 @@ export function SignIn() {
     if (!token.trim()) { setErr('Paste your GitHub access token.'); return; }
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo.trim())) { setErr('Repository must look like owner/name.'); return; }
     setBusy(true); setErr('');
-    try { await signIn(token.trim(), repo.trim(), branch.trim() || 'main', remember); }
+    try {
+      await signIn(token.trim(), repo.trim(), branch.trim() || 'main', remember);
+      // came from the Lab's Edit button: go straight back to the board
+      if (new URLSearchParams(location.search).get('return') === 'lab') { location.assign('/?edit=lab#lab'); return; }
+    }
     catch (x) { setErr(errText(x)); }
     setBusy(false);
   };
@@ -30,7 +34,9 @@ export function SignIn() {
           <div class="row" style={{ alignItems: 'center', flex: 'none', gap: '10px' }}><span class="cms-logo" style={{ flex: 'none' }}>G</span><b style={{ fontSize: '15px' }}>Portfolio CMS</b></div>
           <div class="col" style={{ gap: '6px' }}>
             <h1>Welcome back</h1>
-            <span class="muted">Sign in with a GitHub access token to edit {repo.split('/')[1] ?? 'your site'}.</span>
+            <span class="muted">{new URLSearchParams(location.search).get('return') === 'lab'
+              ? 'Sign in again to edit the Lab — you’ll go straight back to the board.'
+              : <>Sign in with a GitHub access token to edit {repo.split('/')[1] ?? 'your site'}.</>}</span>
           </div>
           <Field label="GitHub access token" error={err}>
             <Text value={token} onInput={setToken} icon="key-round" type={show ? 'text' : 'password'} placeholder="github_pat_…" mono bad={!!err} autoFocus

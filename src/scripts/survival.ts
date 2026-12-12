@@ -4,12 +4,15 @@
  * A separate game instance in a fixed overlay (the small card game is paused meanwhile):
  * zero gravity, ever-growing waves of tougher logos, a boss every 500 points (30 s to beat
  * it), an overflow limit (more than 75 logos → 3 s to clear them), three lives and two
- * power-ups (spin-to-blast / extra life).
+ * power-ups (a power circle: stand in it 3 s with weapons off to wipe the screen / extra life).
  *
  * Combat: a level-based shooter. The Blaster fires on its own at the nearest logo; kills drop
  * XP orbs that the cursor collects; every level-up pauses the game for a choice of 3 upgrades
  * (game/upgrades.ts) that add damage, new weapons (game/arsenal.ts) and abilities. A click sets
  * off an explosion (cooldown). Wardens make every other logo tougher until they die.
+ * Synergies (game/synergies.ts) reward owning certain upgrades / items together; chests (stand in
+ * them 1 s) give items (game/items.ts, five carried at most); one ultimate per run (Event Horizon,
+ * Rage Engine or Sentinel) is offered from level 6 and can then be upgraded.
  */
 import Matter from 'matter-js';
 // the game's pixel font, self-hosted so it never falls back to a smooth font
@@ -25,7 +28,9 @@ import { getKnobs } from './perf';
 import { setCursorResist } from './cursor';
 import { gameRecord, personalBest } from './record';
 import { createArsenal, type Target as ArsTarget } from './game/arsenal';
-import { UPGRADES, BY_ID, RARITY, computeStats, rollCards, xpNeed, lv, type Levels, type Card, type Stats, type UpgradeId } from './game/upgrades';
+import { UPGRADES, BY_ID, RARITY, computeStats, rollCards, xpNeed, lv, ultOf, type Levels, type Card, type Stats, type UpgradeId } from './game/upgrades';
+import { ITEM_BY_ID, ITEM_RARITY, INV_MAX, rollItem, itemDesc, type ItemInst, type ItemRarity } from './game/items';
+import { SYNERGIES, SYN_BY_ID, partTier, synergyTiers, type SynId } from './game/synergies';
 import { iconSvg } from './game/icons';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
@@ -63,7 +68,11 @@ const RULES = {
   CHEST_EVERY: 70000, // … then one roughly this often (and one drops from every boss)
   CHEST_LIFE: 30000, // a chest waits this long (a power-up only 5 s)
   CHEST_MAX: 2,
-  CHEST_R: 30, // reach it within this distance to open it
+  CHEST_R: 46, // stand inside this circle …
+  CHEST_HOLD: 1000, // … for this long (ms, continuous) to open it
+  CIRCLE_HOLD: 3000, // the power circle: stand in it this long (weapons off) to fire it
+  CIRCLE_TIME: 9000, // how long a power circle waits
+  CHEST_UPGRADE_CHANCE: 0.4, // a normal chest also holds an upgrade pick this often (boss chests always)
 };
 // a basic logo at the start of a run has 100 HP = shrinking from size 1 to DEATH_SIZE
 const HP = (1 - DEATH_SIZE) / 100;
@@ -119,6 +128,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     born: number; tough: number; golden: boolean; goldUntil: number; cruise: number; boss: boolean;
     green: boolean; rainbow: boolean; nextJink: number; red: boolean; purple: boolean; minion: boolean;
     warden: boolean; slowUntil: number; slow: number;
+    poisonDps: number; poisonUntil: number;
   };
   type Boss = { logo: Logo; hp: number; max: number; end: number; index: number; lastFlash: number; lastTick: number; super: boolean };
   type PU = {
@@ -145,8 +155,18 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   let stats: Stats = computeStats({});
   let plvl = 1, xp = 0, choosing = false, rerollsUsed = 0;
   // upgrade picks waiting to be shown: one per level gained, one per chest opened
-  let picks: ('level' | 'chest')[] = [];
-  type Chest = { x: number; y: number; born: number; until: number };
+  let picks: ('level' | 'chest' | 'item')[] = [];
+  /* items, synergies, ultimates */
+  let inv: ItemInst[] = [];
+  let itemQueue: ItemInst[] = [];
+  let synKnown: Partial<Record<SynId, number>> = {};
+  const recent = new Map<string, number>();
+  let ultDrought = 0;
+  let combo = 0, comboUntil = 0, reaperCount = 0, regenAt = 0;
+  let speedPx = 0, lastSpX = -1, lastSpY = -1;
+  let shocks: { x: number; y: number; r: number; dmg: number; color: RGB; at: number }[] = [];
+  let poisonTick = 0;
+  type Chest = { x: number; y: number; born: number; until: number; hold: number; boss: boolean; opened: boolean };
   let chests: Chest[] = [];
   let nextChestAt = 0;
   let inPUWas = false;
@@ -244,6 +264,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       el: e, body, base, hp: 1, w, h, born: gt, tough, golden, goldUntil: gt + GRACE + 5000,
       cruise: opts.boss ? 0.8 : opts.warden ? 0.55 : rainbow ? 4.5 : red ? 6.5 : purple ? 0.8 : cruiseNow(), boss: !!opts.boss,
       green, rainbow, nextJink: 0, red, purple, minion: !!opts.minion, warden: !!opts.warden, slowUntil: 0, slow: 0,
+      poisonDps: 0, poisonUntil: 0,
     };
     if (opts.minion) { l.cruise = 1; e.classList.add('is-minion'); }
     if (opts.warden) e.classList.add('is-warden');
@@ -332,6 +353,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     shatter(l.body.position.x, l.body.position.y, l.base, l.body.velocity);
     if (!scored) return;
     kills++;
+    // Rage Engine combo: every kill within the window adds a stack
+    if (stats.rage) { combo = (gt < comboUntil ? combo : 0) + 1; comboUntil = gt + stats.rage.keep * 1000; }
+    // Reaper: every Nth kill sends a death wave over the whole screen
+    if (stats.reaper && ++reaperCount >= stats.reaper.every) { reaperCount = 0; reaperWave(); }
     const now = performance.now();
     deathQueue = Math.max(now, deathQueue) + 40;
     if (deathQueue - now < 500) playDeath((l.base - 24) / 40, (deathQueue - now) / 1000);
@@ -341,7 +366,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // XP stays where it fell until the cursor collects it
     const special = l.minion || l.green || l.rainbow || l.purple || goldKill;
     // tougher logos are worth more, so levelling keeps pace with the difficulty
-    const worth = Math.max(1, Math.ceil(toughNow() * 0.75));
+    // (fractional: the XP curve is steep, so each kill's worth grows gently with the level)
+    const worth = 0.6 + 0.3 * toughNow();
     if (dropsXP) arsenal.dropXP(l.body.position.x, l.body.position.y, l.warden ? 20 * worth : special ? 5 * worth : l.red ? 3 * worth : worth);
     if (goldKill) goldNuke(l.body.position.x, l.body.position.y);
     if (l.green) {
@@ -374,6 +400,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       burst(l.body.position.x, l.body.position.y, 120, TIER_COLORS[3], 40);
       toast('MAX POWER · 2× FIRE RATE · EXPLOSIVE', 'is-frenzy');
     }
+  };
+  const reaperWave = () => {
+    if (!stats.reaper) return;
+    const all = boss ? [...logos, boss.logo] : logos.slice();
+    for (const L of all) hitHP(L, stats.reaper.dmg);
+    rings.push({ x: anchorX, y: anchorY, age: 0, radius: Math.hypot(width, height), color: [176, 102, 255], dur: 0.7, flash: 0, width: 3, top: false });
+    flash('is-heal');
+    playNuke();
   };
   const isSpecial = (l: Logo) => l.boss || l.minion || l.warden || l.green || l.rainbow || l.red || l.purple || (l.golden && gt < l.goldUntil);
   // purple payoff: a black hole swallows everything within half the screen's long side
@@ -680,7 +714,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       playBossDown();
       addScore(100 + b.index * 50, x, y, true);
       toast('BOSS DEFEATED', 'is-good');
-      { const id = run; window.setTimeout(() => { if (id === run && running && !over) spawnChest(x, y); }, 600); } // every boss drops a chest
+      { const id = run; window.setTimeout(() => { if (id === run && running && !over) spawnChest(x, y, true); }, 600); } // every boss drops a chest (with a rarer item and an upgrade)
       // defeating a boss eradicates every enemy, and each one pays its points
       if (!quiet) purge(true);
     } else if (!quiet) {
@@ -711,9 +745,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const m = R * 2.6;
     const x = m + Math.random() * Math.max(1, width - 2 * m);
     const y = m + 70 + Math.random() * Math.max(1, height - 2 * m - 70);
-    pu = { kind, x, y, R, start: gt, end: gt + RULES.PU_TIME, dur: RULES.PU_TIME, fill: 0, holds: new Map(), resolved: false, locked: false, ang: null, omega: 0, okSince: null, hum: null };
+    const dur = kind === 'spin' ? RULES.CIRCLE_TIME : RULES.PU_TIME;
+    pu = { kind, x, y, R, start: gt, end: gt + dur, dur, fill: 0, holds: new Map(), resolved: false, locked: false, ang: null, omega: 0, okSince: null, hum: null };
     playPowerSpawn();
-    toast(kind === 'spin' ? 'SPIN POWER-UP' : 'EXTRA LIFE', kind === 'spin' ? 'is-blast' : 'is-good');
+    toast(kind === 'spin' ? 'POWER CIRCLE · STAND IN IT 3s' : 'EXTRA LIFE', kind === 'spin' ? 'is-blast' : 'is-good');
   };
   // the hit area: the outer timer ring (never smaller than a comfortable touch target)
   // spin power-up: the circular track the cursor is held on
@@ -732,7 +767,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     pu = null; // slot is free immediately
     unlockSpin(p);
     if (p.fill >= 1) {
-      if (p.kind === 'spin') powerBlast(p.x, p.y, Math.hypot(width, height)); // whole map
+      if (p.kind === 'spin') powerBlast(p.x, p.y, Math.hypot(width, height)); // whole map (fires once: the slot is already free)
       else { burst(p.x, p.y, p.R * 3, LIFE_C, 60); gainLife(); }
       playPick();
     } else {
@@ -754,34 +789,21 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (!p) return;
     const s = dt / 1000;
     if (p.kind === 'spin') {
-      // the cursor gets caught when it touches the ring; from then on only real rotation counts:
-      // the pointer's angle round the centre is tracked and its angular velocity smoothed
-      const rx = ptrX - p.x, ry = ptrY - p.y;
-      if (!p.locked && Math.hypot(anchorX - p.x, anchorY - p.y) <= spinTrack(p) + 16) {
-        p.locked = true;
-        p.ang = null;
-        p.omega = 0; // only spinning on the ring counts, not the approach
-        p.hum = startChargeHum();
-        root.classList.add('is-spinning');
+      // the power circle: stand inside for 3 continuous seconds (weapons off meanwhile); leaving resets it
+      const inside = Math.hypot(anchorX - p.x, anchorY - p.y) <= spinTrack(p);
+      if (inside) {
+        if (!p.locked) { p.locked = true; p.hum = startChargeHum(); root.classList.add('is-spinning'); }
+        p.fill = Math.min(1, p.fill + dt / RULES.CIRCLE_HOLD);
+        p.hum?.update(p.fill, p.fill >= 1);
+        if (p.fill >= 1) { resolvePU(); return; }
+      } else if (p.locked) {
+        // stepped out before it fired: progress is lost
+        if (p.fill > 0.08) { rings.push({ x: p.x, y: p.y, age: 0, radius: spinTrack(p), color: RED, dur: 0.35, flash: 0, width: 2, top: true }); playPowerFail(); }
+        p.fill = 0;
+        unlockSpin(p);
       }
-      if (p.locked && Math.hypot(rx, ry) > 2) {
-        const a = Math.atan2(ry, rx);
-        if (p.ang !== null && dt > 0) {
-          let da = a - p.ang;
-          if (da > Math.PI) da -= Math.PI * 2;
-          else if (da < -Math.PI) da += Math.PI * 2;
-          const w = da / s; // rad/s
-          p.omega += (w - p.omega) * (1 - Math.exp(-dt / 120));
-        }
-        p.ang = a;
-      } else if (p.locked) p.omega *= Math.exp(-dt / 200);
-      p.fill = clamp(Math.abs(p.omega) / spinNeed(), 0, RULES.PU_MAX_FILL);
-      p.hum?.update(Math.min(1, p.fill), p.fill >= 1);
-      if (p.fill >= 1) {
-        if (p.okSince === null) p.okSince = gt;
-        if (gt - p.okSince >= RULES.SPIN_HOLD) { p.fill = 1; resolvePU(); return; }
-      } else p.okSince = null;
-      if (gt >= p.end) resolvePU();
+      // it waits for a charge already under way
+      if (gt >= p.end && !p.locked) resolvePU();
       return;
     }
     // the extra-life box charges while the cursor stands inside it (no clicking), drains when it leaves
@@ -877,7 +899,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     }
   };
   /** area damage around (x, y): full damage in the middle, half at the edge, a small shove */
-  const blastAt = (x: number, y: number, r: number, dmg: number, color: RGB, push: number) => {
+  const blastAt = (x: number, y: number, r: number, dmg: number, color: RGB, push: number, echo = false) => {
+    // Aftershock: every explosion goes off again a moment later
+    if (stats.aftershock && !echo && shocks.length < 40) shocks.push({ x, y, r: r * 0.85, dmg: dmg * stats.aftershock, color, at: gt + 350 });
     const all = boss ? [...logos, boss.logo] : logos;
     for (const L of all) {
       const dx = L.body.position.x - x, dy = L.body.position.y - y, d = Math.hypot(dx, dy) || 1;
@@ -953,13 +977,83 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       }
     },
     sound: { shoot: playShoot, zap: playZap, pickup: playPickup },
+    poison: (t, total, dur) => {
+      const L = t as Logo;
+      if (total <= 0) return;
+      const left = L.poisonUntil > gt ? (L.poisonDps * (L.poisonUntil - gt)) / 1000 : 0;
+      L.poisonDps = Math.min(4000, (left + total) / dur);
+      L.poisonUntil = gt + dur * 1000;
+      L.el.classList.add('is-poisoned');
+    },
+    chill: (t, slow, dur) => {
+      const L = t as Logo;
+      L.slow = L.slowUntil > gt ? Math.max(L.slow, slow) : slow;
+      L.slowUntil = Math.max(L.slowUntil, gt + dur * 1000);
+      L.el.classList.add('is-frozen');
+    },
+    hpFrac: (t) => {
+      const L = t as Logo;
+      if (L.boss && boss) return clamp(boss.hp / boss.max, 0, 1);
+      return clamp((L.hp - DEATH_SIZE) / (1 - DEATH_SIZE), 0, 1);
+    },
+    slowed: (t) => (t as Logo).slowUntil > gt,
+    pull: (x, y, r, k, dt) => {
+      for (const L of logos) {
+        const dx = x - L.body.position.x, dy = y - L.body.position.y, d = Math.hypot(dx, dy);
+        if (d > r || d < 4) continue;
+        const f = k * 10 * dt * (1 - d / r) * (L.warden ? 0.3 : 1);
+        Body.setVelocity(L.body, { x: L.body.velocity.x + (dx / d) * f, y: L.body.velocity.y + (dy / d) * f });
+      }
+    },
+    shove: (x, y, r, dmg) => {
+      const all = boss ? [...logos, boss.logo] : logos;
+      for (const L of all) {
+        const dx = L.body.position.x - x, dy = L.body.position.y - y, d = Math.hypot(dx, dy) || 1;
+        if (d > r + L.w * 0.5) continue;
+        const f = 1 - Math.min(1, d / (r + L.w * 0.5));
+        hitHP(L, dmg * (0.5 + 0.5 * f), dx / d, dy / d, 3 + 6 * f);
+      }
+      rings.push({ x, y, age: 0, radius: r, color: [200, 208, 216], dur: 0.4, flash: 0, width: 3, top: false });
+    },
+    bonusXP: (frac) => { const n = xpNeed(plvl) * frac; if (n > 0) { toast(`+${Math.round(n)} XP`, 'is-good'); gainXP(n / stats.xpMul); } },
+    rage: () => (stats.rage && gt < comboUntil ? combo : 0),
+    speed: () => speedPx,
+    lostLives: () => Math.max(0, stats.maxLives - lives),
+    logoCount: () => logos.length,
   });
 
   /* ======================================================= levelling */
   const refreshStats = () => {
-    stats = computeStats(levels);
+    stats = computeStats(levels, inv);
     arsenal.setStats(stats);
     if (lives > stats.maxLives) lives = stats.maxLives;
+    // announce synergies that just switched on, or grew
+    const now = synergyTiers(levels, inv);
+    for (const id of Object.keys(now) as SynId[]) {
+      const t = now[id]!, was = synKnown[id] ?? 0;
+      if (!was) announce('SYNERGY', SYN_BY_ID[id].name, SYN_BY_ID[id].desc(t), SYN_BY_ID[id].parts, SYN_BY_ID[id].color);
+      else if (t > was) toast(`${SYN_BY_ID[id].name.toUpperCase()} ${roman(t)}`, 'is-good');
+    }
+    synKnown = now;
+    updateSyns();
+  };
+  const roman = (n: number) => ['', 'I', 'II', 'III', 'IV', 'V'][n] ?? String(n);
+  const partIcon = (part: string, size: number) => (part.startsWith('item:') ? iconSvg(`item-${part.slice(5)}`, size) : iconSvg(part, size));
+  const partName = (part: string) => (part.startsWith('item:') ? ITEM_BY_ID[part.slice(5) as keyof typeof ITEM_BY_ID].name : BY_ID[part as UpgradeId]?.name ?? part);
+  /** the big banner for a synergy or an ultimate: which parts made it, and what it does */
+  let bannerT = 0;
+  const announce = (kicker: string, name: string, desc: string, parts: string[], color: string) => {
+    if (!el.banner) return;
+    el.banner.style.setProperty('--sc', color);
+    el.banner.innerHTML = `<span class="survival__banner-kick">${kicker}</span>
+      <span class="survival__banner-parts">${parts.map((p, i) => `${i ? '<b>+</b>' : ''}<span class="survival__banner-part" title="${partName(p)}">${partIcon(p, 30)}</span>`).join('')}</span>
+      <span class="survival__banner-name">${name}</span><span class="survival__banner-desc">${desc}</span>`;
+    el.banner.hidden = false;
+    el.banner.classList.remove('is-in'); void el.banner.offsetWidth; el.banner.classList.add('is-in');
+    clearTimeout(bannerT);
+    bannerT = window.setTimeout(() => { el.banner.hidden = true; }, 3200);
+    playChargeFull();
+    rings.push({ x: anchorX, y: anchorY, age: 0, radius: 160, color: [255, 255, 255], dur: 0.6, flash: 90, width: 3, top: true });
   };
   function gainXP(n: number) {
     if (!running) return;
@@ -967,6 +1061,28 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     while (xp >= xpNeed(plvl)) { xp -= xpNeed(plvl); plvl++; picks.push('level'); }
     if (picks.length && !choosing) openLevelUp();
   }
+  /** what a card would do for your synergies: complete one, grow one, or bring one closer */
+  const synHint = (part: string) => {
+    const L2 = { ...levels } as Record<string, number>;
+    const inv2 = inv.slice();
+    if (part.startsWith('item:')) inv2.push({ id: part.slice(5) as ItemInst['id'], rarity: 'common', uid: -1 });
+    else L2[part] = (L2[part] ?? 0) + 1;
+    const before = synergyTiers(levels, inv), after = synergyTiers(L2, inv2);
+    for (const sy of SYNERGIES) {
+      if (!sy.parts.includes(part)) continue;
+      if (after[sy.id] && !before[sy.id]) return `<span class="survival__card-syn is-new" style="--sc:${sy.color}">★ ACTIVATES ${sy.name.toUpperCase()}</span>`;
+    }
+    for (const sy of SYNERGIES) {
+      if (!sy.parts.includes(part)) continue;
+      if ((after[sy.id] ?? 0) > (before[sy.id] ?? 0)) return `<span class="survival__card-syn" style="--sc:${sy.color}">▲ ${sy.name.toUpperCase()} ${roman(after[sy.id]!)}</span>`;
+    }
+    for (const sy of SYNERGIES) {
+      if (!sy.parts.includes(part) || before[sy.id]) continue;
+      const have = sy.parts.filter((p) => partTier(L2, inv2, p) > 0).length;
+      if (have > 1 || (have === 1 && sy.parts.some((p) => p !== part && partTier(levels, inv, p) > 0))) return `<span class="survival__card-syn" style="--sc:${sy.color}">◆ ${sy.name.toUpperCase()} ${have}/${sy.parts.length}</span>`;
+    }
+    return '';
+  };
   const cardHtml = (c: Card, i: number) => {
     if (c.kind === 'fallback') {
       const heal = c.id === 'heal';
@@ -977,15 +1093,48 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     }
     const u = BY_ID[c.id];
     const cur = lv(levels, c.id);
-    const kind = u.kind === 'weapon' ? 'WEAPON' : u.kind === 'evolution' ? 'EVOLVED' : u.kind === 'legendary' ? 'SPECIAL' : 'UPGRADE';
+    const kind = u.kind === 'weapon' ? 'WEAPON' : u.kind === 'evolution' ? 'EVOLVED' : u.kind === 'legendary' ? 'SPECIAL' : u.kind === 'ultimate' ? (cur ? 'POWER UP' : 'ONLY ONE PER RUN') : 'UPGRADE';
     return `<button type="button" class="survival__card r-${u.rarity}" data-i="${i}" style="--rc:${RARITY[u.rarity].color}"><span class="survival__card-key">${i + 1}</span>
       <span class="survival__card-icon">${iconSvg(u.id, 48)}</span>
       <span class="survival__card-rarity">${RARITY[u.rarity].label} · ${kind}</span>
       <span class="survival__card-name">${u.name}</span>
       <span class="survival__card-lv">${cur === 0 ? 'NEW' : `LV ${cur} → ${cur + 1}`}${u.max > 1 ? ` / ${u.max}` : ''}</span>
-      <span class="survival__card-desc">${u.desc(c.next)}</span></button>`;
+      <span class="survival__card-desc">${u.desc(c.next)}</span>${synHint(c.id)}</button>`;
+  };
+  const itemCardHtml = (it: ItemInst) => {
+    const R = ITEM_RARITY[it.rarity];
+    return `<div class="survival__card survival__itemcard r-${it.rarity}" style="--rc:${R.color}">
+      <span class="survival__card-icon">${iconSvg(`item-${it.id}`, 64)}</span>
+      <span class="survival__card-rarity">${R.label} · ITEM</span>
+      <span class="survival__card-name">${ITEM_BY_ID[it.id].name}</span>
+      <span class="survival__card-desc">${itemDesc(it)}</span>${synHint(`item:${it.id}`)}</div>`;
+  };
+  const slotHtml = (it: ItemInst | undefined, i: number, swap: boolean) => (it
+    ? `<button type="button" class="survival__slot r-${it.rarity}" data-slot="${i}" style="--rc:${ITEM_RARITY[it.rarity].color}" ${swap ? '' : 'disabled'} title="${ITEM_BY_ID[it.id].name}: ${itemDesc(it)}">${iconSvg(`item-${it.id}`, 30)}<span class="survival__slot-key">${i + 1}</span></button>`
+    : `<span class="survival__slot is-empty"></span>`);
+  const renderItem = () => {
+    const it = itemQueue[0];
+    if (!it) return;
+    const full = inv.length >= INV_MAX;
+    el.levelup.classList.add('is-item', 'is-chest');
+    el.cards.innerHTML = itemCardHtml(it);
+    el.slots.innerHTML = Array.from({ length: INV_MAX }, (_, i) => slotHtml(inv[i], i, full)).join('');
+    el.bagHint.textContent = full ? 'BAG FULL · CLICK AN ITEM TO SWAP IT FOR THE NEW ONE' : `BAG ${inv.length} / ${INV_MAX}`;
+    el.bag.hidden = false;
+    el.reroll.hidden = true;
+    el.take.hidden = false;
+    el.take.textContent = full ? 'LEAVE IT' : 'TAKE IT';
+    setText('lvtitle', el.lvTitle, 'TREASURE!');
+    setText('lvsub', el.lvSub, `NEW ${ITEM_RARITY[it.rarity].label} ITEM${picks.length > 1 ? ` · ${picks.length} TO PICK` : ''}`);
+    el.lvHint.textContent = full ? '1–5 TO SWAP · L TO LEAVE IT' : 'ENTER OR 1 TO TAKE IT';
+    el.take.focus({ preventScroll: true });
   };
   const renderCards = () => {
+    el.levelup.classList.remove('is-item');
+    el.bag.hidden = true;
+    el.take.hidden = true;
+    el.reroll.hidden = false;
+    el.lvHint.textContent = '1 · 2 · 3 TO PICK · R TO REROLL';
     el.cards.innerHTML = cards.map(cardHtml).join('');
     const left = stats.rerolls - rerollsUsed;
     el.reroll.textContent = `REROLL (${Math.max(0, left)})`;
@@ -997,71 +1146,162 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el.levelup.classList.toggle('is-chest', chest);
     setText('lvsub', el.lvSub, `${chest ? 'UPGRADE CHEST' : `LV ${plvl - levelsLeft + 1}`} · CHOOSE ONE${picks.length > 1 ? ` · ${picks.length} TO PICK` : ''}`);
   };
+  /** a fresh hand of cards (keeps the choices varied and makes sure the ultimates turn up) */
+  const deal = () => {
+    for (const [k, v] of recent) { const n = v * 0.6; if (n < 0.05) recent.delete(k); else recent.set(k, n); }
+    cards = rollCards(levels, stats.luck, { plvl, inv, recent, ultDrought });
+    for (const c of cards) if (c.kind === 'upgrade') recent.set(c.id, (recent.get(c.id) ?? 0) + 1);
+    if (!ultOf(levels) && plvl >= 6) ultDrought = cards.some((c) => c.kind === 'upgrade' && BY_ID[c.id].kind === 'ultimate') ? 0 : ultDrought + 1;
+  };
+  const showPick = () => {
+    if (picks[0] === 'item') renderItem();
+    else { deal(); renderCards(); el.cards.querySelector<HTMLButtonElement>('.survival__card')?.focus({ preventScroll: true }); }
+  };
   function openLevelUp() {
     choosing = true;
     cancelAnimationFrame(raf);
     raf = 0;
-    cards = rollCards(levels, stats.luck);
-    renderCards();
     el.levelup.hidden = false;
     root.classList.add('is-choosing');
     playLevelUp();
-    el.cards.querySelector<HTMLButtonElement>('.survival__card')?.focus({ preventScroll: true });
+    showPick();
   }
   const reroll = () => {
-    if (!choosing || rerollsUsed >= stats.rerolls) return;
+    if (!choosing || picks[0] === 'item' || rerollsUsed >= stats.rerolls) return;
     rerollsUsed++;
-    cards = rollCards(levels, stats.luck);
+    deal();
     renderCards();
     playCardHover();
   };
+  /** one pick is done: the next one in the queue, or back to the game */
+  const nextPick = () => {
+    picks.shift(); // exactly one reward per level / chest / item
+    if (picks.length > 0) { showPick(); return; }
+    choosing = false;
+    el.levelup.hidden = true;
+    el.levelup.classList.remove('is-item');
+    root.classList.remove('is-choosing');
+    if (!paused) startLoop();
+  };
   const choose = (i: number) => {
     const c = cards[i];
-    if (!choosing || !c) return;
+    if (!choosing || picks[0] === 'item' || !c) return;
     playPick();
     if (c.kind === 'fallback') {
       if (c.id === 'heal') gainLife(); else addScore(50, width / 2, height / 2, true);
     } else {
       const was = lv(levels, c.id);
+      const u = BY_ID[c.id];
+      // never two different ultimates (a stale card can't sneak one in)
+      if (u.kind === 'ultimate' && ultOf(levels) && ultOf(levels) !== c.id) { nextPick(); return; }
       levels = { ...levels, [c.id]: c.next };
       refreshStats();
-      if (c.id === 'fortress') lives = Math.min(stats.maxLives, lives + 1);
-      if (BY_ID[c.id].kind === 'evolution') toast(`EVOLVED: ${BY_ID[c.id].name.toUpperCase()}`, 'is-frenzy');
-      else if (was === 0 && BY_ID[c.id].kind === 'weapon') toast(`NEW WEAPON: ${BY_ID[c.id].name.toUpperCase()}`, 'is-good');
+      if (c.id === 'fortress' || c.id === 'vitality') lives = Math.min(stats.maxLives, lives + 1);
+      if (u.kind === 'ultimate' && was === 0) announce('ULTIMATE UNLOCKED', u.name, u.desc(1), [c.id], RARITY.ultimate.color);
+      else if (u.kind === 'ultimate') toast(`${u.name.toUpperCase()} LV ${c.next}`, 'is-frenzy');
+      else if (u.kind === 'evolution') toast(`EVOLVED: ${u.name.toUpperCase()}`, 'is-frenzy');
+      else if (was === 0 && u.kind === 'weapon') toast(`NEW WEAPON: ${u.name.toUpperCase()}`, 'is-good');
       showLives();
       updateOwned();
     }
-    picks.shift(); // exactly one upgrade per level / per chest
-    if (picks.length > 0) { cards = rollCards(levels, stats.luck); renderCards(); el.cards.querySelector<HTMLButtonElement>('.survival__card')?.focus({ preventScroll: true }); return; }
-    choosing = false;
-    el.levelup.hidden = true;
-    root.classList.remove('is-choosing');
-    if (!paused) startLoop();
+    nextPick();
+  };
+  /** take the chest's item (into a free slot, or in place of slot `swap`), or leave it */
+  const takeItem = (swap?: number) => {
+    if (!choosing || picks[0] !== 'item') return;
+    const it = itemQueue[0];
+    if (!it) { nextPick(); return; }
+    const full = inv.length >= INV_MAX;
+    if (full && swap === undefined) return; // full: pick a slot to swap, or leave it
+    itemQueue.shift();
+    if (swap !== undefined && full) {
+      const old = inv[swap];
+      inv = inv.map((x, k) => (k === swap ? it : x));
+      toast(`${ITEM_BY_ID[old.id].name.toUpperCase()} → ${ITEM_BY_ID[it.id].name.toUpperCase()}`, 'is-good');
+    } else {
+      inv = [...inv, it];
+      toast(`+ ${ITEM_BY_ID[it.id].name.toUpperCase()}`, 'is-good');
+    }
+    playPick();
+    refreshStats();
+    if (it.id === 'locket' && lives < stats.maxLives) { lives++; flash('is-heal'); playLifeGain(); }
+    showLives();
+    updateInv();
+    nextPick();
+  };
+  const leaveItem = () => {
+    if (!choosing || picks[0] !== 'item') return;
+    itemQueue.shift();
+    playCardHover();
+    nextPick();
+  };
+  // the HUD bag: five slots, rarity-coloured, hover for what each does
+  const updateInv = () => {
+    if (!el.inv) return;
+    el.inv.innerHTML = Array.from({ length: INV_MAX }, (_, i) => {
+      const it = inv[i];
+      return it ? `<span class="survival__islot r-${it.rarity}" style="--rc:${ITEM_RARITY[it.rarity].color}" title="${ITEM_BY_ID[it.id].name} (${ITEM_RARITY[it.rarity].label.toLowerCase()}): ${itemDesc(it)}">${iconSvg(`item-${it.id}`, 22)}</span>` : '<span class="survival__islot is-empty"></span>';
+    }).join('');
+    el.inv.setAttribute('aria-label', `Items: ${inv.length ? inv.map((it) => ITEM_BY_ID[it.id].name).join(', ') : 'none'}`);
+  };
+  // active synergies: small chips under the logo count
+  const updateSyns = () => {
+    if (!el.syns) return;
+    const ids = Object.keys(synKnown) as SynId[];
+    el.syns.innerHTML = ids.map((id) => {
+      const sy = SYN_BY_ID[id], t = synKnown[id]!;
+      return `<span class="survival__syn" style="--sc:${sy.color}" title="${sy.name} ${roman(t)}: ${sy.desc(t)} (${sy.parts.map(partName).join(' + ')})">${sy.parts.map((p) => partIcon(p, 14)).join('')}<span>${sy.name.toUpperCase()} ${roman(t)}</span></span>`;
+    }).join('');
+  };
+  /** pause menu: the whole build with plain descriptions */
+  const renderBuild = () => {
+    if (!el.build) return;
+    const u = ultOf(levels);
+    const parts: string[] = [];
+    if (u) parts.push(`<p class="survival__build-h">ULTIMATE</p><p class="survival__build-row">${iconSvg(u, 20)}<span><b>${BY_ID[u].name} LV ${lv(levels, u)}</b> ${BY_ID[u].desc(1)}</span></p>`);
+    parts.push(`<p class="survival__build-h">ITEMS ${inv.length}/${INV_MAX}</p>${inv.length ? inv.map((it) => `<p class="survival__build-row" style="--rc:${ITEM_RARITY[it.rarity].color}">${iconSvg(`item-${it.id}`, 20)}<span><b>${ITEM_BY_ID[it.id].name}</b> <i>${ITEM_RARITY[it.rarity].label}</i> ${itemDesc(it)}</span></p>`).join('') : '<p class="survival__build-row is-faint">Open chests to find items</p>'}`);
+    const ids = Object.keys(synKnown) as SynId[];
+    parts.push(`<p class="survival__build-h">SYNERGIES</p>${ids.length ? ids.map((id) => `<p class="survival__build-row" style="--rc:${SYN_BY_ID[id].color}">${SYN_BY_ID[id].parts.map((p) => partIcon(p, 16)).join('')}<span><b>${SYN_BY_ID[id].name} ${roman(synKnown[id]!)}</b> ${SYN_BY_ID[id].desc(synKnown[id]!)}</span></p>`).join('') : '<p class="survival__build-row is-faint">Own the right upgrades together — cards marked ◆ / ★ lead to one</p>'}`);
+    el.build.innerHTML = parts.join('');
   };
   /* ========================================================= chests */
   // an upgrade chest waits much longer than a power-up; reaching it opens the 3-card picker
   // (no XP, no level): one chest = one upgrade
-  const spawnChest = (x?: number, y?: number) => {
-    if (chests.length >= RULES.CHEST_MAX) return;
+  const spawnChest = (x?: number, y?: number, fromBoss = false) => {
+    if (chests.length >= RULES.CHEST_MAX && !fromBoss) return;
     const m = 70;
     const cx = x ?? m + Math.random() * (width - 2 * m);
     const cy = y ?? 110 + Math.random() * (height - 110 - m);
-    chests.push({ x: clamp(cx, m, width - m), y: clamp(cy, 110, height - m), born: gt, until: gt + RULES.CHEST_LIFE });
+    chests.push({ x: clamp(cx, m, width - m), y: clamp(cy, 110, height - m), born: gt, until: gt + RULES.CHEST_LIFE, hold: 0, boss: fromBoss, opened: false });
     playPowerSpawn();
-    toast('UPGRADE CHEST!', 'is-frenzy');
+    toast(fromBoss ? 'BOSS CHEST!' : 'CHEST · STAND IN IT 1s', 'is-frenzy');
   };
-  const stepChests = () => {
-    if (gt >= nextChestAt) { spawnChest(); nextChestAt = gt + RULES.CHEST_EVERY * (0.8 + Math.random() * 0.4); }
+  /** opening: once only (flagged and removed at once), an item into the queue, sometimes an upgrade too */
+  const openChest = (c: Chest) => {
+    if (c.opened) return;
+    c.opened = true;
+    const i = chests.indexOf(c);
+    if (i >= 0) chests.splice(i, 1);
+    burst(c.x, c.y, 90, GOLD, 40);
+    playChargeFull();
+    itemQueue.push(rollItem(stats.itemLuck, c.boss ? 'rare' : 'common'));
+    picks.push('item');
+    if (c.boss || Math.random() < RULES.CHEST_UPGRADE_CHANCE) picks.push('chest');
+    if (!choosing) openLevelUp();
+  };
+  const stepChests = (dt: number) => {
+    if (gt >= nextChestAt) { spawnChest(); nextChestAt = gt + RULES.CHEST_EVERY * stats.chestMul * (0.8 + Math.random() * 0.4); }
     for (let i = chests.length - 1; i >= 0; i--) {
       const c = chests[i];
-      if (gt >= c.until) { chests.splice(i, 1); rings.push({ x: c.x, y: c.y, age: 0, radius: 30, color: GOLD, dur: 0.4, flash: 0, width: 2, top: true }); continue; }
-      if (choosing || Math.hypot(anchorX - c.x, anchorY - c.y) > RULES.CHEST_R) continue;
-      // opened: gone at once (it can't fire twice), the pick waits in the queue
-      chests.splice(i, 1);
-      burst(c.x, c.y, 90, GOLD, 40);
-      playChargeFull();
-      picks.push('chest');
-      if (!choosing) openLevelUp();
+      if (c.opened) continue;
+      if (gt >= c.until && c.hold <= 0) { chests.splice(i, 1); rings.push({ x: c.x, y: c.y, age: 0, radius: 30, color: GOLD, dur: 0.4, flash: 0, width: 2, top: true }); continue; }
+      // stand inside the circle for a full second; stepping out resets it
+      const inside = !choosing && Math.hypot(anchorX - c.x, anchorY - c.y) <= RULES.CHEST_R;
+      if (inside) {
+        if (c.hold === 0) playCardHover();
+        c.hold += dt;
+        if (c.hold >= RULES.CHEST_HOLD) openChest(c);
+      } else c.hold = 0;
     }
   };
   // pixel chest, drawn 3 px per pixel: gold trim, wooden body, a keyhole; it bobs and sparkles
@@ -1074,7 +1314,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const now = performance.now();
     for (const c of chests) {
       const left = (c.until - gt) / RULES.CHEST_LIFE;
-      if (c.until - gt < 5000 && Math.floor(now / 150) % 2 === 0) continue; // blinks in its last 5 s
+      if (c.until - gt < 5000 && c.hold <= 0 && Math.floor(now / 150) % 2 === 0) continue; // blinks in its last 5 s
       const px = 4, bob = Math.round(Math.sin(now / 300 + c.x) * 2);
       const x0 = Math.round(c.x - 7 * px), y0 = Math.round(c.y - 5 * px + bob);
       // glow and reach ring
@@ -1082,15 +1322,26 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       g.fillStyle = `rgba(255,216,74,${near ? 0.22 : 0.12})`;
       g.beginPath(); g.arc(c.x, c.y, 42 + Math.sin(now / 200) * 3, 0, Math.PI * 2); g.fill();
       CHEST_PX.forEach((row, y) => { for (let x = 0; x < row.length; x++) { const k = row[x]; if (k === '.') continue; g.fillStyle = CHEST_C[k]; g.fillRect(x0 + x * px, y0 + y * px, px, px); } });
-      // time left
+      // the activation circle (dashed), the time left (thin) and the hold progress (thick, white)
+      g.strokeStyle = `rgba(255,216,74,${near ? 0.7 : 0.4})`; g.lineWidth = 1;
+      g.setLineDash([4, 5]);
+      g.beginPath(); g.arc(c.x, c.y, RULES.CHEST_R, 0, Math.PI * 2); g.stroke();
+      g.setLineDash([]);
       g.strokeStyle = 'rgba(255,216,74,0.8)'; g.lineWidth = 2;
-      g.beginPath(); g.arc(c.x, c.y, 48, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); g.stroke();
+      g.beginPath(); g.arc(c.x, c.y, RULES.CHEST_R + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); g.stroke();
+      if (c.hold > 0) {
+        const k = Math.min(1, c.hold / RULES.CHEST_HOLD);
+        g.strokeStyle = '#ffffff'; g.lineWidth = 5;
+        g.beginPath(); g.arc(c.x, c.y, RULES.CHEST_R - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); g.stroke();
+      }
       // sparkles
       const sa = now / 400 + c.y;
       g.fillStyle = '#fff';
       g.fillRect(Math.round(c.x + Math.cos(sa) * 36) - 1, Math.round(c.y + Math.sin(sa) * 26) - 1, 3, 3);
       g.font = '8px "Press Start 2P", monospace'; g.textAlign = 'center'; g.fillStyle = '#ffd84a';
-      g.fillText('UPGRADE', c.x, c.y - 34 + bob);
+      g.fillText(c.boss ? 'BOSS CHEST' : 'CHEST', c.x, c.y - 34 + bob);
+      g.fillStyle = c.hold > 0 ? '#ffffff' : 'rgba(255,255,255,0.7)';
+      g.fillText(c.hold > 0 ? `${Math.round(Math.min(1, c.hold / RULES.CHEST_HOLD) * 100)}%` : 'HOLD 1s', c.x, c.y + RULES.CHEST_R + 20);
     }
   };
   // the Warden: a crown above it and its own health bar (it's the priority target)
@@ -1182,56 +1433,38 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const T = spinTrack(p);
     const remain = clamp((p.end - gt) / p.dur, 0, 1);
     const prog = clamp(p.fill, 0, 1);
+    const inside = p.locked;
     const pulse = 0.5 + 0.5 * Math.sin(now / 90);
     g.save();
-    g.beginPath(); g.arc(p.x, p.y, T + 26, 0, Math.PI * 2);
-    g.fillStyle = 'rgba(5,10,12,0.5)'; g.fill();
-    // the track: a broad band with dashes that run with the player's spin
-    g.lineCap = 'round';
-    g.strokeStyle = rgba(c, p.locked ? 0.28 : 0.16);
-    g.lineWidth = 16;
-    g.beginPath(); g.arc(p.x, p.y, T, 0, Math.PI * 2); g.stroke();
-    g.setLineDash([4, 12]);
-    g.lineDashOffset = p.locked ? -((p.ang ?? 0) * T) : -now / 40;
-    g.strokeStyle = rgba(WHITE, p.locked ? 0.75 : 0.45);
-    g.lineWidth = 2;
-    g.beginPath(); g.arc(p.x, p.y, T, 0, Math.PI * 2); g.stroke();
+    // the activation area
+    g.beginPath(); g.arc(p.x, p.y, T, 0, Math.PI * 2);
+    g.fillStyle = rgba(c, inside ? 0.16 + 0.08 * pulse : 0.08); g.fill();
+    g.setLineDash([6, 8]); g.lineDashOffset = -now / 40;
+    g.strokeStyle = rgba(inside ? WHITE : c, inside ? 0.9 : 0.6); g.lineWidth = 2;
+    g.stroke();
     g.setLineDash([]);
-    // speed gauge: fills as the spin approaches the required speed, white-hot at the top
-    const gc = prog >= 1 ? WHITE : heatColor(prog);
+    // charge: a thick arc that fills over 3 s, white-hot near the end
+    const gc = prog >= 0.98 ? WHITE : heatColor(prog);
     g.shadowColor = rgba(gc, 0.9); g.shadowBlur = 6 + prog * 16;
-    g.strokeStyle = rgba(gc, 0.95);
-    g.lineWidth = 5;
-    g.beginPath(); g.arc(p.x, p.y, T + 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.002, prog)); g.stroke();
+    g.strokeStyle = rgba(gc, 0.95); g.lineWidth = 7;
+    g.beginPath(); g.arc(p.x, p.y, T + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.002, prog)); g.stroke();
     g.shadowBlur = 0;
-    // required-speed mark at the top of the gauge
-    g.strokeStyle = rgba(WHITE, 0.9); g.lineWidth = 2;
-    g.beginPath(); g.moveTo(p.x, p.y - T - 9); g.lineTo(p.x, p.y - T - 21); g.stroke();
     // time left (thin outer arc)
     g.strokeStyle = rgba(WHITE, 0.4); g.lineWidth = 2;
-    g.beginPath(); g.arc(p.x, p.y, T + 23, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remain); g.stroke();
-    // centre: two curved arrows turning with the measured spin
-    const spin = p.locked ? (p.ang ?? 0) : now / 600;
-    const ir = p.R * 0.5;
-    g.strokeStyle = rgba(c, 0.95); g.fillStyle = rgba(c, 0.95); g.lineWidth = 3;
-    for (let k = 0; k < 2; k++) {
-      const a0 = spin + k * Math.PI, a1 = a0 + Math.PI * 0.7;
-      g.beginPath(); g.arc(p.x, p.y, ir, a0, a1); g.stroke();
-      const hx = p.x + Math.cos(a1) * ir, hy = p.y + Math.sin(a1) * ir, ta = a1 + Math.PI / 2;
-      g.beginPath();
-      g.moveTo(hx + Math.cos(ta) * 7, hy + Math.sin(ta) * 7);
-      g.lineTo(hx + Math.cos(ta + 2.4) * 6, hy + Math.sin(ta + 2.4) * 6);
-      g.lineTo(hx + Math.cos(ta - 2.4) * 6, hy + Math.sin(ta - 2.4) * 6);
-      g.closePath(); g.fill();
-    }
+    g.beginPath(); g.arc(p.x, p.y, T + 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remain); g.stroke();
+    // centre: a pixel burst that grows with the charge
+    const px = 4, k = 1 + prog * 1.5;
+    g.fillStyle = rgba(c, 0.95);
+    for (const [dx, dy] of [[0, -2], [0, 2], [-2, 0], [2, 0], [0, 0], [-1, -1], [1, 1], [1, -1], [-1, 1]]) g.fillRect(Math.round(p.x + dx * px * k - px), Math.round(p.y + dy * px * k - px), px * 2, px * 2);
     g.font = '10px "Press Start 2P", monospace';
     g.textAlign = 'center';
     g.fillStyle = rgba(c, 1);
-    g.fillText(p.locked ? 'SPIN IT!' : 'SPIN BLAST', p.x, p.y - T - 32);
+    g.fillText('POWER CIRCLE', p.x, p.y - T - 32);
     g.fillStyle = '#fff';
-    g.fillText(p.locked ? `${Math.round(prog * 100)}%` : `${Math.max(0, (p.end - gt) / 1000).toFixed(1)}`, p.x, p.y + T + 44);
-    if (!p.locked) { g.fillStyle = rgba(WHITE, 0.55 + pulse * 0.3); g.fillText('MOVE ONTO THE RING', p.x, p.y + T + 60); }
-    else { g.fillStyle = rgba(WHITE, 0.5); g.fillText('WEAPONS OFF', p.x, p.y + T + 60); }
+    g.fillText(inside ? `${(Math.max(0, 1 - prog) * RULES.CIRCLE_HOLD / 1000).toFixed(1)}s` : `${Math.max(0, (p.end - gt) / 1000).toFixed(1)}`, p.x, p.y + T + 40);
+    g.font = '8px "Press Start 2P", monospace';
+    if (!inside) { g.fillStyle = rgba(WHITE, 0.55 + pulse * 0.3); g.fillText('STAND INSIDE FOR 3s', p.x, p.y + T + 58); }
+    else { g.fillStyle = rgba(WHITE, 0.6); g.fillText('CHARGING · WEAPONS OFF', p.x, p.y + T + 58); }
     g.restore();
   };
   // the extra-life box: stand inside it until it fills
@@ -1362,6 +1595,29 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
 
   /* ============================================================= step */
+  // poison ticks, aftershocks, regeneration, the rage combo running out
+  const stepEffects = () => {
+    if (gt >= poisonTick) {
+      poisonTick = gt + 250;
+      const all = boss ? [...logos, boss.logo] : logos;
+      for (const L of all) {
+        if (!L.poisonUntil) continue;
+        if (gt > L.poisonUntil) { L.poisonUntil = 0; L.poisonDps = 0; L.el.classList.remove('is-poisoned'); continue; }
+        hitHP(L, L.poisonDps * 0.25);
+      }
+    }
+    for (let i = shocks.length - 1; i >= 0; i--) {
+      const k = shocks[i];
+      if (gt < k.at) continue;
+      shocks.splice(i, 1);
+      blastAt(k.x, k.y, k.r, k.dmg, k.color, 0.6, true);
+    }
+    if (stats.regen && lives < stats.maxLives) {
+      if (!regenAt) regenAt = gt + stats.regen * 1000;
+      else if (gt >= regenAt) { regenAt = 0; gainLife(); }
+    } else regenAt = 0;
+    if (combo && gt >= comboUntil) combo = 0;
+  };
   const confine = () => {
     const all = boss ? [...logos, boss.logo] : logos;
     for (const l of all) {
@@ -1370,12 +1626,13 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       let { x: vx, y: vy } = body.velocity;
       let sp = Math.hypot(vx, vy);
       // frost: slowed logos are held to a fraction of their cruise speed
-      const cap = l.slowUntil > gt ? Math.max(0.3, l.cruise * (1 - l.slow) * 1.5) : MAX_SPEED;
+      const cruise = l.cruise * stats.enemySpeed; // Time Warp / Frost Charm
+      const cap = l.slowUntil > gt ? Math.max(0.3, cruise * (1 - l.slow) * 1.5) : MAX_SPEED;
       if (sp > cap) { vx = (vx / sp) * cap; vy = (vy / sp) * cap; sp = cap; Body.setVelocity(body, { x: vx, y: vy }); }
       // keep floating: anything slower than its cruise speed is eased back up
-      if (sp < l.cruise) {
+      if (sp < cruise) {
         if (sp < 0.05) { const a = Math.random() * Math.PI * 2; vx = Math.cos(a) * 0.1; vy = Math.sin(a) * 0.1; sp = 0.1; }
-        const k = lerp(sp, l.cruise, 0.04) / sp;
+        const k = lerp(sp, cruise, 0.04) / sp;
         Body.setVelocity(body, { x: vx * k, y: vy * k });
         vx *= k; vy *= k;
       }
@@ -1496,10 +1753,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       Engine.update(engine, step);
       const t1 = performance.now();
       updateAnchor();
+      // cursor speed (Slipstream, Sentinel)
+      if (lastSpX >= 0 && dt > 0) speedPx = lerp(speedPx, Math.hypot(anchorX - lastSpX, anchorY - lastSpY) / (dt / 1000), 0.25);
+      lastSpX = anchorX; lastSpY = anchorY;
       stepPUFeedback();
       refreshTargets();
       arsenal.step(dt / 1000);
-      stepChests();
+      stepChests(dt);
+      stepEffects();
       if (import.meta.env.DEV) { prof.engine += t1 - t0; prof.weapons += performance.now() - t1; prof.frames++; }
       applyDamage();
       stepGolden();
@@ -1530,7 +1791,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     warden = null;
     chests = [];
     picks = [];
-    root.classList.remove('is-warded', 'is-choosing', 'is-disarmed');
+    itemQueue = [];
+    shocks = [];
+    if (el.banner) el.banner.hidden = true;
+    root.classList.remove('is-warded', 'is-choosing', 'is-disarmed', 'is-spinning');
     choosing = false;
     if (el.levelup) el.levelup.hidden = true;
     arsenal.reset();
@@ -1550,11 +1814,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     clearRun();
     gt = 0; score = 0; lives = RULES.LIVES; lostLife = false; kills = 0; frenzyUntil = 0; holes = []; shoveX = shoveY = 0;
     levels = {}; plvl = 1; xp = 0; picks = []; rerollsUsed = 0; cards = [];
+    inv = []; itemQueue = []; synKnown = {}; recent.clear(); ultDrought = 0;
+    combo = 0; comboUntil = 0; reaperCount = 0; regenAt = 0; speedPx = 0; lastSpX = lastSpY = -1; shocks = []; poisonTick = 0;
     chests = []; nextChestAt = RULES.CHEST_FIRST; inPUWas = false; root.classList.remove('is-disarmed');
     shieldReadyAt = 0; secondWindUsed = false; bangReadyAt = 0; nextWardenAt = 0;
     refreshStats();
     arsenal.reset();
     updateOwned();
+    updateInv();
     updateAnchor();
     runToken = gameRecord.startRun(); // ask the record server for a one-time run ticket
     bossCount = 0; nextBossAt = bossThreshold(1); checkIndex = 1; nextSpawn = 1200; zoom = 1; applyZoom(); root.classList.remove('is-trapped');
@@ -1634,6 +1901,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     pu?.holds.clear();
     cancelAnimationFrame(raf);
     raf = 0;
+    renderBuild();
     el.pause.hidden = false;
   };
   const resume = () => {
@@ -1750,11 +2018,16 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       </div>
       <div class="survival__toasts" aria-live="polite"></div>
       <div class="survival__owned" aria-label="Your upgrades"></div>
+      <div class="survival__inv" role="img" aria-label="Items: none"></div>
+      <div class="survival__syns" aria-label="Active synergies"></div>
+      <div class="survival__banner" hidden role="status"></div>
       <div class="survival__menu survival__levelup" hidden>
         <div class="survival__lvpanel">
           <p class="survival__title survival__lvtitle">LEVEL UP!</p>
           <p class="survival__lvsub">CHOOSE ONE</p>
           <div class="survival__cards" role="group" aria-label="Upgrades"></div>
+          <div class="survival__bag" hidden><p class="survival__baghint"></p><div class="survival__slots" role="group" aria-label="Your items"></div></div>
+          <button class="survival__action is-primary survival__take" type="button" hidden>TAKE IT</button>
           <button class="survival__action survival__reroll" type="button">REROLL (1)</button>
           <p class="survival__lvhint">1 · 2 · 3 TO PICK · R TO REROLL</p>
         </div>
@@ -1766,6 +2039,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       <div class="survival__menu survival__pause" hidden>
         <div class="survival__panel">
           <p class="survival__title">PAUSED</p>
+          <div class="survival__build"></div>
           <div class="survival__actions">
             <button class="survival__action is-primary" type="button" data-act="resume">Resume</button>
             <button class="survival__action" type="button" data-act="home">Back to Homepage</button>
@@ -1800,6 +2074,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       xpFill: q('.survival__xp-fill'), lvl: q('.survival__lvl'), xpN: q('.survival__xp-n'), bestN: q('.survival__best-n'), bestWrap: q('.survival__bestline'),
       owned: q('.survival__owned'), levelup: q('.survival__levelup'), cards: q('.survival__cards'), reroll: q('.survival__reroll'), lvSub: q('.survival__lvsub'), lvTitle: q('.survival__lvtitle'),
       newBest: q('.survival__newbest'), bestLine: q('.survival__mybest'),
+      inv: q('.survival__inv'), syns: q('.survival__syns'), banner: q('.survival__banner'), bag: q('.survival__bag'), bagHint: q('.survival__baghint'),
+      slots: q('.survival__slots'), take: q('.survival__take'), lvHint: q('.survival__lvhint'), build: q('.survival__build'),
       record: q('.survival__record'), recordN: q('.survival__record-n'), newRec: q('.survival__newrec'), best: q('.survival__best'), lives: q('.survival__lives'), boss: q('.survival__boss'),
       bossName: q('.survival__boss-name'), bossHp: q('.survival__boss-hp'), bossTime: q('.survival__boss-time'),
       bossFill: q('.survival__boss-fill'), bossLabel: q('.survival__boss-label'), track: q('.survival__track'), countWrap: q('.survival__count'), count: q('.survival__count-n'),
@@ -1840,13 +2116,6 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // x, y are viewport coords (the overlay sits at 0,0); free movement while paused / over
     const resistAt = (x: number, y: number) => {
       if (!running || paused || over) return { dx: 0, dy: 0 };
-      if (pu?.kind === 'spin' && pu.locked) {
-        // caught by the spin ring: the cursor rides the track at the pointer's angle round its centre
-        const c = toView(pu.x, pu.y);
-        const dx = x - c.x, dy = y - c.y, d = Math.hypot(dx, dy) || 1;
-        const T = spinTrack(pu) * zoom;
-        return { dx: c.x + (dx / d) * T - x, dy: c.y + (dy / d) * T - y };
-      }
       if (swarmCenter) {
         // confined inside the ring: you can move (and get bounced) but not leave it
         const c = toView(swarmCenter.x, swarmCenter.y);
@@ -1920,9 +2189,19 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     });
     el.cards.addEventListener('pointerover', (e) => { if ((e.target as Element).closest('.survival__card') && (e.target as Element) !== (e.relatedTarget as Element | null)?.closest?.('.survival__card')) playCardHover(); });
     el.reroll.addEventListener('click', reroll);
+    el.take.addEventListener('click', () => (inv.length >= INV_MAX ? leaveItem() : takeItem()));
+    el.slots.addEventListener('click', (e) => {
+      const b = (e.target as Element).closest<HTMLElement>('.survival__slot[data-slot]');
+      if (b && inv.length >= INV_MAX) takeItem(Number(b.dataset.slot));
+    });
     window.addEventListener('keydown', (e) => {
       if (!open || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (choosing && !paused) {
+      if (choosing && !paused && picks[0] === 'item') {
+        const full = inv.length >= INV_MAX;
+        if (full && /^[1-5]$/.test(e.key)) { e.preventDefault(); takeItem(Number(e.key) - 1); return; }
+        if (!full && (e.key === '1' || e.key === 'Enter')) { e.preventDefault(); takeItem(); return; }
+        if (e.key === 'l' || e.key === 'L') { e.preventDefault(); leaveItem(); return; }
+      } else if (choosing && !paused) {
         if (e.key === '1' || e.key === '2' || e.key === '3') { e.preventDefault(); choose(Number(e.key) - 1); return; }
         if (e.key === 'r' || e.key === 'R') { e.preventDefault(); reroll(); return; }
       }
@@ -1971,7 +2250,18 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       maxPower: () => { frenzyUntil = gt + RULES.MAX_POWER_TIME; },
       prof: (reset = false) => { const r = { ...prof }; if (reset) { prof.engine = prof.weapons = prof.draw = 0; prof.frames = 0; } return r; },
       puPos: () => (pu ? { ...toView(pu.x, pu.y), T: spinTrack(pu) * zoom } : null),
-      spin: () => (pu ? { locked: pu.locked, omega: +pu.omega.toFixed(2), fill: +pu.fill.toFixed(2) } : null),
+      spin: () => (pu ? { locked: pu.locked, fill: +pu.fill.toFixed(3), kind: pu.kind } : null),
+      item: (id: ItemInst['id'], rarity: ItemRarity = 'common') => { itemQueue.push({ ...rollItem(), id, rarity }); picks.push('item'); if (!choosing) openLevelUp(); },
+      inv: () => inv.map((it) => `${it.id}:${it.rarity}`),
+      take: (slot?: number) => takeItem(slot),
+      leave: () => leaveItem(),
+      syn: () => ({ ...synKnown }),
+      ult: () => ultOf(levels),
+      combo: () => combo,
+      chestHold: () => chests.map((c) => +c.hold.toFixed(0)),
+      queue: () => ({ picks: picks.slice(), items: itemQueue.map((i) => i.id), cards: cards.map((c) => c.id), mode: picks[0] ?? null }),
+      stats: () => stats,
+      hand: (ids: UpgradeId[]) => { picks.push('level'); if (!choosing) { choosing = true; cancelAnimationFrame(raf); raf = 0; el.levelup.hidden = false; root.classList.add('is-choosing'); } cards = ids.map((id) => ({ kind: 'upgrade' as const, id, next: lv(levels, id) + 1 })); renderCards(); },
       boss: () => { if (!boss) spawnBoss(); },
       superBoss: () => { if (!boss) { bossCount = 4; spawnBoss(); } },
       hole: () => blackHole(width / 2, height / 2),

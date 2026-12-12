@@ -117,7 +117,7 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     apply();
     if (!reduce && ms) {
       const a = world.animate([{ transform: from }, { transform: world.style.transform }], { duration: ms, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
-      tween = a; touched();
+      tween = a;
       a.finished.then(() => { if (tween === a) tween = null; }).catch(() => { if (tween === a) tween = null; });
     }
   };
@@ -234,7 +234,7 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     const list = imgs.map((x) => { const im = x.querySelector('img')!; return { src: im.currentSrc || im.src, full: im.dataset.full || im.src, alt: im.alt, from: im as HTMLElement }; });
     openLightbox(list, Math.max(0, imgs.indexOf(el)));
   };
-  /* Figma-like wheel zoom: fixed steps (wheel notch 5.4 %, pinch event 2–4 %), never accelerating; the view eases to the target */
+  /* Figma-like wheel zoom: fixed steps (wheel notch 8.1 %, pinch event 3–6 %), never accelerating; the view eases to the target */
   let zt: { z: number; cx: number; cy: number } | null = null, zRaf = 0;
   const zoomStep = (dir: 1 | -1, cx: number, cy: number, step = 0.04) => {
     const base = zt ? zt.z : view.z;
@@ -251,29 +251,6 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     zRaf = requestAnimationFrame(zoomTick);
   };
 
-  /* idle drift: the board pans very slowly on its own; any interaction stops it, it eases back after a pause */
-  let lastTouch = 0, driftRaf = 0, driftPrev = 0, driftT = 0, driftAmt = 0;
-  const touched = () => { lastTouch = performance.now(); };
-  const driftTick = (now: number) => {
-    driftRaf = 0;
-    if (!open) return;
-    const dt = Math.min(0.05, driftPrev ? (now - driftPrev) / 1000 : 0);
-    driftPrev = now;
-    const idle = !api.editing && !pointers.size && !zt && !tween && now - lastTouch > 3500 && !panel.classList.contains('is-animating');
-    driftAmt += ((idle ? 1 : 0) - driftAmt) * Math.min(1, dt * (idle ? 0.6 : 6));
-    if (driftAmt > 0.001) {
-      driftT += dt * driftAmt;
-      const sp = 9; // px / s
-      view.x += Math.cos(driftT * 0.11) * sp * dt * driftAmt;
-      view.y += Math.sin(driftT * 0.07) * sp * 0.6 * dt * driftAmt;
-      paint();
-    }
-    driftRaf = requestAnimationFrame(driftTick);
-  };
-  const startDrift = () => { if (reduce || driftRaf) return; driftPrev = 0; driftAmt = 0; lastTouch = performance.now(); driftRaf = requestAnimationFrame(driftTick); };
-  const stopDrift = () => { cancelAnimationFrame(driftRaf); driftRaf = 0; };
-  viewport.addEventListener('pointerdown', touched);
-  window.addEventListener('keydown', () => { if (open) touched(); });
 
   viewport.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -282,10 +259,9 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     const cx = e.clientX - r.left, cy = e.clientY - r.top;
     // pinch on a trackpad / ctrl+wheel zooms; a mouse wheel (whole notches) zooms; two-finger scroll pans
     const mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
-    touched();
-    // a mouse-wheel notch = 5.4 %; a pinch event = 2–4 % by its size (pinches send many small events)
-    if (mouseWheel && !e.ctrlKey && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, 0.054);
-    else if ((e.ctrlKey || e.metaKey) && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, Math.min(0.04, Math.max(0.02, Math.abs(e.deltaY) * 0.0081)));
+    // a mouse-wheel notch = 8.1 %; a pinch event = 3–6 % by its size (pinches send many small events)
+    if (mouseWheel && !e.ctrlKey && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, 0.081);
+    else if ((e.ctrlKey || e.metaKey) && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, Math.min(0.06, Math.max(0.03, Math.abs(e.deltaY) * 0.0122)));
     else { zt = null; view.x -= e.deltaX; view.y -= e.deltaY; apply(); }
   }, { passive: false });
   viewport.addEventListener('dblclick', (e) => {
@@ -386,14 +362,12 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
       setTimeout(() => { repaint(); upgrade(); }, 350);
     }
     playVideos(true);
-    startDrift();
     requestAnimationFrame(() => panel.querySelector<HTMLElement>('.lab__close')?.focus({ preventScroll: true }));
   };
   const hide = (mode: Mode) => {
     if (!open) return;
     open = false;
     settle();
-    stopDrift();
     zt = null;
     playVideos(false);
     const done = () => {
@@ -418,10 +392,46 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     }
   };
 
-  // the owner (signed in to the CMS in this browser) can edit the board right here
-  let owner = false;
-  try { owner = !!(localStorage.getItem('cms-session') || sessionStorage.getItem('cms-session')); } catch { /* private mode */ }
-  if (owner) import('./lab-editor').then((m) => m.initLabEditor(api)).catch(() => {});
+  // the owner (signed in to the CMS in this browser) can edit the board right here.
+  // The Edit button used to vanish whenever the CMS sign-in wasn't visible to this tab: "Keep me signed in"
+  // off (the session lives only in the CMS tab), or the token expired (the CMS signs out on a 401).
+  // Now: a live session starts the editor; the owner marker alone shows Edit leading to sign-in;
+  // signing in from another tab starts the editor here without a reload.
+  const hasSession = () => { try { return !!(localStorage.getItem('cms-session') || sessionStorage.getItem('cms-session')); } catch { return false; } };
+  const isOwner = () => { try { return !!localStorage.getItem('cms-owner'); } catch { return false; } };
+  let editor: 'none' | 'starting' | 'live' = 'none';
+  let signInBtn: HTMLAnchorElement | null = null;
+  const startEditor = () => {
+    if (editor !== 'none') return;
+    editor = 'starting';
+    signInBtn?.remove(); signInBtn = null;
+    import('./lab-editor').then((m) => m.initLabEditor(api)).then(() => {
+      editor = 'live';
+      if (new URLSearchParams(location.search).get('edit') === 'lab') {
+        history.replaceState(history.state, '', location.pathname + location.hash);
+        const tryOpen = () => { const b = panel.querySelector<HTMLButtonElement>('.labx-edit'); if (open && b) b.click(); else if (!open) setTimeout(tryOpen, 300); };
+        setTimeout(tryOpen, 900);
+      }
+    }).catch((e) => { editor = 'none'; console.error('[lab] editor failed to start', e); });
+  };
+  const offerSignIn = () => {
+    if (signInBtn || editor !== 'none') return;
+    signInBtn = document.createElement('a');
+    signInBtn.className = 'labx-edit lab__chrome';
+    signInBtn.href = '/admin/?return=lab';
+    signInBtn.title = 'Your CMS sign-in isn’t active in this tab — sign in to edit';
+    signInBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg><span>Edit</span><i class="labx-dot labx-dot--signin"></i>';
+    panel.append(signInBtn);
+  };
+  if (hasSession()) {
+    // sessions from before the marker existed: remember the owner from now on
+    try { if (!isOwner()) localStorage.setItem('cms-owner', JSON.parse(localStorage.getItem('cms-session') || sessionStorage.getItem('cms-session') || '{}').login || 'owner'); } catch { /* private mode */ }
+    startEditor();
+  } else if (isOwner()) offerSignIn();
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'cms-session' && e.newValue) startEditor();
+    else if (e.key === 'cms-owner' && e.newValue && !hasSession()) offerSignIn();
+  });
 
   return { open: show, close: hide, isOpen: () => open, api };
 }
