@@ -217,6 +217,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     kind: 'watcher' | 'seer'; hp: number; max: number; flash: number; clock: number; rot: number; atkAt: number;
     volleys: number; nextVolley: number; lid: number; blinkAt: number; charge: number; R: number;
     paint: ReturnType<typeof createWatcherPainter> | ReturnType<typeof createSeerPainter>;
+    /** killed: the same pixel fire as the abyss swap climbs it, but nothing is underneath */
+    dying: number; burner: ReturnType<typeof createBurner> | null;
   };
   type Boss = { logo: Logo; hp: number; max: number; end: number; index: number; lastFlash: number; lastTick: number; super: boolean };
   type PU = {
@@ -490,9 +492,15 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       }
       if (l.eye) {
         // eye spheres never shrink: damage only shows in their health bar and a white flash
+        if (l.eye.dying) continue;
         l.eye.hp -= amount / HP;
         l.eye.flash = 0.12;
-        if (l.eye.hp <= 0) kill(l);
+        if (l.eye.hp <= 0) {
+          // it burns away (stepEyes finishes it off once the fire reaches the top)
+          l.eye.hp = 0; l.eye.dying = gt; l.eye.charge = 0;
+          l.eye.burner = createBurner(l.eye.kind === 'watcher' ? WATCHER_N : SEER_N);
+          playNuke();
+        }
         continue;
       }
       const hp = l.hp - amount;
@@ -1139,7 +1147,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   let targetsNow: ArsTarget[] = [];
   const refreshTargets = () => {
     targetsNow = [];
-    for (const l of logos) if (gt - l.born >= GRACE && !(l.tur && l.tur.dying)) targetsNow.push(l);
+    for (const l of logos) if (gt - l.born >= GRACE && !(l.tur && l.tur.dying) && !(l.eye && l.eye.dying)) targetsNow.push(l);
     if (boss) targetsNow.push(boss.logo);
   };
   const arsenal = createArsenal({
@@ -2119,6 +2127,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       kind, hp: max, max, flash: 0, clock: 0, rot: Math.random() * 6, atkAt: gt + 2500, volleys: 0, nextVolley: 0,
       lid: 0, blinkAt: gt + 1500 + Math.random() * 2000, charge: 0, R,
       paint: kind === 'watcher' ? createWatcherPainter() : createSeerPainter(),
+      dying: 0, burner: null,
     };
     playBossSpawn();
     toast(kind === 'watcher' ? 'A WATCHER APPEARS' : 'A SEER APPEARS', 'is-boss');
@@ -2127,10 +2136,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const stepEyes = (dt: number) => {
     if (abyss || plvl < RULES.LATE_LEVEL) return;
     if (!nextEyeAt) nextEyeAt = gt + 8000;
-    const cap = Math.min(3, 1 + Math.floor(L50() / 20));
+    // more and more of them as level 100 gets closer: up to 7 at once, one every ~5 s near the end
+    const cap = Math.min(7, 1 + Math.floor(L50() / 8));
     if (gt >= nextEyeAt && !boss) {
       if (eyesAlive() < cap) spawnEye(Math.random() < 0.35 ? 'watcher' : 'seer');
-      nextEyeAt = gt + Math.max(14000, 32000 - L50() * 300) * (0.8 + Math.random() * 0.4);
+      nextEyeAt = gt + Math.max(5000, 30000 - L50() * 500) * (0.8 + Math.random() * 0.4);
     }
     const s = dt / 1000;
     for (const l of logos) {
@@ -2139,6 +2149,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       o.flash = Math.max(0, o.flash - s);
       o.clock += s;
       const { x, y } = l.body.position;
+      if (o.dying) {
+        Body.setVelocity(l.body, { x: l.body.velocity.x * 0.9, y: l.body.velocity.y * 0.9 });
+        if (gt - o.dying >= EYE_BURN) kill(l); // chest, XP and the burst come from kill()
+        continue;
+      }
       if (o.kind === 'watcher') {
         const cyc = o.clock % (WATCH_ROT + WATCH_STILL);
         if (cyc < WATCH_ROT) o.rot += s * 0.55;
@@ -2165,6 +2180,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       }
     }
   };
+  const EYE_BURN = 1300;
+  const blankEye = { watcher: document.createElement('canvas'), seer: document.createElement('canvas') };
+  blankEye.watcher.width = blankEye.watcher.height = WATCHER_N; blankEye.seer.width = blankEye.seer.height = SEER_N;
   const drawEyes = (g: CanvasRenderingContext2D) => {
     for (const l of logos) {
       const o = l.eye;
@@ -2176,12 +2194,21 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         (o.paint as ReturnType<typeof createWatcherPainter>).paint(o.rot, cyc >= WATCH_ROT, o.clock, o.flash, lx, ly);
       } else (o.paint as ReturnType<typeof createSeerPainter>).paint(o.lid, lx, ly, o.flash, o.charge);
       const N = o.kind === 'watcher' ? WATCHER_N : SEER_N, D = o.R * 2;
+      let pic: HTMLCanvasElement = o.paint.canvas;
+      if (o.dying && o.burner) {
+        // the abyss's burn, but to nothing: fire climbs from the bottom and eats the whole sphere
+        const p = clamp((gt - o.dying) / EYE_BURN, 0, 1);
+        o.burner.paint(o.paint.canvas, blankEye[o.kind], p, gt / 1000);
+        pic = o.burner.canvas;
+        if (Math.random() < 0.6) particles.push({ x: x + (Math.random() - 0.5) * D * 0.8, y: y + D * (0.4 - p * 0.9), vx: (Math.random() - 0.5) * 0.4, vy: -1 - Math.random(), life: 0.5, max: 0.5, size: 1.4, color: [255, 150, 40], glow: true });
+      }
       g.save();
       g.imageSmoothingEnabled = false;
       // a red glow while it charges an attack
       if (o.charge > 0) { g.fillStyle = `rgba(255,40,60,${0.18 + 0.12 * Math.sin(performance.now() / 60)})`; g.beginPath(); g.arc(x, y, o.R * 1.25, 0, Math.PI * 2); g.fill(); }
-      g.drawImage(o.paint.canvas, Math.round(x - D / 2), Math.round(y - D / 2), D, D);
+      g.drawImage(pic, Math.round(x - D / 2), Math.round(y - D / 2), D, D);
       void N;
+      if (o.dying) { g.restore(); continue; } // no health bar while it burns
       // health bar (never the body) shows the damage
       const f = clamp(o.hp / o.max, 0, 1), w = Math.max(70, D * 0.9), top = Math.round(y - o.R - 18);
       g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillRect(Math.round(x - w / 2) - 1, top - 1, Math.round(w) + 2, 7);
@@ -3279,6 +3306,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       setTurret: (n: number) => { if (!turret) createTurret(width * 0.7, height * 0.4); for (let k = turret!.tur!.count; k < n; k++) mergeInto(turret!); },
       nextEyeling: (ms: number) => { nextEyelingAt = gt + ms; },
       hurtTurret: (n: number) => { if (turret) hitHP(turret, n); },
+      hurtEyes: (n: number) => { for (const l of logos.slice()) if (l.eye) hitHP(l, n); },
       setLevel: (n: number) => { plvl = n; xp = 0; refreshStats(); if (n >= RULES.ABYSS_LEVEL) startAbyss(); },
       eye: (k: 'watcher' | 'seer' = 'seer') => spawnEye(k),
       eyes: () => logos.filter((l) => l.eye).map((l) => ({ kind: l.eye!.kind, hp: Math.round(l.eye!.hp), max: l.eye!.max, w: Math.round(l.w), ...toView(l.body.position.x, l.body.position.y) })),
