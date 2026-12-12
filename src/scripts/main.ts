@@ -113,6 +113,20 @@ initAboutLogos();
   const page = document.querySelector<HTMLElement>('.page');
   const msg = document.querySelector<HTMLElement>('.overscroll-msg');
   if (page && msg) initOverscroll(page, msg);
+  // the desktop Projects view: its grid fits the screen, so pulling down on it shows the
+  // same "Nothing down here" under the panel (phones/tablets scroll the grid natively)
+  const panel = document.querySelector<HTMLElement>('#projects');
+  const grid = panel?.querySelector<HTMLElement>('.projects__grid');
+  if (panel && grid && msg) {
+    const wide = matchMedia('(min-width: 1100px)');
+    const o = initOverscroll(panel, msg, {
+      enabled: () => wide.matches && panel.classList.contains('is-open') && !panel.classList.contains('is-animating') && !panel.classList.contains('is-staging'),
+      atBottom: () => grid.scrollTop + grid.clientHeight >= grid.scrollHeight - 1,
+      touch: false,
+      labelZ: '39',
+    });
+    window.addEventListener('viewchange', () => o.reset());
+  }
 }
 
 /* ---------- GLSL shader canvases (same .glsl files as the design) ---------- */

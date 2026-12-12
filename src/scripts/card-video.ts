@@ -169,8 +169,11 @@ function draw(st: State, now: number) {
   const v = st.video;
   if (v && v.readyState >= 2 && v.videoWidth) {
     const vr = v.videoWidth / v.videoHeight, cr = cv.width / cv.height;
-    let sw = v.videoWidth, sh = v.videoHeight, sx = 0, sy = 0;
-    if (vr > cr) { sw = sh * cr; sx = (v.videoWidth - sw) / 2; } else { sh = sw / cr; sy = (v.videoHeight - sh) / 2; }
+    let sw = v.videoWidth, sh = v.videoHeight, sx = 0;
+    const sy = 0;
+    // cover-fit anchored to the top edge: a too-wide clip is trimmed equally left/right, a
+    // too-tall one only loses its bottom (sy stays 0), so the top of the footage always shows
+    if (vr > cr) { sw = sh * cr; sx = (v.videoWidth - sw) / 2; } else { sh = sw / cr; }
     g.drawImage(v, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
   }
   if (st.full) return;

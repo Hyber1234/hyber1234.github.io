@@ -17,7 +17,17 @@ const SETTLE = 'transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1)';
 // iOS-style rubber band: grows quickly at first, then resists more and more.
 const rubber = (raw: number) => DIMENSION * (1 - 1 / ((raw * 0.55) / DIMENSION + 1));
 
-export function initOverscroll(page: HTMLElement, label: HTMLElement) {
+type Opts = {
+  /** the gesture may run (default: the home page, i.e. no view open) */
+  enabled?: () => boolean;
+  /** the content can't scroll any further down (default: the window is at its bottom) */
+  atBottom?: () => boolean;
+  /** handle touch too (default true) */
+  touch?: boolean;
+  /** stacking for the message while this target pulls (a view sits above the home page) */
+  labelZ?: string;
+};
+export function initOverscroll(page: HTMLElement, label: HTMLElement, opts: Opts = {}) {
   let raw = 0; // accumulated pull distance
   let offset = 0; // rendered offset
   let shownAt = 0; // when the message became readable
@@ -25,14 +35,15 @@ export function initOverscroll(page: HTMLElement, label: HTMLElement) {
   let holdTimer = 0;
   let releasing = false;
 
-  const atBottom = () =>
-    window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 1;
+  const atBottom = opts.atBottom ?? (() =>
+    window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 1);
 
   const render = (o: number, transition = 'none') => {
     offset = o;
     page.style.transition = transition;
     page.style.transform = o ? `translate3d(0, ${-o}px, 0)` : '';
     label.style.setProperty('--reveal', String(Math.min(1, o / REVEAL)));
+    if (opts.labelZ) label.style.zIndex = o ? opts.labelZ : '';
     if (o >= REVEAL * 0.85 && !shownAt) shownAt = performance.now();
   };
 
@@ -69,7 +80,7 @@ export function initOverscroll(page: HTMLElement, label: HTMLElement) {
   let lastWheel = 0;
   let spent = false; // this gesture already showed the message
   // a view (projects, about, a project) is open: its own container scrolls — stay out of it
-  const viewOpen = () => document.documentElement.classList.contains('view-open');
+  const viewOpen = opts.enabled ? () => !opts.enabled!() : () => document.documentElement.classList.contains('view-open');
   // Listeners sit on the home page element, not the window: a non-passive wheel/touchmove
   // listener on the window makes the browser wait for the main thread before scrolling
   // ANY scroller — the project / about views would scroll on the main thread too.
@@ -95,6 +106,7 @@ export function initOverscroll(page: HTMLElement, label: HTMLElement) {
   }, { passive: false });
 
   /* ---------- Touch ---------- */
+  if (opts.touch === false) return { reset: () => { clearTimeout(idleTimer); clearTimeout(holdTimer); raw = 0; shownAt = 0; render(0); } };
   let startY = 0;
   let touching = false;
   let ignore = false;
@@ -123,4 +135,5 @@ export function initOverscroll(page: HTMLElement, label: HTMLElement) {
   };
   window.addEventListener('touchend', touchEnd);
   window.addEventListener('touchcancel', touchEnd);
+  return { reset: () => { clearTimeout(idleTimer); clearTimeout(holdTimer); raw = 0; shownAt = 0; render(0); } };
 }
