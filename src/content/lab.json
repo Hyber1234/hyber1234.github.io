@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-12T02:04:59.447Z",
+  "updated": "2026-12-12T18:41:02.975Z",
   "items": [
     {
       "id": "jw8ihe0",
@@ -143,17 +143,6 @@
       "h": 426,
       "src": "/media/lab/download-m2sapwh.gif",
       "alt": "download",
-      "radius": 16
-    },
-    {
-      "id": "pg618vb",
-      "kind": "video",
-      "x": -2043,
-      "y": 834,
-      "w": 362,
-      "h": 640,
-      "src": "/media/lab/vid-20261019-wa0000-pg618vb.mp4",
-      "poster": "/media/lab/vid-20261019-wa0000-pg618vb-poster.webp",
       "radius": 16
     }
   ]
