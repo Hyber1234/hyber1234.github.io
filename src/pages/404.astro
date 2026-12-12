@@ -23,7 +23,9 @@ const words = (t: string) => t.split(' ');
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <link rel="icon" href={site.meta.favicon || '/favicon.svg'} />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href={site.meta.favicon || '/favicon.svg'} type={(site.meta.favicon || '/favicon.svg').endsWith('.svg') ? 'image/svg+xml' : undefined} />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href={fontHref} rel="stylesheet" />

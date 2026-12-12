@@ -625,15 +625,16 @@ html.revealed .hero .split-word { overflow: visible; clip-path: none; }
 @media (max-width: 639px) {
   :root { --gap: 12px; }
   .grid {
+    /* no mockups strip on phones: the Lab and the logo game take its row */
     grid-template-areas:
       'hero hero'
       'about proj'
-      'mock mock'
       'lab dvd'
       'email email'
       'social social';
-    grid-template-rows: minmax(0, 1.15fr) minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.7fr) auto 48px; /* taller hero row: readable headline */
+    grid-template-rows: minmax(0, 1.15fr) minmax(0, 1.5fr) minmax(0, 1.6fr) auto 48px; /* taller hero row: readable headline */
   }
+  .area-mock { display: none; }
   .header { padding: 10px 16px; }
   .header__logo { width: 36px; height: 35px; }
   .header__deco { display: none; } /* room for Work / About / heart */
