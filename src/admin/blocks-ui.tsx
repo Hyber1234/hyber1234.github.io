@@ -34,7 +34,7 @@ export function RichEditor({ value, onChange }: { value: string; onChange: (html
         <button type="button" class="btn btn--ghost btn--sm btn--icon" title="Remove formatting" onMouseDown={(e) => { e.preventDefault(); cmd('removeFormat'); cmd('unlink'); }}><I n="remove-formatting" s={13} /></button>
       </div>
       <div ref={ref} contentEditable class="rich-area" style={{ padding: '10px 12px', minHeight: '90px', outline: 0, lineHeight: 1.55, fontSize: '13px' }}
-        onFocus={() => { focused.current = true; }} onBlur={() => { focused.current = false; onChange(sanitize(ref.current!.innerHTML)); }}
+        onFocus={() => { focused.current = true; }} onBlur={() => { focused.current = false; if (ref.current) onChange(sanitize(ref.current.innerHTML)); }}
         onInput={() => onChange(sanitize(ref.current!.innerHTML))}
         onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); link(); } }}
         onPaste={(e) => { e.preventDefault(); const t = e.clipboardData?.getData('text/plain') ?? ''; document.execCommand('insertText', false, t); }} />
@@ -104,7 +104,7 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
         {b.showEyebrow && <Text value={b.eyebrow} onInput={S('eyebrow')} placeholder="01 — The brief" />}
         <SegField label="Heading" value={b.level} onChange={S('level')} options={[{ value: 'h2', label: 'H2' }, { value: 'h3', label: 'H3' }, { value: 'none', label: 'None' }]} />
         {b.level !== 'none' && <Text value={b.heading} onInput={S('heading')} placeholder="Heading" />}
-        <Field label="Text"><RichEditor value={b.body} onChange={S('body')} /></Field>
+        <Field label="Text"><RichEditor key={b.id} value={b.body} onChange={S('body')} /></Field>
       </Sec>
       <Sec label="Layout">
         <SegField label="Text width" value={b.width} onChange={S('width')} options={[{ value: 'narrow', label: 'Narrow' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full' }]} />
@@ -174,7 +174,7 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
       <Sec label="Text">
         <Field label="Eyebrow"><Text value={b.eyebrow} onInput={S('eyebrow')} /></Field>
         <Field label="Heading"><Text value={b.heading} onInput={S('heading')} /></Field>
-        <Field label="Text"><RichEditor value={b.body} onChange={S('body')} /></Field>
+        <Field label="Text"><RichEditor key={b.id} value={b.body} onChange={S('body')} /></Field>
       </Sec>
       <Sec label="Layout">
         <SegField label="Media position" value={b.position} onChange={S('position')} options={[{ value: 'left', icon: 'panel-left', label: 'Left' }, { value: 'right', icon: 'panel-right', label: 'Right' }, { value: 'top', icon: 'panel-top', label: 'Top' }]} />

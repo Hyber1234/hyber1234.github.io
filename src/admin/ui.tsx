@@ -30,9 +30,10 @@ export function Card({ title, sub, right, children, class: cls }: { title?: stri
   );
 }
 
+/** a click on a button or in a rich text area must not activate the label (it focused the Bold button) */
 export function Field({ label, hint, hintKind, error, children }: { label?: string; hint?: string; hintKind?: 'ok' | 'warn' | 'bad'; error?: string; children: ComponentChildren }) {
   return (
-    <label class="field" onClick={(e) => { if ((e.target as HTMLElement).closest('button')) e.preventDefault(); }}>
+    <label class="field" onClick={(e) => { if ((e.target as HTMLElement).closest('button, [contenteditable]')) e.preventDefault(); }}>
       {(label || hint) && <span class="field__label"><span>{label}</span>{hint && <span class={`field__hint ${hintKind ? `is-${hintKind}` : ''}`}>{hint}</span>}</span>}
       {children}
       {error && <span class="field__err">{error}</span>}
@@ -51,7 +52,7 @@ export function Text({ value, onInput, placeholder, icon, prefix, mono, type = '
   );
 }
 export function Area({ value, onInput, placeholder, rows = 3, maxLength }: { value: string; onInput: (v: string) => void; placeholder?: string; rows?: number; maxLength?: number }) {
-  return <span class="input"><textarea rows={rows} value={value} placeholder={placeholder} maxLength={maxLength} onInput={(e) => onInput((e.target as HTMLTextAreaElement).value)} /></span>;
+  return <span class="input"><textarea rows={rows} style={{ fieldSizing: 'content', minHeight: `${rows * 1.55 + 1.2}em`, resize: 'vertical' } as Record<string, string>} value={value} placeholder={placeholder} maxLength={maxLength} onInput={(e) => onInput((e.target as HTMLTextAreaElement).value)} /></span>;
 }
 export function Select({ value, onChange, options, icon }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; icon?: string }) {
   return (
