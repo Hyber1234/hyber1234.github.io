@@ -162,8 +162,7 @@ function frame(now: number) {
 /** video (cover-fit) through the halftone mask, plus a faint teal glint on the growing dots */
 function draw(st: State, now: number) {
   const { g, cv, mg, mask, s } = st;
-  // follow the cover's 3D tilt so the two never drift apart
-  if (st.img) { st.cv.style.transform = st.img.style.transform; st.cv.style.transformOrigin = st.img.style.transformOrigin; }
+  // the video stays flat and unscaled (the cover keeps its own hover zoom/tilt underneath)
   g.clearRect(0, 0, cv.width, cv.height);
   if (st.empty) return;
   const v = st.video;
