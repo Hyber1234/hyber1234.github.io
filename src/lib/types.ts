@@ -59,7 +59,12 @@ export interface ProjectDisplay {
   /** background colours while this project is open (5, darkest → lightest); unset = the site's */
   bg?: string[];
   hero: 'full' | 'split' | 'text';
+  /** banner height on desktop (≥1100px); also the fallback for the two below */
   heroHeight: 'short' | 'tall' | 'full';
+  /** banner height on tablets (640–1099px); unset = heroHeight */
+  heroHeightTablet?: 'short' | 'tall' | 'full';
+  /** banner height on phones (≤639px); unset = heroHeight */
+  heroHeightPhone?: 'short' | 'tall' | 'full';
   shade: number;
   showYear: boolean;
   showTags: boolean;

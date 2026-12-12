@@ -6,8 +6,18 @@
 /* hero variants (default "full" keeps the original look) */
 .pp-hero { --shade: 0.45; }
 .pp-hero__shade { background: linear-gradient(to bottom, rgb(10 10 10 / 0), rgb(10 10 10 / min(1, calc(var(--shade) * 1.955)))); }
-.pp-hero--h-short { height: clamp(300px, 42vh, 460px) !important; }
-.pp-hero--h-full { height: calc(100vh - 120px) !important; }
+/* banner height, set per device in the CMS: h-* desktop, ht-* tablet, hp-* phone */
+.pp-hero { --hh-short: clamp(300px, 42vh, 460px); --hh-tall: clamp(420px, 70dvh, 720px); --hh-full: calc(100dvh - 120px); }
+@media (min-width: 1100px) {
+  .pp-hero--h-short { height: var(--hh-short) !important; } .pp-hero--h-tall { height: var(--hh-tall) !important; } .pp-hero--h-full { height: var(--hh-full) !important; }
+}
+@media (min-width: 640px) and (max-width: 1099px) {
+  .pp-hero--ht-short { height: var(--hh-short) !important; } .pp-hero--ht-tall { height: var(--hh-tall) !important; } .pp-hero--ht-full { height: var(--hh-full) !important; }
+}
+@media (max-width: 639px) {
+  .pp-hero { --hh-short: clamp(240px, 38dvh, 360px); }
+  .pp-hero--hp-short { height: var(--hh-short) !important; } .pp-hero--hp-tall { height: var(--hh-tall) !important; } .pp-hero--hp-full { height: var(--hh-full) !important; }
+}
 .pp-hero__statement { margin: 0; max-width: 34ch; font-family: var(--font-display); font-size: clamp(18px, 1.8vw, 28px); line-height: 1.15; letter-spacing: -0.03em; color: rgb(255 255 255 / 0.85); }
 .pp-hero--split { display: grid; grid-template-columns: 1fr 1fr; background: var(--card); }
 .pp-hero--split .pp-hero__img { position: relative; inset: auto; grid-column: 2; grid-row: 1; height: 100%; }
@@ -263,7 +273,13 @@ html.glass-live .pview .blk-stats.st-glass .blk-stat { background: transparent; 
 @media (max-width: 639px) {
   .blk-split { grid-template-columns: 1fr !important; gap: 20px; }
   .blk-split .blk-split__media { order: 0 !important; }
+  /* stacked on a phone the media shows whole at its own aspect ratio: no 200px floor that
+     left a strip under short (16:9) videos */
+  .blk-split .blk-split__media { min-height: 0; }
+  .blk-split .blk-split__media > img, .blk-split .blk-split__media > video { height: auto; min-height: 0; }
 }
+/* side by side, the media keeps its 200px floor but the image/video fills it (no strip) */
+.blk-split__media > img, .blk-split__media > video { min-height: inherit; }
 /* portrait / square videos never grow taller than the screen */
 .blk-video { width: min(100%, calc(85vh * var(--ar, 1.7778))); }
 .blk-video.is-true { width: 100%; }

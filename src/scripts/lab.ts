@@ -234,7 +234,9 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     const list = imgs.map((x) => { const im = x.querySelector('img')!; return { src: im.currentSrc || im.src, full: im.dataset.full || im.src, alt: im.alt, from: im as HTMLElement }; });
     openLightbox(list, Math.max(0, imgs.indexOf(el)));
   };
-  /* Figma-like wheel zoom: fixed steps (wheel notch 8.1 %, pinch event 3–6 %), never accelerating; the view eases to the target */
+  /* Figma-like wheel zoom: fixed steps (wheel notch 14.2 %, pinch event 5–10.5 %; +75 % on the original 8.1 / 3–6 %), never accelerating; the view eases to the target */
+  const WHEEL_STEP = 0.081 * 1.75;
+  const pinchStep = (dy: number) => Math.min(0.06, Math.max(0.03, Math.abs(dy) * 0.0122)) * 1.75;
   let zt: { z: number; cx: number; cy: number } | null = null, zRaf = 0;
   const zoomStep = (dir: 1 | -1, cx: number, cy: number, step = 0.04) => {
     const base = zt ? zt.z : view.z;
@@ -259,9 +261,9 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     const cx = e.clientX - r.left, cy = e.clientY - r.top;
     // pinch on a trackpad / ctrl+wheel zooms; a mouse wheel (whole notches) zooms; two-finger scroll pans
     const mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
-    // a mouse-wheel notch = 8.1 %; a pinch event = 3–6 % by its size (pinches send many small events)
-    if (mouseWheel && !e.ctrlKey && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, 0.081);
-    else if ((e.ctrlKey || e.metaKey) && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, Math.min(0.06, Math.max(0.03, Math.abs(e.deltaY) * 0.0122)));
+    // a mouse-wheel notch = 14.2 %; a pinch event = 5.25–10.5 % by its size (pinches send many small events)
+    if (mouseWheel && !e.ctrlKey && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, WHEEL_STEP);
+    else if ((e.ctrlKey || e.metaKey) && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, pinchStep(e.deltaY));
     else { zt = null; view.x -= e.deltaX; view.y -= e.deltaY; apply(); }
   }, { passive: false });
   viewport.addEventListener('dblclick', (e) => {

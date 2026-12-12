@@ -201,11 +201,14 @@ export function Inspector({ p, sel, block, onDup, onRemove, activeDev }: { p: Pr
   );
 }
 
+const HERO_H: { value: 'short' | 'tall' | 'full'; label: string }[] = [{ value: 'short', label: 'Short' }, { value: 'tall', label: 'Tall' }, { value: 'full', label: 'Full screen' }];
 function HeroOptions({ p, upd }: { p: Project; upd: (fn: (x: Project) => void, key?: string) => void }) {
   const d = p.display;
   return <>
     <SegField label="Style" value={d.hero} onChange={(v) => upd((x) => { x.display.hero = v; })} options={[{ value: 'full', label: 'Full image' }, { value: 'split', label: 'Split' }, { value: 'text', label: 'Text only' }]} />
-    <SegField label="Height" value={d.heroHeight} onChange={(v) => upd((x) => { x.display.heroHeight = v; })} options={[{ value: 'short', label: 'Short' }, { value: 'tall', label: 'Tall' }, { value: 'full', label: 'Full screen' }]} />
+    <SegField label="Height · Desktop" value={d.heroHeight} onChange={(v) => upd((x) => { x.display.heroHeight = v; })} options={HERO_H} />
+    <SegField label="Height · Tablet" value={d.heroHeightTablet ?? d.heroHeight} onChange={(v) => upd((x) => { x.display.heroHeightTablet = v; })} options={HERO_H} />
+    <SegField label="Height · Phone" value={d.heroHeightPhone ?? d.heroHeight} onChange={(v) => upd((x) => { x.display.heroHeightPhone = v; })} options={HERO_H} />
     {d.hero === 'full' && <Slider label="Shade over image" value={d.shade} min={0} max={51} step={1} onInput={(v) => upd((x) => { x.display.shade = v; }, 'shade')} fmt={(v) => `${Math.round(v / 0.51)}%`} />}
     <Toggle on={d.showYear} onChange={(v) => upd((x) => { x.display.showYear = v; })} label="Show year pill" />
     <Toggle on={d.showTags} onChange={(v) => upd((x) => { x.display.showTags = v; })} label="Show tags" />

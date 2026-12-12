@@ -1001,6 +1001,10 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 .pp-back:active { background: rgb(0 0 0 / 0.7); }
 @media (max-width: 639px) { .pp-back { top: 14px; left: 14px; min-width: 42px; height: 42px; padding: 0 11px; } }
 .pp-title { margin: 0; font-family: var(--font-display); font-size: clamp(52px, 8.5vw, 140px); line-height: 0.92; letter-spacing: -0.057em; }
+/* the title always fits the banner: --len = its longest word (render.ts), so a long name scales
+   down to the banner's width instead of running off the edge (phones above all) */
+.pp-hero__shade { container-type: inline-size; }
+.pp-title { font-size: min(clamp(52px, 8.5vw, 140px), calc(100cqi / (var(--len, 8) * var(--em-w, 0.62)))); overflow-wrap: anywhere; }
 .pp-tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 /* tags: the tinted-glass look (they sit on the hero image, so the CSS glass, not the WebGL one) */
 .pp-tags li {
@@ -1033,9 +1037,19 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 .pp-shot--wide { height: clamp(260px, 36vw, 560px); }
 .pp-next { position: relative; display: block; overflow: hidden; height: 220px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); text-decoration: none; }
 .pp-next__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.pp-next__shade { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 40px 32px; background: linear-gradient(90deg, rgb(10 10 10 / 0.94), rgb(10 10 10 / 0.6) 50%, rgb(10 10 10 / 0.2)); }
+.pp-next__shade { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 40px 32px; isolation: isolate; }
+/* the dimming lives on its own layer so hover can lift it: the photo lightens up, a soft
+   shade stays behind the text so it keeps reading */
+.pp-next__shade::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(90deg, rgb(10 10 10 / 0.94), rgb(10 10 10 / 0.6) 50%, rgb(10 10 10 / 0.2)); transition: opacity 0.5s ease; }
+.pp-next__shade::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(to top, rgb(10 10 10 / 0.62), rgb(10 10 10 / 0.3) 35%, rgb(10 10 10 / 0.08) 65%, rgb(10 10 10 / 0) 90%); opacity: 0; transition: opacity 0.5s ease; }
+.pp-next:hover .pp-next__shade::before, .pp-next:focus-visible .pp-next__shade::before { opacity: 0.12; }
+.pp-next:hover .pp-next__shade::after, .pp-next:focus-visible .pp-next__shade::after { opacity: 1; }
+.pp-next__img { transition: filter 0.5s ease; }
+.pp-next:hover .pp-next__img { filter: brightness(1.08); }
+.pp-next__id { display: flex; align-items: center; gap: 0.32em; font-size: clamp(36px, 4.5vw, 64px); }
+.pp-next__logo { height: 0.82em; width: auto; max-width: 1.6em; object-fit: contain; flex: none; }
 .pp-next__text { display: flex; flex-direction: column; gap: 10px; }
-.pp-next__title { font-family: var(--font-display); font-size: clamp(36px, 4.5vw, 64px); line-height: 0.95; letter-spacing: -0.055em; }
+.pp-next__title { font-family: var(--font-display); font-size: 1em; line-height: 0.95; letter-spacing: -0.055em; }
 .pp-next__arrow { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: #f2f2f0; color: #0a0a0a; transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s; }
 .pp-next:hover .pp-next__arrow { transform: translateX(6px); background: var(--accent); color: var(--accent-ink); }
 @media (max-width: 639px) {

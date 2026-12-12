@@ -184,17 +184,32 @@ export function Builder({ p }: { p: Project }) {
   }, []);
 
   /** wheel: pinch / ctrl+wheel / mouse wheel → zoom at cursor; trackpad two-finger scroll → pan */
+  /* same wheel logic as the site's Lab canvas (lab.ts): fixed zoom steps that never accelerate —
+     a mouse-wheel notch 14.2 %, a pinch event 5.25–10.5 % — with the view easing to the target;
+     a trackpad two-finger scroll pans */
+  const zt = useRef<{ z: number; cx: number; cy: number } | null>(null);
+  const zRaf = useRef(0);
+  const zoomTick = () => {
+    zRaf.current = 0;
+    const t = zt.current;
+    if (!t) return;
+    const d = Math.log(t.z / view.current.z);
+    if (Math.abs(d) < 0.0004) { zoomAt(t.cx, t.cy, t.z / view.current.z); zt.current = null; return; }
+    zoomAt(t.cx, t.cy, Math.exp(d * 0.3));
+    zRaf.current = requestAnimationFrame(zoomTick);
+  };
+  const zoomStep = (dir: 1 | -1, cx: number, cy: number, step: number) => {
+    const base = zt.current ? zt.current.z : view.current.z;
+    zt.current = { z: Math.min(ZMAX, Math.max(ZMIN, base * (dir > 0 ? 1 + step : 1 / (1 + step)))), cx, cy };
+    if (!zRaf.current) zRaf.current = requestAnimationFrame(zoomTick);
+  };
   const onWheelAt = (e: { deltaX: number; deltaY: number; deltaMode: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }, cx: number, cy: number) => {
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 600 : 1;
-    let dx = e.deltaX * k, dy = e.deltaY * k;
-    const mouseWheel = e.deltaMode === 1 || (dx === 0 && Math.abs(dy) >= 40 && Number.isInteger(e.deltaY));
-    if (e.shiftKey && mouseWheel) { pan(-dy, 0); return; }
-    if (e.ctrlKey || e.metaKey || mouseWheel) {
-      dy = Math.max(-120, Math.min(120, dy));
-      zoomAt(cx, cy, Math.exp(-dy * (e.ctrlKey && !mouseWheel ? 0.012 : 0.0018)));
-      return;
-    }
-    pan(-dx, -dy);
+    const dx = e.deltaX * k, dy = e.deltaY * k;
+    const mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+    if (mouseWheel && !e.ctrlKey && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, 0.081 * 1.75);
+    else if ((e.ctrlKey || e.metaKey) && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, Math.min(0.06, Math.max(0.03, Math.abs(e.deltaY) * 0.0122)) * 1.75);
+    else { zt.current = null; pan(-dx, -dy); }
   };
   useEffect(() => {
     const c = canvasRef.current!;
