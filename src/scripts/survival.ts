@@ -2195,6 +2195,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (T >= FINALE_AT && !A.finale) {
       // five minutes: the screen clears, the minions and the head burn away, the eye comes down
       A.finale = gt;
+      root.classList.add('is-finale');
       hostile.clear();
       for (const m of A.minions) { m.from = m.paint; m.fromKind = m.kind; m.fromR = m.R; m.burnAt = gt; m.dying = true; }
       playNuke(); shake(); flash('is-hurt');
@@ -2216,18 +2217,50 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const bot = P(48, A.eld.bottom);
     if (anchorY < bot.y - 6 && Math.abs(anchorX - width / 2) < (68 / 2) * abyssGeo().sc) hurt('THE ABYSS');
   };
+  /* the finale's violet sky, dissolving in square by square */
+  const VIOLET_CELL = 14;
+  const violetBg = document.createElement('canvas'), violetMix = document.createElement('canvas'), violetMask = document.createElement('canvas');
+  let violetNoise: Float32Array | null = null;
+  const drawViolet = (g: CanvasRenderingContext2D, k: number) => {
+    if (k <= 0) return;
+    if (violetBg.width !== width || violetBg.height !== height) {
+      violetBg.width = violetMix.width = width; violetBg.height = violetMix.height = height;
+      const vg = violetBg.getContext('2d')!;
+      const grd = vg.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, Math.hypot(width, height) * 0.6);
+      grd.addColorStop(0, '#3a0a66'); grd.addColorStop(0.55, '#14032a'); grd.addColorStop(1, '#05010d');
+      vg.fillStyle = grd; vg.fillRect(0, 0, width, height);
+      violetMask.width = Math.ceil(width / VIOLET_CELL); violetMask.height = Math.ceil(height / VIOLET_CELL);
+      violetNoise = Float32Array.from({ length: violetMask.width * violetMask.height }, () => Math.random());
+    }
+    if (k >= 1) { g.drawImage(violetBg, 0, 0); return; }
+    const mg = violetMask.getContext('2d')!, img = mg.createImageData(violetMask.width, violetMask.height);
+    for (let i = 0; i < violetNoise!.length; i++) if (violetNoise![i] < k) img.data[i * 4 + 3] = 255;
+    mg.putImageData(img, 0, 0);
+    const xg = violetMix.getContext('2d')!;
+    xg.globalCompositeOperation = 'source-over';
+    xg.clearRect(0, 0, width, height);
+    xg.drawImage(violetBg, 0, 0);
+    xg.globalCompositeOperation = 'destination-in';
+    xg.imageSmoothingEnabled = false;
+    xg.drawImage(violetMask, 0, 0, violetMask.width * VIOLET_CELL, violetMask.height * VIOLET_CELL);
+    xg.globalCompositeOperation = 'source-over';
+    g.drawImage(violetMix, 0, 0);
+  };
   const drawAbyss = (g: CanvasRenderingContext2D) => {
     const A = abyss;
     if (!A) return;
+    if (A.finale) drawViolet(g, clamp((gt - A.finale - FIN_BURN * 0.5) / 1500, 0, 1));
     const geo = abyssGeo();
     const T = Math.max(0, (gt - A.fightAt) / 1000);
     const t = (gt - A.start) / 1000;
     const burn = A.finale ? clamp((gt - A.finale) / FIN_BURN, 0, 1) : 0;
-    A.eld.paint(t, 0.5 + 0.5 * Math.sin(t * 1.3), A.finale ? 1 : clamp(T / 150, 0, 1), burn);
+    const violet = A.finale ? clamp((gt - A.finale - FIN_BURN * 0.5) / 1500, 0, 1) : 0; // the finale turns purple
+    A.eld.paint(t, 0.5 + 0.5 * Math.sin(t * 1.3), A.finale ? 1 : clamp(T / 150, 0, 1), burn, violet);
     g.save();
     // a red pulse in the dark behind it
     const grd = g.createRadialGradient(width / 2, geo.y0 + ELD_H * geo.sc * 0.45, 10, width / 2, geo.y0 + ELD_H * geo.sc * 0.45, ELD_W * geo.sc * 0.7);
-    grd.addColorStop(0, `rgba(255,40,40,${0.16 + 0.06 * Math.sin(t * 2)})`); grd.addColorStop(1, 'rgba(255,40,40,0)');
+    const glowC = A.finale ? '150,60,255' : '255,40,40';
+    grd.addColorStop(0, `rgba(${glowC},${0.16 + 0.06 * Math.sin(t * 2)})`); grd.addColorStop(1, `rgba(${glowC},0)`);
     g.fillStyle = grd; g.fillRect(0, 0, width, height);
     g.globalAlpha = geo.ease;
     g.imageSmoothingEnabled = false;
@@ -2470,7 +2503,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     hostile.clear();
     if (el.abyss) el.abyss.hidden = true;
     if (el.banner) el.banner.hidden = true;
-    root.classList.remove('is-abyss');
+    root.classList.remove('is-abyss', 'is-finale');
     root.classList.remove('is-warded', 'is-choosing', 'is-disarmed', 'is-spinning');
     choosing = false;
     if (el.levelup) el.levelup.hidden = true;

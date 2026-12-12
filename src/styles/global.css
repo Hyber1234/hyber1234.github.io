@@ -1840,3 +1840,5 @@ a.labx-edit { text-decoration: none; }
 .survival__overabyss span { color: #ffd84a; }
 .survival__overabyss i { font-style: normal; color: rgb(255 255 255 / 0.55); }
 @media (max-width: 639px) { .survival__abyss { top: 56px; } .survival__abyss-t { font-size: 16px; } }
+/* the abyss finale: the timer turns violet with it (the background dissolves on the canvas) */
+.survival.is-finale .survival__abyss-label, .survival.is-finale .survival__abyss-t { color: #d8b0ff; text-shadow: 0 0 16px rgb(150 60 255 / 0.85); }

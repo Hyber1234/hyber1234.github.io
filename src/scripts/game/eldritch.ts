@@ -44,7 +44,12 @@ export function createEldritch() {
   const FIRE = [rgba(255, 244, 170), rgba(255, 196, 60), rgba(255, 120, 30), rgba(220, 40, 30)];
   /** paint one frame; `open` 0–1 widens the maw, `rage` 0–1 reddens and shakes the eye,
    *  `burn` 0–1 burns everything but the eye away from the bottom up (same pixel fire as the spheres) */
-  const paint = (t: number, open: number, rage: number, burn = 0) => {
+  // the finale's purple eye: each red / pink eye colour has a violet twin
+  const PURPLE = new Map<number, number>([
+    [C.iris, rgba(150, 60, 255)], [C.iris2, rgba(70, 16, 160)], [C.iris3, rgba(222, 160, 255)],
+    [C.scl, rgba(236, 214, 255)], [C.scl2, rgba(196, 162, 240)], [C.vein, rgba(170, 90, 255)], [C.line, rgba(30, 8, 56)],
+  ]);
+  const paint = (t: number, open: number, rage: number, burn = 0, purple = 0) => {
     buf.fill(0);
     // tentacles (behind the head)
     TENT.forEach((T, i) => {
@@ -132,6 +137,15 @@ export function createEldritch() {
       set(px, py, C.pupil); if (Math.abs(k) < 3) { set(px + 1, py, C.pupil); set(px, py + 1, C.pupil); }
     }
     set(ex - 4, ey - 5, C.glint); set(ex - 3, ey - 5, C.glint); set(ex - 4, ey - 4, C.glint);
+    if (purple > 0) {
+      // the eye turns violet, dithering across as `purple` goes 0 → 1
+      for (let y = EYE.y - EYE.r - 2; y <= EYE.y + EYE.r + 2; y++) for (let x = EYE.x - EYE.r - 2; x <= EYE.x + EYE.r + 2; x++) {
+        const i = y * GW + x;
+        if (i < 0 || i >= buf.length) continue;
+        const to = PURPLE.get(buf[i]);
+        if (to !== undefined && noise[i] < purple) buf[i] = to;
+      }
+    }
     if (burn > 0) {
       const front = burn * 1.2, band = 0.08, tick = Math.floor(t * 14);
       for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
