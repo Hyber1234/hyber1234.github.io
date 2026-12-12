@@ -2114,7 +2114,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     l.el.style.visibility = 'hidden'; // drawn on the canvas instead (pixel art that never deforms)
     l.tough = 1; l.cruise = kind === 'watcher' ? 0.45 : 0.7;
     const hpMul = 1 + 0.05 * L50();
-    const max = Math.round((kind === 'watcher' ? 2600 : 1300) * hpMul * (1 + 0.07 * L1() + 0.0025 * L1() * L1()) / 12);
+    const max = Math.round((kind === 'watcher' ? 2600 : 1300) * 4 * hpMul * (1 + 0.07 * L1() + 0.0025 * L1() * L1()) / 12);
     l.eye = {
       kind, hp: max, max, flash: 0, clock: 0, rot: Math.random() * 6, atkAt: gt + 2500, volleys: 0, nextVolley: 0,
       lid: 0, blinkAt: gt + 1500 + Math.random() * 2000, charge: 0, R,
