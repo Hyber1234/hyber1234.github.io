@@ -1019,6 +1019,11 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 .pp-tags .pp-tags__year { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-family: var(--font-mono); font-weight: 600; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 .pp-overview { display: flex; gap: 64px; padding: 48px 40px; flex-wrap: wrap; }
 .pp-overview__lead { flex: 1 1 520px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+/* overview copy wraps at the card edge on its own, even a single very long word or link:
+   the wave splitter wraps each word in a nowrap box, so let those boxes break too */
+.pp-overview__lead, .pp-facts dd { overflow-wrap: anywhere; }
+.pp-overview__lead .split-word, .pp-facts dd .split-word { white-space: normal; max-width: 100%; }
+.pp-overview__lead .split-inner, .pp-facts dd .split-inner { max-width: 100%; }
 .pp-eyebrow { margin: 0; font-family: var(--font-mono); font-size: 12px; color: var(--faint); }
 .pp-statement { margin: 0; font-family: var(--font-display); font-size: clamp(26px, 2.8vw, 44px); line-height: 1.08; letter-spacing: -0.045em; max-width: 26ch; }
 .pp-body-copy { margin: 0; font-size: 16px; line-height: 1.6; color: var(--muted); max-width: 60ch; }
