@@ -1825,3 +1825,18 @@ a.labx-edit { text-decoration: none; }
 
 /* anything the game hides stays hidden, whatever display its class sets */
 .survival [hidden] { display: none !important; }
+
+/* ---- survival: late game (shields), the abyss ---- */
+.survival__logo.is-shielded { filter: drop-shadow(0 0 6px rgb(90 220 255 / 0.85)); }
+.survival__abyss { position: absolute; left: 50%; top: max(14px, env(safe-area-inset-top)); z-index: 7; translate: -50% 0; display: grid; justify-items: center; gap: 4px; pointer-events: none; text-align: center; }
+.survival__abyss-label { font-size: 8px; letter-spacing: 3px; color: #ff6070; }
+.survival__abyss-t { font-size: 22px; color: #fff; text-shadow: 0 0 16px rgb(255 40 60 / 0.8); }
+.survival__abyss-b { font-size: 7px; letter-spacing: 1px; color: rgb(255 255 255 / 0.55); }
+.survival.is-abyss .survival__xp, .survival.is-abyss .survival__track, .survival.is-abyss .survival__count, .survival.is-abyss .survival__syns, .survival.is-abyss .survival__boss { visibility: hidden; }
+.survival.is-abyss .survival__owned, .survival.is-abyss .survival__inv { opacity: 0.35; }
+.survival.is-abyss .survival__cam { background: radial-gradient(120% 90% at 50% 10%, #2a0508 0%, #0a0204 60%, #000 100%); }
+.survival__overabyss { margin: 0; display: grid; gap: 8px; justify-items: center; font-size: 9px; letter-spacing: 1px; color: #ff8090; }
+.survival__overabyss b { font-size: 24px; font-weight: 400; color: #fff; text-shadow: 0 0 18px rgb(255 40 60 / 0.8); }
+.survival__overabyss span { color: #ffd84a; }
+.survival__overabyss i { font-style: normal; color: rgb(255 255 255 / 0.55); }
+@media (max-width: 639px) { .survival__abyss { top: 56px; } .survival__abyss-t { font-size: 16px; } }

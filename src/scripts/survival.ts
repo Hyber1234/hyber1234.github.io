@@ -31,6 +31,9 @@ import { createArsenal, type Target as ArsTarget } from './game/arsenal';
 import { UPGRADES, BY_ID, RARITY, computeStats, rollCards, xpNeed, lv, ultOf, type Levels, type Card, type Stats, type UpgradeId } from './game/upgrades';
 import { ITEM_BY_ID, ITEM_RARITY, INV_MAX, rollItem, itemDesc, type ItemInst, type ItemRarity } from './game/items';
 import { SYNERGIES, SYN_BY_ID, partTier, synergyTiers, type SynId } from './game/synergies';
+import { createHostile, RED as H_RED, PINK as H_PINK, ORANGE as H_ORANGE, VIOLET as H_VIOLET } from './game/hostile';
+import { createEldritch, GW as ELD_W, GH as ELD_H } from './game/eldritch';
+import { createWatcherPainter, createSeerPainter, WATCHER_N, SEER_N, WATCH_ROT, WATCH_STILL } from './game/eyes';
 import { iconSvg } from './game/icons';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
@@ -73,6 +76,9 @@ const RULES = {
   CIRCLE_HOLD: 3000, // the power circle: stand in it this long (weapons off) to fire it
   CIRCLE_TIME: 9000, // how long a power circle waits
   CHEST_UPGRADE_CHANCE: 0.4, // a normal chest also holds an upgrade pick this often (boss chests always)
+  LATE_LEVEL: 50, // the late game: tougher, bigger, more logos, shields, eye spheres
+  ABYSS_LEVEL: 100, // the abomination: pure survival
+  HURT_GRACE: 1500, // ms of invulnerability after an enemy attack hits the cursor
 };
 // a basic logo at the start of a run has 100 HP = shrinking from size 1 to DEATH_SIZE
 const HP = (1 - DEATH_SIZE) / 100;
@@ -92,6 +98,7 @@ const BLAST_C: RGB = [255, 150, 40];
 const LIFE_C: RGB = [70, 240, 140];
 const PURPLE: RGB = [170, 80, 255];
 const HUNTER: RGB = [255, 60, 60];
+const SHIELD_C: RGB = [90, 220, 255];
 const TIER_COLORS: RGB[] = [[255, 255, 255], [255, 214, 74], [255, 140, 56], [80, 236, 255]];
 const rgba = (c: RGB, a: number) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -106,7 +113,52 @@ const pixelIcon = (rows: string[], size: number) => {
 const PIXEL_HEART = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'];
 const PIXEL_SKULL = ['..XXXX..', '.XXXXXX.', 'XXXXXXXX', 'X..XX..X', 'X..XX..X', 'XXXXXXXX', '.XXX.XX.', '.XXXXXX.', '.X.XX.X.'];
 
+/** the logo re-drawn as a pixel grid (one SVG of crisp squares, still coloured by `currentColor`) */
+const PIXEL_LOGO_N = 26;
+function pixelateLogo(svgMarkup: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    try {
+      const N = PIXEL_LOGO_N, S = 8; // rasterise big, then sample each cell's coverage
+      let svg = svgMarkup.replace(/currentColor/g, '#000');
+      if (!/xmlns=/.test(svg)) svg = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+      svg = svg.replace(/<svg([^>]*)>/, (m, a) => `<svg${a.replace(/\s(width|height)="[^"]*"/g, '')} width="${N * S}" height="${N * S}">`);
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = c.height = N * S;
+        const g = c.getContext('2d', { willReadFrequently: true })!;
+        g.drawImage(img, 0, 0, N * S, N * S);
+        const d = g.getImageData(0, 0, N * S, N * S).data;
+        let path = '';
+        for (let y = 0; y < N; y++) {
+          let run = -1;
+          for (let x = 0; x <= N; x++) {
+            let on = false;
+            if (x < N) {
+              let cov = 0;
+              for (let yy = 0; yy < S; yy += 2) for (let xx = 0; xx < S; xx += 2) cov += d[((y * S + yy) * N * S + x * S + xx) * 4 + 3];
+              on = cov / ((S / 2) * (S / 2)) > 50;
+            }
+            if (on && run < 0) run = x;
+            if (!on && run >= 0) { path += `M${run} ${y}h${x - run}v1h${run - x}z`; run = -1; }
+          }
+        }
+        resolve(path ? `<svg viewBox="0 0 ${N} ${N}" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>` : null);
+      };
+      img.onerror = () => resolve(null);
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    } catch { resolve(null); }
+  });
+}
+
 export function initSurvival(card: HTMLElement, svgMarkup: string) {
+  // in the survival game every logo is drawn in pixels, like the rest of the game
+  let logoMarkup = svgMarkup;
+  pixelateLogo(svgMarkup).then((px) => {
+    if (!px) return;
+    logoMarkup = px;
+    document.querySelectorAll<HTMLElement>('.survival__logo').forEach((e) => { e.innerHTML = px; });
+  });
   const trigger = card.querySelector<HTMLButtonElement>('.playground__full');
   if (!trigger) return;
   const tpl = card.querySelector<HTMLTemplateElement>('.survival-icons');
@@ -129,6 +181,15 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     green: boolean; rainbow: boolean; nextJink: number; red: boolean; purple: boolean; minion: boolean;
     warden: boolean; slowUntil: number; slow: number;
     poisonDps: number; poisonUntil: number;
+    /** late-game shield: absorbs damage before the logo starts to shrink */
+    sh: number; shMax: number; shHit: number;
+    /** eye spheres: their own health pool (they never shrink) */
+    eye: EyeOrb | null;
+  };
+  type EyeOrb = {
+    kind: 'watcher' | 'seer'; hp: number; max: number; flash: number; clock: number; rot: number; atkAt: number;
+    volleys: number; nextVolley: number; lid: number; blinkAt: number; charge: number; R: number;
+    paint: ReturnType<typeof createWatcherPainter> | ReturnType<typeof createSeerPainter>;
   };
   type Boss = { logo: Logo; hp: number; max: number; end: number; index: number; lastFlash: number; lastTick: number; super: boolean };
   type PU = {
@@ -166,6 +227,23 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   let speedPx = 0, lastSpX = -1, lastSpY = -1;
   let shocks: { x: number; y: number; r: number; dmg: number; color: RGB; at: number }[] = [];
   let poisonTick = 0;
+  /* late game: enemy attacks, eye spheres, the abyss */
+  const hostile = createHostile();
+  let hurtUntil = 0, lateAnnounced = false, nextEyeAt = 0, god = false; // god: dev-only test switch
+  type BossAtk = { at: number; n: number };
+  let bossAtk: BossAtk = { at: 0, n: 0 };
+  type Abyss = {
+    start: number; // gt when it began
+    fightAt: number; // gt when the attacks start (after the reveal)
+    nextAt: number[]; // per attack layer: when its next pattern starts
+    eld: ReturnType<typeof createEldritch>;
+    offX: number; offY: number; // cursor offset that carries the player to the bottom
+    hurtFlash: number;
+  };
+  let abyss: Abyss | null = null;
+  const ABYSS_INTRO = 3200;
+  const abyssBest = { get: () => { try { return Number(localStorage.getItem('survival-abyss-best')) || 0; } catch { return 0; } }, save: (ms: number) => { try { if (ms > abyssBest.get()) { localStorage.setItem('survival-abyss-best', String(Math.round(ms))); return true; } } catch { /* private */ } return false; } };
+  const fmtTime = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${Math.floor((ms % 1000) / 100)}`;
   type Chest = { x: number; y: number; born: number; until: number; hold: number; boss: boolean; opened: boolean };
   let chests: Chest[] = [];
   let nextChestAt = 0;
@@ -223,11 +301,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
    */
   const sizeScale = () => clamp(Math.min(width, height) / 760, 0.62, 1.15);
   const L1 = () => plvl - 1;
-  const toughNow = () => 1 + 0.07 * L1() + 0.0025 * L1() * L1();
+  /** levels past 50 (the late game) */
+  const L50 = () => Math.max(0, plvl - RULES.LATE_LEVEL);
+  const lateMul = () => (plvl >= RULES.LATE_LEVEL ? 1.25 * (1 + 0.025 * L50() + 0.0003 * L50() * L50()) : 1);
+  const toughNow = () => (1 + 0.07 * L1() + 0.0025 * L1() * L1()) * lateMul();
   const cruiseNow = () => (1.1 + Math.min(2, 0.05 * L1())) * (0.75 + Math.random() * 0.5);
-  const spawnGap = () => Math.max(260, 1600 / (1 + 0.06 * L1()));
+  const spawnGap = () => Math.max(200, 1600 / (1 + 0.06 * L1()) / (1 + 0.025 * L50()));
   const batchNow = () => 1;
-  const floorPop = () => Math.min(24, 8 + Math.floor(L1() * 0.6));
+  const floorPop = () => Math.min(24, 8 + Math.floor(L1() * 0.6)) + Math.min(16, Math.floor(L50() * 0.3));
 
   /* ============================================================= logos */
   const tierClass = (t: number) => (t >= 3.4 ? 't3' : t >= 2.4 ? 't2' : t >= 1.6 ? 't1' : '');
@@ -246,7 +327,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (opts.warden) base = Math.round(base * 1.9);
     const e = document.createElement('span');
     e.className = 'survival__logo';
-    e.innerHTML = svgMarkup;
+    e.innerHTML = logoMarkup;
     const w = base, h = Math.round(base * LOGO_RATIO);
     e.style.width = `${w}px`;
     e.style.height = `${h}px`;
@@ -264,8 +345,13 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       el: e, body, base, hp: 1, w, h, born: gt, tough, golden, goldUntil: gt + GRACE + 5000,
       cruise: opts.boss ? 0.8 : opts.warden ? 0.55 : rainbow ? 4.5 : red ? 6.5 : purple ? 0.8 : cruiseNow(), boss: !!opts.boss,
       green, rainbow, nextJink: 0, red, purple, minion: !!opts.minion, warden: !!opts.warden, slowUntil: 0, slow: 0,
-      poisonDps: 0, poisonUntil: 0,
+      poisonDps: 0, poisonUntil: 0, sh: 0, shMax: 0, shHit: 0, eye: null,
     };
+    // late game: some logos carry a shield layer that has to break first
+    if (!opts.boss && !opts.minion && plvl >= RULES.LATE_LEVEL && Math.random() < Math.min(0.6, 0.15 + 0.01 * L50())) {
+      l.shMax = l.sh = 0.7 * Math.min(1.5, 0.5 + 0.015 * L50());
+      e.classList.add('is-shielded');
+    }
     if (opts.minion) { l.cruise = 1; e.classList.add('is-minion'); }
     if (opts.warden) e.classList.add('is-warden');
     if (golden) e.classList.add('is-golden');
@@ -284,7 +370,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (!opts.boss) logos.push(l);
     return l;
   };
-  const randomBase = () => Math.round((34 + Math.floor(Math.random() * 5) * 7) * sizeScale() * 1.1);
+  const randomBase = () => Math.round((34 + Math.floor(Math.random() * 5) * 7) * sizeScale() * 1.1 * (1 + Math.min(0.5, 0.01 * L50())));
   // new logos drift in from just inside a random edge, heading into the arena
   const spawnOne = () => {
     if (logos.length >= RULES.HARD_CAP) return;
@@ -328,11 +414,24 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     let a = amount / l.tough;
     if (l.golden) a /= 3;
     if (warden && l !== warden) a /= RULES.WARDEN_BUFF; // the Warden's aura
+    if (l.sh > 0) {
+      const take = Math.min(l.sh, a);
+      l.sh -= take; a -= take; l.shHit = gt;
+      if (l.sh <= 0) { l.sh = 0; l.el.classList.remove('is-shielded'); debris(l.body.position.x, l.body.position.y, 14, SHIELD_C, 1.5, 4); playBossHit(); }
+      if (a <= 0) return;
+    }
     pending.set(l, (pending.get(l) ?? 0) + a);
   };
   const applyDamage = () => {
     for (const [l, amount] of pending) {
       if (!byBody.has(l.body.id)) continue;
+      if (l.eye) {
+        // eye spheres never shrink: damage only shows in their health bar and a white flash
+        l.eye.hp -= amount / HP;
+        l.eye.flash = 0.12;
+        if (l.eye.hp <= 0) kill(l);
+        continue;
+      }
       const hp = l.hp - amount;
       if (hp <= DEATH_SIZE) { kill(l); continue; }
       const f = hp / l.hp;
@@ -388,6 +487,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       toast('WARDEN DOWN · AURA GONE', 'is-good');
     }
     if (l.purple) blackHole(l.body.position.x, l.body.position.y);
+    if (l.eye) {
+      // every eye sphere pays exactly one chest (it's flagged dead above, so this runs once)
+      burst(l.body.position.x, l.body.position.y, l.eye.R * 2.4, RED, 50);
+      shake();
+      playBossDown();
+      spawnChest(l.body.position.x, l.body.position.y, false, true);
+      toast(l.eye.kind === 'watcher' ? 'WATCHER DOWN · CHEST!' : 'SEER DOWN · CHEST!', 'is-good');
+    }
 
     if (l.minion && boss?.super && minionsLeft() === 0) {
       playBossHit();
@@ -467,18 +574,30 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const t = f * (DISC.length - 1) - i, a = DISC[i], b = DISC[i + 1];
     return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
   };
-  const drawHoles = (g: CanvasRenderingContext2D) => {
-    const t = performance.now() / 1000;
+  // the black hole is painted small and scaled up without smoothing, animated in steps (pixel art)
+  const HOLE_PX = 4;
+  const holeCv = document.createElement('canvas');
+  const holeG = holeCv.getContext('2d')!;
+  const drawHoles = (out: CanvasRenderingContext2D) => {
+    const t = Math.floor((performance.now() / 1000) * 12) / 12; // 12 fps steps
     for (const h of holes) {
       const life = clamp((h.end - gt) / 4000, 0, 1);
       const s = Math.min(1, (1 - life) / 0.08) * Math.min(1, life / 0.1); // open fast, collapse at the end
       if (s <= 0.01) continue;
       const H = 30 * s * sizeScale(); // event horizon radius
+      // faint reach boundary: a dashed pixel ring
+      out.save();
+      out.strokeStyle = rgba(PURPLE, 0.25 * s); out.lineWidth = HOLE_PX; out.setLineDash([HOLE_PX, HOLE_PX * 2]);
+      out.beginPath(); out.arc(Math.round(h.x), Math.round(h.y), h.radius, 0, Math.PI * 2); out.stroke();
+      out.restore();
+      const box = Math.ceil((H * 14) / HOLE_PX);
+      if (holeCv.width !== box) { holeCv.width = box; holeCv.height = box; }
+      holeG.setTransform(1, 0, 0, 1, 0, 0);
+      holeG.clearRect(0, 0, box, box);
+      holeG.imageSmoothingEnabled = false;
+      const g = holeG;
       g.save();
-      g.translate(h.x, h.y);
-      // faint reach boundary + gravitational halo
-      g.beginPath(); g.arc(0, 0, h.radius, 0, Math.PI * 2);
-      g.strokeStyle = rgba(PURPLE, 0.1 * s); g.lineWidth = 1.5; g.stroke();
+      g.setTransform(1 / HOLE_PX, 0, 0, 1 / HOLE_PX, box / 2, box / 2);
       const halo = g.createRadialGradient(0, 0, H, 0, 0, H * 7);
       halo.addColorStop(0, rgba(PURPLE, 0.4 * s));
       halo.addColorStop(0.35, rgba([90, 30, 170], 0.16 * s));
@@ -530,6 +649,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       g.fillStyle = '#000'; g.fill();
       disc(true); // near half, in front of the hole
       g.restore();
+      out.save();
+      out.imageSmoothingEnabled = false;
+      const D = box * HOLE_PX;
+      out.drawImage(holeCv, Math.round(h.x - D / 2), Math.round(h.y - D / 2), D, D);
+      out.restore();
     }
   };
   // super-boss force field and the minions' beams feeding it
@@ -608,7 +732,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el.lives.setAttribute('aria-label', `${lives} of ${max} lives`);
   };
   const loseLife = (reason: string) => {
-    if (!running || over) return;
+    if (!running || over || god) return;
     // Shield: blocks one lost life, then recharges
     if (stats.shieldCd && gt >= shieldReadyAt) {
       shieldReadyAt = gt + stats.shieldCd * 1000;
@@ -917,7 +1041,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
   // the restored click explosion: its old look, much less shove, a cooldown
   const bang = (x: number, y: number) => {
-    if (disarmed()) return; // standing in a power-up: no attacks
+    if (disarmed() || abyss) return; // standing in a power-up (or in the abyss): no attacks
     if (gt < bangReadyAt) { rings.push({ x, y, age: 0, radius: 16, color: RED, dur: 0.25, flash: 0, width: 1, top: true }); return; }
     bangReadyAt = gt + stats.bangCd * 1000;
     const radius = stats.bangR * sizeScale();
@@ -968,7 +1092,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     collectXP: (n) => gainXP(n),
     frenzy: () => frenzy(),
     priority: () => (warden && gt - warden.born >= GRACE ? warden : null),
-    disarmed: () => disarmed(),
+    disarmed: () => disarmed() || !!abyss, // the abyss: no attacks at all
     spark: (x, y, c, n) => {
       if (particles.length > 600) return;
       for (let i = 0; i < n; i++) {
@@ -1058,7 +1182,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   function gainXP(n: number) {
     if (!running) return;
     xp += n * stats.xpMul;
+    if (abyss) return;
     while (xp >= xpNeed(plvl)) { xp -= xpNeed(plvl); plvl++; picks.push('level'); }
+    if (plvl >= RULES.ABYSS_LEVEL) { startAbyss(); return; }
+    if (plvl >= RULES.LATE_LEVEL && !lateAnnounced) {
+      lateAnnounced = true;
+      announce('LEVEL 50', 'The Swarm Hardens', 'Bigger, tougher logos with shields, and red-eye spheres that shoot back. Each sphere drops a chest.', [], '#ff3848');
+      flash('is-hurt'); playBossSpawn();
+    }
     if (picks.length && !choosing) openLevelUp();
   }
   /** what a card would do for your synergies: complete one, grow one, or bring one closer */
@@ -1267,8 +1398,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   /* ========================================================= chests */
   // an upgrade chest waits much longer than a power-up; reaching it opens the 3-card picker
   // (no XP, no level): one chest = one upgrade
-  const spawnChest = (x?: number, y?: number, fromBoss = false) => {
-    if (chests.length >= RULES.CHEST_MAX && !fromBoss) return;
+  const spawnChest = (x?: number, y?: number, fromBoss = false, force = false) => {
+    if (abyss) return;
+    if (chests.length >= RULES.CHEST_MAX && !fromBoss && !force) return;
     const m = 70;
     const cx = x ?? m + Math.random() * (width - 2 * m);
     const cy = y ?? 110 + Math.random() * (height - 110 - m);
@@ -1508,7 +1640,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     sizeCanvas(fxTop, ctxTop);
     const g = ctxTop;
     if (topDrawn) g.clearRect(0, 0, width, height);
-    topDrawn = !!pu || running || holes.length > 0 || shielded() || rings.some((r) => r.top);
+    topDrawn = !!pu || running || !!abyss || holes.length > 0 || shielded() || rings.some((r) => r.top);
     // ages for all rings advance here (once per frame)
     for (let i = rings.length - 1; i >= 0; i--) {
       const r = rings[i];
@@ -1518,11 +1650,17 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     }
     if (holes.length) drawHoles(g);
     if (shielded()) drawShield(g);
+    if (abyss) drawAbyss(g);
     if (running) drawChests(g);
     if (pu) drawPU(g, pu);
     if (running) {
       drawWarden(g);
+      drawShields(g);
+      drawEyes(g);
       arsenal.draw(g);
+      hostile.draw(g, gt / 1000);
+      // just hit: the cursor blinks while it can't be hurt
+      if (gt < hurtUntil && Math.floor(gt / 90) % 2 === 0) { g.strokeStyle = '#ff3848'; g.lineWidth = 3; g.beginPath(); g.arc(anchorX, anchorY, 16, 0, Math.PI * 2); g.stroke(); }
       // click-explosion cooldown: a ring round the cursor that closes as it recharges
       const left = (bangReadyAt - gt) / (stats.bangCd * 1000);
       if (left > 0) {
@@ -1561,6 +1699,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el.track.classList.toggle('is-active', !!boss?.super);
   };
   const updateHud = () => {
+    if (abyss) {
+      const ms = Math.max(0, gt - abyss.fightAt);
+      setText('abT', el.abyssT, fmtTime(ms));
+      setText('abB', el.abyssB, `BEST ${fmtTime(Math.max(abyssBest.get(), ms))}`);
+    }
     updateTrack();
     { const r = gameRecord.get(); el.record.classList.toggle('is-beaten', r !== null && score > r); }
     if (frenzy()) setText('fz', el.frenzy, `MAX POWER ${((frenzyUntil - gt) / 1000).toFixed(1)}s`);
@@ -1592,6 +1735,339 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       setText('ovT', el.overflowTime, Math.max(0, (overflowEnd - gt) / 1000).toFixed(1));
       setText('ovN', el.overflowCount, `${n} / ${overflowLimit()} LOGOS`);
     } else if (!el.overflow.hidden) el.overflow.hidden = true;
+  };
+
+  /* ======================================================= enemy attacks on the player */
+  /** an enemy attack reached the cursor: −1 life (shield / second wind still help), a moment of grace */
+  const hurt = (reason: string) => {
+    if (!running || over || gt < hurtUntil || god) return;
+    hurtUntil = gt + RULES.HURT_GRACE;
+    hostile.clearNear(anchorX, anchorY, 150);
+    rings.push({ x: anchorX, y: anchorY, age: 0, radius: 90, color: RED, dur: 0.45, flash: 40, width: 3, top: true });
+    if (stats.shieldCd && gt >= shieldReadyAt && !abyss) {
+      shieldReadyAt = gt + stats.shieldCd * 1000;
+      playBossHit(); flash('is-heal'); toast(`SHIELD BLOCKED · ${reason}`, 'is-good');
+      return;
+    }
+    if (lives <= 1 && stats.secondWind && !secondWindUsed) {
+      secondWindUsed = true; playLifeGain(); flash('is-heal'); toast('SECOND WIND!', 'is-frenzy');
+      hostile.clear();
+      return;
+    }
+    lives = Math.max(0, lives - 1);
+    lostLife = true;
+    showLives();
+    playLifeLost();
+    flash('is-hurt');
+    shake();
+    toast(`−1 LIFE · ${reason}`, 'is-bad');
+    if (abyss) abyss.hurtFlash = 1;
+    if (lives <= 0) gameOver();
+  };
+
+  /** bosses fight back: rings of shots, telegraphed bombs, sweeping lasers — more and faster as you go */
+  const stepBossAttacks = () => {
+    const b = boss;
+    if (!b) { bossAtk.at = 0; return; }
+    if (!bossAtk.at) { bossAtk = { at: gt + 2200, n: 0 }; return; } // a breath after it appears
+    if (gt < bossAtk.at) return;
+    const tier = b.index + L50() / 10 + (b.super ? 2 : 0);
+    const { x, y } = b.logo.body.position;
+    const toP = Math.atan2(anchorY - y, anchorX - x);
+    // which attacks this boss knows: the first boss only rings, later ones mix all three
+    const kinds = b.index <= 1 && !b.super ? ['ring'] : b.index === 2 && !b.super ? ['ring', 'bombs'] : ['ring', 'bombs', 'sweep'];
+    const seq = b.super || tier >= 6 ? [kinds[bossAtk.n % kinds.length], kinds[(bossAtk.n + 1) % kinds.length]] : [kinds[bossAtk.n % kinds.length]];
+    bossAtk.n++;
+    const sp = Math.min(290, 140 + 12 * tier);
+    seq.forEach((kind, k) => {
+      const delay = k * 900;
+      const id = run;
+      const go = () => {
+        if (id !== run || !boss || boss !== b || !running) return;
+        const bx = b.logo.body.position.x, by = b.logo.body.position.y;
+        if (kind === 'ring') {
+          const n = Math.min(36, 10 + Math.round(2 * tier));
+          const gapAt = Math.floor(Math.random() * n);
+          hostile.ring(bx, by, n, sp, Math.random(), { r: 5, c: H_RED }, gapAt, 3);
+          if (b.super || tier >= 4) { const id2 = run; window.setTimeout(() => { if (id2 === run && boss === b && running) hostile.ring(b.logo.body.position.x, b.logo.body.position.y, n, sp * 0.85, Math.PI / n + Math.random() * 0.2, { r: 5, c: H_PINK }, (gapAt + 5) % n, 3); }, 420); }
+        } else if (kind === 'bombs') {
+          const n = Math.min(7, 2 + Math.floor(tier / 2));
+          const warn = Math.max(0.8, 1.25 - 0.04 * tier);
+          hostile.bomb(anchorX, anchorY, 70, warn);
+          for (let i = 1; i < n; i++) {
+            const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 180;
+            hostile.bomb(clamp(anchorX + Math.cos(a) * d, 40, width - 40), clamp(anchorY + Math.sin(a) * d, 90, height - 40), 64, warn + i * 0.08);
+          }
+        } else {
+          // sweeping lasers: the whole swept wedge is shaded during the warning; step out of it
+          const beams = b.super || tier >= 7 ? 2 : 1;
+          for (let i = 0; i < beams; i++) {
+            const dir = (bossAtk.n + i) % 2 ? 1 : -1;
+            const spin = dir * Math.min(1.6, 0.9 + 0.06 * tier);
+            hostile.laser({ x: bx, y: by, a: toP - dir * 0.95 + i * Math.PI, spin, warn: Math.max(0.85, 1.2 - 0.03 * tier), dur: 1.5, w: 16, c: H_RED, follow: () => (boss === b ? b.logo.body.position : null) });
+          }
+        }
+      };
+      if (delay) window.setTimeout(go, delay); else go();
+    });
+    bossAtk.at = gt + Math.max(1500, 3300 - 140 * tier) + (seq.length - 1) * 900;
+  };
+
+  /* ======================================================= eye spheres (level 50+) */
+  const eyesAlive = () => logos.reduce((n, l) => n + (l.eye ? 1 : 0), 0);
+  const spawnEye = (kind: 'watcher' | 'seer') => {
+    const R = Math.round((kind === 'watcher' ? 62 : 44) * sizeScale());
+    const m = R + 30;
+    const x = m + Math.random() * (width - 2 * m), y = m + 70 + Math.random() * (height - 2 * m - 70);
+    const l = makeLogo(R * 2, x, y);
+    l.golden = false; l.el.classList.remove('is-golden', 't1', 't2', 't3', 'is-shielded'); l.sh = l.shMax = 0;
+    l.el.style.visibility = 'hidden'; // drawn on the canvas instead (pixel art that never deforms)
+    l.tough = 1; l.cruise = kind === 'watcher' ? 0.45 : 0.7;
+    const hpMul = 1 + 0.05 * L50();
+    const max = Math.round((kind === 'watcher' ? 2600 : 1300) * hpMul * (1 + 0.07 * L1() + 0.0025 * L1() * L1()) / 12);
+    l.eye = {
+      kind, hp: max, max, flash: 0, clock: 0, rot: Math.random() * 6, atkAt: gt + 2500, volleys: 0, nextVolley: 0,
+      lid: 0, blinkAt: gt + 1500 + Math.random() * 2000, charge: 0, R,
+      paint: kind === 'watcher' ? createWatcherPainter() : createSeerPainter(),
+    };
+    playBossSpawn();
+    toast(kind === 'watcher' ? 'A WATCHER APPEARS' : 'A SEER APPEARS', 'is-boss');
+    burst(x, y, R * 2, RED, 30);
+  };
+  const stepEyes = (dt: number) => {
+    if (abyss || plvl < RULES.LATE_LEVEL) return;
+    if (!nextEyeAt) nextEyeAt = gt + 8000;
+    const cap = Math.min(3, 1 + Math.floor(L50() / 20));
+    if (gt >= nextEyeAt && !boss) {
+      if (eyesAlive() < cap) spawnEye(Math.random() < 0.35 ? 'watcher' : 'seer');
+      nextEyeAt = gt + Math.max(14000, 32000 - L50() * 300) * (0.8 + Math.random() * 0.4);
+    }
+    const s = dt / 1000;
+    for (const l of logos) {
+      const o = l.eye;
+      if (!o) continue;
+      o.flash = Math.max(0, o.flash - s);
+      o.clock += s;
+      const { x, y } = l.body.position;
+      if (o.kind === 'watcher') {
+        const cyc = o.clock % (WATCH_ROT + WATCH_STILL);
+        if (cyc < WATCH_ROT) o.rot += s * 0.55;
+        // three rings in a row, then a long pause
+        if (gt >= o.atkAt && !o.volleys) { o.volleys = 3; o.nextVolley = gt + 650; o.charge = 1; }
+        if (o.volleys && gt >= o.nextVolley) {
+          const n = Math.min(28, 14 + Math.floor(L50() / 6));
+          hostile.ring(x, y, n, Math.min(260, 150 + L50() * 1.5), (3 - o.volleys) * (Math.PI / n), { r: 5, c: o.volleys % 2 ? H_RED : H_PINK }, Math.floor(Math.random() * n), 2);
+          o.volleys--;
+          o.nextVolley = gt + 450;
+          if (!o.volleys) { o.charge = 0; o.atkAt = gt + Math.max(3500, 5600 - 30 * L50()); }
+        }
+      } else {
+        // blinks now and then; fires an aimed laser with a tracking telegraph
+        if (gt >= o.blinkAt) { o.lid = 1; o.blinkAt = gt + 1800 + Math.random() * 3200; }
+        o.lid = Math.max(0, o.lid - s * 5);
+        if (gt >= o.atkAt) {
+          const warn = Math.max(0.75, 1.05 - 0.004 * L50());
+          hostile.laser({ x, y, a: Math.atan2(anchorY - y, anchorX - x), track: true, lock: 0.35, warn, dur: 0.4, w: 15, c: H_RED, follow: () => (byBody.has(l.body.id) ? l.body.position : null) });
+          o.charge = warn;
+          o.atkAt = gt + Math.max(2600, 4300 - 25 * L50());
+        }
+        o.charge = Math.max(0, o.charge - s);
+      }
+    }
+  };
+  const drawEyes = (g: CanvasRenderingContext2D) => {
+    for (const l of logos) {
+      const o = l.eye;
+      if (!o) continue;
+      const { x, y } = l.body.position;
+      const lx = clamp((anchorX - x) / 300, -1, 1), ly = clamp((anchorY - y) / 300, -1, 1);
+      if (o.kind === 'watcher') {
+        const cyc = o.clock % (WATCH_ROT + WATCH_STILL);
+        (o.paint as ReturnType<typeof createWatcherPainter>).paint(o.rot, cyc >= WATCH_ROT, o.clock, o.flash, lx, ly);
+      } else (o.paint as ReturnType<typeof createSeerPainter>).paint(o.lid, lx, ly, o.flash, o.charge);
+      const N = o.kind === 'watcher' ? WATCHER_N : SEER_N, D = o.R * 2;
+      g.save();
+      g.imageSmoothingEnabled = false;
+      // a red glow while it charges an attack
+      if (o.charge > 0) { g.fillStyle = `rgba(255,40,60,${0.18 + 0.12 * Math.sin(performance.now() / 60)})`; g.beginPath(); g.arc(x, y, o.R * 1.25, 0, Math.PI * 2); g.fill(); }
+      g.drawImage(o.paint.canvas, Math.round(x - D / 2), Math.round(y - D / 2), D, D);
+      void N;
+      // health bar (never the body) shows the damage
+      const f = clamp(o.hp / o.max, 0, 1), w = Math.max(70, D * 0.9), top = Math.round(y - o.R - 18);
+      g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillRect(Math.round(x - w / 2) - 1, top - 1, Math.round(w) + 2, 7);
+      g.fillStyle = o.flash > 0 ? '#ffffff' : '#ff3848'; g.fillRect(Math.round(x - w / 2), top, Math.round(w * f), 5);
+      g.font = '7px "Press Start 2P", monospace'; g.textAlign = 'center'; g.fillStyle = '#ff8090';
+      g.fillText(o.kind === 'watcher' ? 'WATCHER' : 'SEER', x, top - 5);
+      g.restore();
+    }
+  };
+  /** shields: a cyan pixel ring whose length is the shield left; flashes when hit */
+  const drawShields = (g: CanvasRenderingContext2D) => {
+    const now = gt;
+    for (const l of logos) {
+      if (l.sh <= 0 || l.eye) continue;
+      const { x, y } = l.body.position, R = Math.max(l.w, l.h) * 0.62 + 4;
+      const f = l.sh / l.shMax, hit = now - l.shHit < 120;
+      g.strokeStyle = hit ? '#ffffff' : 'rgba(90,220,255,0.9)'; g.lineWidth = hit ? 4 : 3;
+      g.setLineDash([5, 3]);
+      g.beginPath(); g.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); g.stroke();
+      g.setLineDash([]);
+      g.strokeStyle = 'rgba(90,220,255,0.18)'; g.lineWidth = 1;
+      g.beginPath(); g.arc(x, y, R + 3, 0, Math.PI * 2); g.stroke();
+    }
+  };
+
+  /* ======================================================= level 100: the abyss */
+  const startAbyss = () => {
+    if (abyss || over) return;
+    // the field is cleared (nothing scored), every pending reward is dropped
+    for (const l of logos.slice()) kill(l, false, false);
+    if (boss) endBoss(false, true);
+    if (pu) { pu.resolved = true; unlockSpin(pu); pu = null; }
+    chests = []; itemQueue = []; picks = []; shocks = [];
+    hostile.clear();
+    overflowEnd = null;
+    choosing = false; el.levelup.hidden = true; root.classList.remove('is-choosing');
+    abyss = { start: gt, fightAt: gt + ABYSS_INTRO + 1200, nextAt: [0, 0, 0], eld: createEldritch(), offX: 0, offY: 0, hurtFlash: 0 };
+    zoomOX = width / 2; zoomOY = 0;
+    root.classList.add('is-abyss');
+    el.abyss.hidden = false;
+    playBossSpawn(); playNuke(); shake();
+    toast('LEVEL 100 · THE ABYSS OPENS', 'is-boss');
+    window.setTimeout(() => { if (abyss && running) toast('NO WEAPONS · SURVIVE', 'is-bad'); }, 1600);
+  };
+  /** the abomination's parts on screen */
+  const abyssGeo = () => {
+    // enormous: it fills the top of the screen, tentacles running off the top edge
+    const sc = Math.min(width * 0.98 / ELD_W, height * 0.66 / ELD_H);
+    const k = abyss ? clamp((gt - abyss.start) / ABYSS_INTRO, 0, 1) : 1;
+    const ease = 1 - (1 - k) ** 3;
+    const x0 = width / 2 - (ELD_W * sc) / 2, y0 = -sc * 9 - (1 - ease) * ELD_H * sc * 0.5;
+    const P = (gx: number, gy: number) => ({ x: x0 + gx * sc, y: y0 + gy * sc });
+    return { sc, x0, y0, P, ease };
+  };
+  /** one attack pattern; returns how long it keeps that layer busy (ms) */
+  const abyssPattern = (layer: number, T: number): number => {
+    const A = abyss!;
+    const I = 1 + T / 45; // intensity grows steadily
+    const { P } = abyssGeo();
+    const eye = P(A.eld.eye.x, A.eld.eye.y);
+    const maw = P(A.eld.mawBottom.x, A.eld.mawBottom.y);
+    const toP = Math.atan2(anchorY - eye.y, anchorX - eye.x);
+    const id = run;
+    const later = (ms: number, f: () => void) => window.setTimeout(() => { if (id === run && abyss === A && running) f(); }, ms);
+    const pool = layer === 0 ? ['spiral', 'rings', 'rain', 'sweep', 'bombs', 'aimed', 'cross'] : layer === 1 ? ['rain', 'bombs', 'aimed', 'rings'] : ['bombs', 'sweep', 'spiral'];
+    const kind = pool[Math.floor(Math.random() * Math.min(pool.length, 3 + Math.floor(T / 20)))];
+    const sp = Math.min(300, 150 + 18 * I);
+    switch (kind) {
+      case 'spiral': {
+        const arms = Math.min(6, 2 + Math.floor(I)), steps = 26, dir = Math.random() < 0.5 ? 1 : -1, off = Math.random() * 6;
+        for (let k = 0; k < steps; k++) later(k * 95, () => { const e = P(A.eld.eye.x, A.eld.eye.y); for (let a = 0; a < arms; a++) hostile.shot(e.x, e.y, off + dir * k * 0.2 + (a / arms) * Math.PI * 2, sp * 0.85, { c: H_PINK, r: 5 }); });
+        return steps * 95 + 600;
+      }
+      case 'rings': {
+        const n = Math.min(44, 16 + Math.round(4 * I));
+        for (let k = 0; k < 3; k++) later(k * 420, () => { const e = P(A.eld.eye.x, A.eld.eye.y); hostile.ring(e.x, e.y, n, sp * 0.8, k * (Math.PI / n), { c: k % 2 ? H_RED : H_ORANGE, r: 6 }, Math.floor(Math.random() * n), 3); });
+        return 3 * 420 + 900;
+      }
+      case 'rain': {
+        // rows of teeth falling from the maw with a safe lane that drifts (never jumps) between rows
+        const rows = Math.min(9, 4 + Math.floor(I)), lane = Math.max(95, 150 - 10 * I);
+        let gapX = clamp(anchorX + (Math.random() - 0.5) * 200, lane, width - lane);
+        for (let r = 0; r < rows; r++) {
+          const gx = gapX;
+          later(r * 520, () => {
+            const yTop = maw.y;
+            for (let x = 14; x < width; x += 26) if (Math.abs(x - gx) > lane / 2) hostile.shot(x, yTop, Math.PI / 2, Math.min(260, 120 + 12 * I), { c: [255, 240, 230], r: 4 });
+          });
+          gapX = clamp(gapX + (Math.random() - 0.5) * 220, lane, width - lane);
+        }
+        return rows * 520 + 900;
+      }
+      case 'sweep': {
+        // tentacle lasers sweep down across the arena; each swept wedge is shaded first
+        const n = Math.min(4, 1 + Math.floor(I / 1.2));
+        const picks = [0, 5, 1, 4, 2, 3].slice(0, n);
+        picks.forEach((ti, k) => {
+          const tip = () => { const p = A.eld.tentTip(ti, (gt - A.start) / 1000); return P(p.x, p.y); };
+          const t0 = tip(), left = t0.x < width / 2;
+          hostile.laser({ x: t0.x, y: t0.y, a: left ? Math.PI * 0.18 : Math.PI * 0.82, spin: (left ? 1 : -1) * Math.min(1.1, 0.55 + 0.08 * I), warn: Math.max(0.9, 1.3 - 0.04 * I), dur: 1.3, w: 14, c: k % 2 ? H_VIOLET : H_RED, follow: tip });
+        });
+        return 2600;
+      }
+      case 'bombs': {
+        const n = Math.min(10, 3 + Math.floor(I * 1.5)), warn = Math.max(0.85, 1.3 - 0.04 * I);
+        hostile.bomb(anchorX, anchorY, 72, warn);
+        for (let i = 1; i < n; i++) hostile.bomb(40 + Math.random() * (width - 80), height * 0.42 + Math.random() * (height * 0.55), 60 + Math.random() * 20, warn + i * 0.07, H_ORANGE);
+        return warn * 1000 + n * 70 + 700;
+      }
+      case 'aimed': {
+        const volleys = Math.min(7, 3 + Math.floor(I)), n = Math.min(11, 5 + Math.floor(I));
+        for (let k = 0; k < volleys; k++) later(k * 300, () => { const e = P(A.eld.eye.x, A.eld.eye.y); hostile.fan(e.x, e.y, Math.atan2(anchorY - e.y, anchorX - e.x), n, 0.9, sp, { c: H_RED, r: 5 }); });
+        return volleys * 300 + 800;
+      }
+      default: { // 'cross': the eye's tracking laser plus two from the jaws
+        hostile.laser({ x: eye.x, y: eye.y, a: toP, track: true, lock: 0.35, warn: Math.max(0.8, 1.15 - 0.03 * I), dur: 0.55, w: 22, c: H_RED, follow: () => P(A.eld.eye.x, A.eld.eye.y) });
+        const jl = P(30, A.eld.bottom), jr = P(66, A.eld.bottom);
+        hostile.laser({ x: jl.x, y: jl.y, a: Math.atan2(anchorY - jl.y, anchorX - jl.x) - 0.35, warn: 1.1, dur: 0.5, w: 12, c: H_ORANGE });
+        hostile.laser({ x: jr.x, y: jr.y, a: Math.atan2(anchorY - jr.y, anchorX - jr.x) + 0.35, warn: 1.1, dur: 0.5, w: 12, c: H_ORANGE });
+        return 1900;
+      }
+    }
+  };
+  const stepAbyss = (dt: number) => {
+    const A = abyss;
+    if (!A) return;
+    A.hurtFlash = Math.max(0, A.hurtFlash - dt / 600);
+    if (gt < A.fightAt) return;
+    const T = (gt - A.fightAt) / 1000;
+    // layers join in as it goes on: a second stream after 40 s, a third after 100 s
+    const layers = T > 100 ? 3 : T > 40 ? 2 : 1;
+    for (let k = 0; k < layers; k++) {
+      if (gt < A.nextAt[k]) continue;
+      const busy = abyssPattern(k, T);
+      const rest = Math.max(250, (k ? 2600 : 1300) - T * 9);
+      A.nextAt[k] = gt + busy * (k ? 1 : Math.max(0.55, 1 - T / 260)) + rest;
+    }
+    // touching the abomination itself hurts
+    const { P } = abyssGeo();
+    const bot = P(48, A.eld.bottom);
+    if (anchorY < bot.y - 6 && Math.abs(anchorX - width / 2) < (68 / 2) * abyssGeo().sc) hurt('THE ABYSS');
+  };
+  const drawAbyss = (g: CanvasRenderingContext2D) => {
+    const A = abyss;
+    if (!A) return;
+    const geo = abyssGeo();
+    const T = Math.max(0, (gt - A.fightAt) / 1000);
+    const t = (gt - A.start) / 1000;
+    A.eld.paint(t, 0.5 + 0.5 * Math.sin(t * 1.3), clamp(T / 150, 0, 1));
+    g.save();
+    // a red pulse in the dark behind it
+    const grd = g.createRadialGradient(width / 2, geo.y0 + ELD_H * geo.sc * 0.45, 10, width / 2, geo.y0 + ELD_H * geo.sc * 0.45, ELD_W * geo.sc * 0.7);
+    grd.addColorStop(0, `rgba(255,40,40,${0.16 + 0.06 * Math.sin(t * 2)})`); grd.addColorStop(1, 'rgba(255,40,40,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, width, height);
+    g.globalAlpha = geo.ease;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(A.eld.canvas, Math.round(geo.x0), Math.round(geo.y0), Math.round(ELD_W * geo.sc), Math.round(ELD_H * geo.sc));
+    g.restore();
+    if (A.hurtFlash > 0) { g.fillStyle = `rgba(255,30,40,${0.25 * A.hurtFlash})`; g.fillRect(0, 0, width, height); }
+    // intro: point the player to the bottom
+    if (gt < A.fightAt) {
+      g.font = '10px "Press Start 2P", monospace'; g.textAlign = 'center'; g.fillStyle = `rgba(255,255,255,${0.5 + 0.5 * Math.sin(gt / 120)})`;
+      g.fillText('STAY LOW · DODGE EVERYTHING', width / 2, height - 60);
+    }
+  };
+  /** the cursor offset that carries the player to the bottom during the reveal, then fades as you move */
+  const abyssOffset = (x: number, y: number) => {
+    const A = abyss;
+    if (!A) return { dx: 0, dy: 0 };
+    const k = clamp((gt - A.start) / ABYSS_INTRO, 0, 1);
+    if (k < 1) {
+      const e = k * k * (3 - 2 * k);
+      const tx = width / 2, ty = height * 0.86;
+      A.offX = (tx - x) * e; A.offY = (ty - y) * e;
+    }
+    return { dx: A.offX, dy: A.offY };
   };
 
   /* ============================================================= step */
@@ -1689,6 +2165,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (el.frenzy && !el.frenzy.hidden !== frenzy()) updateBuffs();
   };
   const stepSpawns = () => {
+    if (abyss) return; // nothing but the abomination
     if (boss?.super) { nextSpawn = gt + spawnGap(); return; } // the super boss fight is just you, him and his minions
     if (gt >= nextSpawn) {
       const n = batchNow();
@@ -1707,6 +2184,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       if (left <= 5 && left !== boss.lastTick) { boss.lastTick = left; playAlarm(); }
       if (gt >= boss.end) endBoss(false);
     }
+    if (abyss) return;
     // overflow
     if (logos.length > overflowLimit()) {
       if (overflowEnd === null) { overflowEnd = gt + RULES.OVERFLOW_TIME + stats.overflowTimePlus; overflowSec = -1; }
@@ -1759,8 +2237,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       stepPUFeedback();
       refreshTargets();
       arsenal.step(dt / 1000);
-      stepChests(dt);
+      if (!abyss) stepChests(dt);
       stepEffects();
+      stepBossAttacks();
+      stepEyes(dt);
+      stepAbyss(dt);
+      if (hostile.step(dt / 1000, anchorX, anchorY, 5)) hurt(abyss ? 'THE ABYSS' : boss ? 'BOSS ATTACK' : 'EYE ATTACK');
       if (import.meta.env.DEV) { prof.engine += t1 - t0; prof.weapons += performance.now() - t1; prof.frames++; }
       applyDamage();
       stepGolden();
@@ -1773,7 +2255,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       render();
       updateHud();
     }
-    { const target = swarmCenter && running ? 1.3 : 1; if (zoom !== target) { zoom = lerp(zoom, target, 1 - Math.pow(0.9, dt / 16.67)); if (Math.abs(target - zoom) < 0.002) zoom = target; applyZoom(); } }
+    if (abyss && gt - abyss.start < ABYSS_INTRO + 200) {
+      // the reveal: start close on the eye, pull back to show the whole thing looming at the top
+      const k = clamp((gt - abyss.start) / ABYSS_INTRO, 0, 1), e = 1 - (1 - k) ** 3;
+      zoomOX = width / 2; zoomOY = 0; zoom = 1.7 - 0.7 * e; applyZoom();
+    } else { const target = swarmCenter && running ? 1.3 : 1; if (zoom !== target) { zoom = lerp(zoom, target, 1 - Math.pow(0.9, dt / 16.67)); if (Math.abs(target - zoom) < 0.002) zoom = target; applyZoom(); } }
     const d0 = performance.now();
     drawLow(dt);
     drawTop(dt);
@@ -1793,7 +2279,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     picks = [];
     itemQueue = [];
     shocks = [];
+    abyss = null;
+    hostile.clear();
+    if (el.abyss) el.abyss.hidden = true;
     if (el.banner) el.banner.hidden = true;
+    root.classList.remove('is-abyss');
     root.classList.remove('is-warded', 'is-choosing', 'is-disarmed', 'is-spinning');
     choosing = false;
     if (el.levelup) el.levelup.hidden = true;
@@ -1815,6 +2305,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     gt = 0; score = 0; lives = RULES.LIVES; lostLife = false; kills = 0; frenzyUntil = 0; holes = []; shoveX = shoveY = 0;
     levels = {}; plvl = 1; xp = 0; picks = []; rerollsUsed = 0; cards = [];
     inv = []; itemQueue = []; synKnown = {}; recent.clear(); ultDrought = 0;
+    hurtUntil = 0; lateAnnounced = false; nextEyeAt = 0; bossAtk = { at: 0, n: 0 };
     combo = 0; comboUntil = 0; reaperCount = 0; regenAt = 0; speedPx = 0; lastSpX = lastSpY = -1; shocks = []; poisonTick = 0;
     chests = []; nextChestAt = RULES.CHEST_FIRST; inPUWas = false; root.classList.remove('is-disarmed');
     shieldReadyAt = 0; secondWindUsed = false; bangReadyAt = 0; nextWardenAt = 0;
@@ -1852,6 +2343,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     pu = null;
     overflowEnd = null;
     pending.clear();
+    hostile.clear();
     frenzyUntil = 0;
     holes = [];
     choosing = false;
@@ -1862,6 +2354,13 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el.frenzy.hidden = true;
     playGameOver();
     el.overScore.textContent = String(score).padStart(5, '0');
+    el.overTitle.textContent = abyss ? 'CONSUMED' : 'GAME OVER';
+    if (abyss) {
+      const ms = Math.max(0, gt - abyss.fightAt);
+      const newRec = abyssBest.save(ms);
+      el.overAbyss.hidden = false;
+      el.overAbyss.innerHTML = `SURVIVED THE ABYSS <b>${fmtTime(ms)}</b>${newRec ? '<span>NEW BEST!</span>' : `<i>BEST ${fmtTime(abyssBest.get())}</i>`}`;
+    } else el.overAbyss.hidden = true;
     el.overStats.textContent = `LV ${plvl} · ${kills} logos · ${bossCount} boss${bossCount === 1 ? '' : 'es'} · ${Math.floor(gt / 60000)}:${String(Math.floor(gt / 1000) % 60).padStart(2, '0')}`;
     // personal best (this browser) always; the world record too when the server is set up
     const prevBest = personalBest.get();
@@ -1970,6 +2469,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const w = root.clientWidth, h = root.clientHeight;
     if (w === width && h === height) return;
     width = w; height = h;
+    hostile.setSize(w, h);
     buildWalls();
     if (open) confine();
   };
@@ -2021,6 +2521,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       <div class="survival__inv" role="img" aria-label="Items: none"></div>
       <div class="survival__syns" aria-label="Active synergies"></div>
       <div class="survival__banner" hidden role="status"></div>
+      <div class="survival__abyss" hidden aria-live="off"><span class="survival__abyss-label">SURVIVE</span><span class="survival__abyss-t">0:00.0</span><span class="survival__abyss-b"></span></div>
       <div class="survival__menu survival__levelup" hidden>
         <div class="survival__lvpanel">
           <p class="survival__title survival__lvtitle">LEVEL UP!</p>
@@ -2048,7 +2549,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       </div>
       <div class="survival__menu survival__over" hidden>
         <div class="survival__panel">
-          <p class="survival__title">GAME OVER</p>
+          <p class="survival__title survival__overtitle">GAME OVER</p>
+          <p class="survival__overabyss" hidden></p>
           <p class="survival__final"></p>
           <p class="survival__newrec" hidden>NEW WORLD RECORD!</p>
           <p class="survival__newbest" hidden>NEW BEST!</p>
@@ -2076,6 +2578,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       newBest: q('.survival__newbest'), bestLine: q('.survival__mybest'),
       inv: q('.survival__inv'), syns: q('.survival__syns'), banner: q('.survival__banner'), bag: q('.survival__bag'), bagHint: q('.survival__baghint'),
       slots: q('.survival__slots'), take: q('.survival__take'), lvHint: q('.survival__lvhint'), build: q('.survival__build'),
+      abyss: q('.survival__abyss'), abyssT: q('.survival__abyss-t'), abyssB: q('.survival__abyss-b'), overTitle: q('.survival__overtitle'), overAbyss: q('.survival__overabyss'),
       record: q('.survival__record'), recordN: q('.survival__record-n'), newRec: q('.survival__newrec'), best: q('.survival__best'), lives: q('.survival__lives'), boss: q('.survival__boss'),
       bossName: q('.survival__boss-name'), bossHp: q('.survival__boss-hp'), bossTime: q('.survival__boss-time'),
       bossFill: q('.survival__boss-fill'), bossLabel: q('.survival__boss-label'), track: q('.survival__track'), countWrap: q('.survival__count'), count: q('.survival__count-n'),
@@ -2116,6 +2619,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // x, y are viewport coords (the overlay sits at 0,0); free movement while paused / over
     const resistAt = (x: number, y: number) => {
       if (!running || paused || over) return { dx: 0, dy: 0 };
+      if (abyss) return abyssOffset(x, y);
       if (swarmCenter) {
         // confined inside the ring: you can move (and get bounced) but not leave it
         const c = toView(swarmCenter.x, swarmCenter.y);
@@ -2159,6 +2663,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     }, { capture: true });
     window.addEventListener('pointermove', (e) => {
       if (!open) return;
+      // after the reveal the carried-down offset melts away as you move (never a jump)
+      if (abyss && running && gt - abyss.start >= ABYSS_INTRO && clientX >= 0) {
+        const m = Math.hypot(e.clientX - clientX, e.clientY - clientY), k = Math.exp(-m / 1400);
+        abyss.offX *= k; abyss.offY *= k;
+      }
       clientX = e.clientX; clientY = e.clientY;
       { const p0 = toStage(e.clientX, e.clientY); ptrX = clamp(p0.x, 0, width); ptrY = clamp(p0.y, 0, height); }
     });
@@ -2261,6 +2770,15 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       chestHold: () => chests.map((c) => +c.hold.toFixed(0)),
       queue: () => ({ picks: picks.slice(), items: itemQueue.map((i) => i.id), cards: cards.map((c) => c.id), mode: picks[0] ?? null }),
       stats: () => stats,
+      god: (on = true) => { god = on; },
+      setLevel: (n: number) => { plvl = n; xp = 0; refreshStats(); if (n >= RULES.ABYSS_LEVEL) startAbyss(); },
+      eye: (k: 'watcher' | 'seer' = 'seer') => spawnEye(k),
+      eyes: () => logos.filter((l) => l.eye).map((l) => ({ kind: l.eye!.kind, hp: Math.round(l.eye!.hp), max: l.eye!.max, w: Math.round(l.w), ...toView(l.body.position.x, l.body.position.y) })),
+      shields: () => logos.filter((l) => l.shMax > 0).map((l) => +(l.sh / l.shMax).toFixed(2)),
+      hostile: () => hostile.count(),
+      abyss: () => (abyss ? { t: Math.round(gt - abyss.fightAt), fighting: gt >= abyss.fightAt, off: [Math.round(abyss.offX), Math.round(abyss.offY)], anchor: [Math.round(anchorX), Math.round(anchorY)] } : null),
+      hurtState: () => ({ lives, graceLeft: Math.max(0, hurtUntil - gt) }),
+      bossAtk: () => ({ ...bossAtk }),
       hand: (ids: UpgradeId[]) => { picks.push('level'); if (!choosing) { choosing = true; cancelAnimationFrame(raf); raf = 0; el.levelup.hidden = false; root.classList.add('is-choosing'); } cards = ids.map((id) => ({ kind: 'upgrade' as const, id, next: lv(levels, id) + 1 })); renderCards(); },
       boss: () => { if (!boss) spawnBoss(); },
       superBoss: () => { if (!boss) { bossCount = 4; spawnBoss(); } },
