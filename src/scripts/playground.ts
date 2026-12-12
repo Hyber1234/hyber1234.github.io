@@ -216,9 +216,6 @@ export function initPlayground(box: HTMLElement) {
     t.style.top = `${y}px`;
     box.append(t);
     t.addEventListener('animationend', () => t.remove());
-    scoreEl?.classList.remove('is-bump');
-    void scoreEl?.offsetWidth; // restart the bump animation
-    scoreEl?.classList.add('is-bump');
   };
 
   let deathQueue = 0;

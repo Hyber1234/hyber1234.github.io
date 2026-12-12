@@ -414,10 +414,6 @@ html.revealed .hero .split-word { overflow: visible; clip-path: none; }
 .playground__mute .playground__mute-off,
 .playground__mute.is-muted .playground__mute-on { display: none; }
 .playground__mute.is-muted .playground__mute-off { display: grid; }
-.playground__score.is-bump { animation: score-bump 0.35s steps(3); }
-@keyframes score-bump {
-  0% { transform: scale(1.35); color: var(--accent); }
-  100% { transform: scale(1); }
 }
 .playground__plus {
   position: absolute;
@@ -1248,7 +1244,6 @@ html.survival-open, html.survival-open body { overflow: hidden; overscroll-behav
 }
 .survival__left { display: grid; gap: 10px; }
 .survival__score { font-size: 18px; letter-spacing: 1px; text-shadow: 0 0 8px rgb(255 255 255 / 0.35); }
-.survival__score.is-bump { animation: score-bump 0.35s steps(3); }
 .survival__lives { display: flex; gap: 6px; }
 .survival__heart { display: grid; color: #ff4d6d; transition: color 0.3s, opacity 0.3s, transform 0.3s; }
 .survival__heart svg { fill: currentColor; }

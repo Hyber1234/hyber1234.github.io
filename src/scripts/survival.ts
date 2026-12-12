@@ -791,9 +791,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     t.style.top = `${y}px`;
     stage.append(t);
     t.addEventListener('animationend', () => t.remove());
-    bump(el.score);
+    // (no bounce on the score: it just counts)
   };
-  const bump = (e: HTMLElement) => { e.classList.remove('is-bump'); void e.offsetWidth; e.classList.add('is-bump'); };
 
   /* ============================================================= lives */
   const showLives = () => {
