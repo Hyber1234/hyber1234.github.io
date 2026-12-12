@@ -40,8 +40,11 @@ export function createEldritch() {
     return { x: T.x + sway + lean, y: TOP - k };
   };
 
-  /** paint one frame; `open` 0–1 widens the maw, `rage` 0–1 reddens and shakes the eye */
-  const paint = (t: number, open: number, rage: number) => {
+  const noise = Float32Array.from({ length: GW * GH }, (_, i) => { const x = i % GW, y = (i / GW) | 0; const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return h - Math.floor(h); });
+  const FIRE = [rgba(255, 244, 170), rgba(255, 196, 60), rgba(255, 120, 30), rgba(220, 40, 30)];
+  /** paint one frame; `open` 0–1 widens the maw, `rage` 0–1 reddens and shakes the eye,
+   *  `burn` 0–1 burns everything but the eye away from the bottom up (same pixel fire as the spheres) */
+  const paint = (t: number, open: number, rage: number, burn = 0) => {
     buf.fill(0);
     // tentacles (behind the head)
     TENT.forEach((T, i) => {
@@ -129,6 +132,16 @@ export function createEldritch() {
       set(px, py, C.pupil); if (Math.abs(k) < 3) { set(px + 1, py, C.pupil); set(px, py + 1, C.pupil); }
     }
     set(ex - 4, ey - 5, C.glint); set(ex - 3, ey - 5, C.glint); set(ex - 4, ey - 4, C.glint);
+    if (burn > 0) {
+      const front = burn * 1.2, band = 0.08, tick = Math.floor(t * 14);
+      for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+        const i = y * GW + x;
+        if (!buf[i] || (x - EYE.x) ** 2 + (y - EYE.y) ** 2 <= (EYE.r + 1.6) ** 2) continue; // the eye survives
+        const v = ((GH - 1 - y) / GH) * 0.75 + noise[i] * 0.25;
+        if (v < front - band) buf[i] = 0;
+        else if (v < front) buf[i] = FIRE[Math.min(3, Math.floor(((front - v) / band) * 3 + noise[(i + tick * 7) % (GW * GH)] * 1.5))];
+      }
+    }
     g.putImageData(img, 0, 0);
   };
 

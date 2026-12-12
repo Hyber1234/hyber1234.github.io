@@ -33,7 +33,7 @@ import { ITEM_BY_ID, ITEM_RARITY, INV_MAX, rollItem, itemDesc, type ItemInst, ty
 import { SYNERGIES, SYN_BY_ID, partTier, synergyTiers, type SynId } from './game/synergies';
 import { createHostile, RED as H_RED, PINK as H_PINK, ORANGE as H_ORANGE, VIOLET as H_VIOLET } from './game/hostile';
 import { createEldritch, GW as ELD_W, GH as ELD_H } from './game/eldritch';
-import { createWatcherPainter, createSeerPainter, WATCHER_N, SEER_N, WATCH_ROT, WATCH_STILL } from './game/eyes';
+import { createWatcherPainter, createSeerPainter, createBurner, WATCHER_N, SEER_N, WATCH_ROT, WATCH_STILL } from './game/eyes';
 import { iconSvg } from './game/icons';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
@@ -253,6 +253,21 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     eld: ReturnType<typeof createEldritch>;
     offX: number; offY: number; // cursor offset that carries the player to the bottom
     hurtFlash: number;
+    /** the eye minions that jump out of it after a minute (watchers ⇄ seers every 30 s) */
+    minions: Minion[];
+    nextSwap: number;
+    minionKind: 'watcher' | 'seer' | null;
+    /** the finale (5 minutes in): the head burns away and the eye floods the screen */
+    finale: number;
+  };
+  type Minion = {
+    kind: 'watcher' | 'seer'; side: -1 | 1; born: number; leaving: number; atkAt: number; volleys: number; nextVolley: number;
+    lid: number; blinkAt: number; clock: number; rot: number; x: number; y: number; scale: number; R: number;
+    paint: ReturnType<typeof createWatcherPainter> | ReturnType<typeof createSeerPainter>;
+    /** swapping kinds: the old skin burns away to show the new one (from → paint) */
+    burnAt: number; from: ReturnType<typeof createWatcherPainter> | ReturnType<typeof createSeerPainter> | null; fromKind: 'watcher' | 'seer'; fromR: number;
+    burner: ReturnType<typeof createBurner>;
+    dying?: boolean;
   };
   let abyss: Abyss | null = null;
   const ABYSS_INTRO = 3200;
@@ -1942,7 +1957,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     hostile.clear();
     overflowEnd = null;
     choosing = false; el.levelup.hidden = true; root.classList.remove('is-choosing');
-    abyss = { start: gt, fightAt: gt + ABYSS_INTRO + 1200, nextAt: [0, 0, 0], eld: createEldritch(), offX: 0, offY: 0, hurtFlash: 0 };
+    abyss = { start: gt, fightAt: gt + ABYSS_INTRO + 1200, nextAt: [0, 0, 0], eld: createEldritch(), offX: 0, offY: 0, hurtFlash: 0, minions: [], nextSwap: 0, minionKind: null, finale: 0 };
     zoomOX = width / 2; zoomOY = 0;
     root.classList.add('is-abyss');
     el.abyss.hidden = false;
@@ -1970,7 +1985,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const toP = Math.atan2(anchorY - eye.y, anchorX - eye.x);
     const id = run;
     const later = (ms: number, f: () => void) => window.setTimeout(() => { if (id === run && abyss === A && running) f(); }, ms);
-    const pool = layer === 0 ? ['spiral', 'rings', 'rain', 'sweep', 'bombs', 'aimed', 'cross'] : layer === 1 ? ['rain', 'bombs', 'aimed', 'rings'] : ['bombs', 'sweep', 'spiral'];
+    const pool = layer === 0 ? ['spiral', 'lasers', 'inward', 'giant', 'rings', 'bombs', 'aimed', 'cross'] : layer === 1 ? ['inward', 'lasers', 'bombs', 'aimed', 'rings'] : ['bombs', 'lasers', 'inward', 'spiral'];
     const kind = pool[Math.floor(Math.random() * Math.min(pool.length, 3 + Math.floor(T / 20)))];
     const sp = Math.min(300, 150 + 18 * I);
     switch (kind) {
@@ -1984,30 +1999,35 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         for (let k = 0; k < 3; k++) later(k * 420, () => { const e = P(A.eld.eye.x, A.eld.eye.y); hostile.ring(e.x, e.y, n, sp * 0.8, k * (Math.PI / n), { c: k % 2 ? H_RED : H_ORANGE, r: 6 }, Math.floor(Math.random() * n), 3); });
         return 3 * 420 + 900;
       }
-      case 'rain': {
-        // rows of teeth falling from the maw with a safe lane that drifts (never jumps) between rows
-        const rows = Math.min(9, 4 + Math.floor(I)), lane = Math.max(95, 150 - 10 * I);
-        let gapX = clamp(anchorX + (Math.random() - 0.5) * 200, lane, width - lane);
-        for (let r = 0; r < rows; r++) {
-          const gx = gapX;
-          later(r * 520, () => {
-            const yTop = maw.y;
-            for (let x = 14; x < width; x += 26) if (Math.abs(x - gx) > lane / 2) hostile.shot(x, yTop, Math.PI / 2, Math.min(260, 120 + 12 * I), { c: [255, 240, 230], r: 4 });
-          });
-          gapX = clamp(gapX + (Math.random() - 0.5) * 220, lane, width - lane);
-        }
-        return rows * 520 + 900;
-      }
-      case 'sweep': {
-        // tentacle lasers sweep down across the arena; each swept wedge is shaded first
-        const n = Math.min(4, 1 + Math.floor(I / 1.2));
-        const picks = [0, 5, 1, 4, 2, 3].slice(0, n);
-        picks.forEach((ti, k) => {
-          const tip = () => { const p = A.eld.tentTip(ti, (gt - A.start) / 1000); return P(p.x, p.y); };
-          const t0 = tip(), left = t0.x < width / 2;
-          hostile.laser({ x: t0.x, y: t0.y, a: left ? Math.PI * 0.18 : Math.PI * 0.82, spin: (left ? 1 : -1) * Math.min(1.1, 0.55 + 0.08 * I), warn: Math.max(0.9, 1.3 - 0.04 * I), dur: 1.3, w: 14, c: k % 2 ? H_VIOLET : H_RED, follow: tip });
+      case 'inward': {
+        // waves of shots flying in from beyond the edges (left, right, bottom) towards the play area
+        const waves = Math.min(9, 4 + Math.floor(I)), per = Math.min(22, 7 + Math.round(2.2 * I)), spd = Math.min(250, 130 + 14 * I);
+        for (let w = 0; w < waves; w++) later(w * 480, () => {
+          for (let k = 0; k < per; k++) {
+            const edge = Math.random(), m = 30;
+            const sx = edge < 0.38 ? -m : edge < 0.76 ? width + m : 40 + Math.random() * (width - 80);
+            const sy = edge < 0.76 ? height * 0.35 + Math.random() * height * 0.65 : height + m;
+            // aimed at a random spot in the lower play area (a few at the player)
+            const tx = k % 6 === 0 ? anchorX : 60 + Math.random() * (width - 120), ty = k % 6 === 0 ? anchorY : height * 0.45 + Math.random() * height * 0.5;
+            hostile.shot(sx, sy, Math.atan2(ty - sy, tx - sx), spd * (0.85 + Math.random() * 0.3), { c: w % 2 ? H_ORANGE : H_PINK, r: 5, life: 14 });
+          }
         });
-        return 2600;
+        return waves * 480 + 1000;
+      }
+      case 'lasers': {
+        // lasers cutting straight across the screen at random: 4–7 at first, more the longer you last
+        const n = Math.min(16, 4 + Math.floor(Math.random() * 4) + Math.floor(T / 25)), warn = Math.max(0.8, 1.2 - 0.015 * T);
+        for (let k = 0; k < n; k++) later(k * 90, () => {
+          const px = 40 + Math.random() * (width - 80), py = height * 0.3 + Math.random() * height * 0.68, a = Math.random() * Math.PI;
+          hostile.laser({ x: px - Math.cos(a) * 3000, y: py - Math.sin(a) * 3000, a, len: 6000, warn, dur: 0.5, w: 12, c: k % 2 ? H_VIOLET : H_RED });
+        });
+        return n * 90 + warn * 1000 + 900;
+      }
+      case 'giant': {
+        // the eye's giant beam: it tracks you through a long warning, locks, then burns for over a second
+        const e = () => P(A.eld.eye.x, A.eld.eye.y);
+        hostile.laser({ x: eye.x, y: eye.y, a: toP, track: true, lock: 0.45, warn: Math.max(1.0, 1.5 - 0.01 * T), dur: 1.25, w: Math.min(110, 60 + 2 * T), c: H_RED, follow: e });
+        return 3200;
       }
       case 'bombs': {
         const n = Math.min(10, 3 + Math.floor(I * 1.5)), warn = Math.max(0.85, 1.3 - 0.04 * I);
@@ -2029,12 +2049,159 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       }
     }
   };
+  /** two eye minions leap out of the abomination (left and right), pop up to size and attack */
+  const MINION_JUMP = 700, MINION_POP = 650, MINION_BURN = 1400;
+  const spawnMinions = (A: Abyss, kind: 'watcher' | 'seer') => {
+    A.minionKind = kind;
+    for (const side of [-1, 1] as const) {
+      A.minions.push({
+        kind, side, born: gt, leaving: 0, atkAt: gt + MINION_JUMP + MINION_POP + 600 + (side > 0 ? 700 : 0), volleys: 0, nextVolley: 0,
+        lid: 0, blinkAt: gt + 2000, clock: 0, rot: Math.random() * 6, x: 0, y: 0, scale: 0.3,
+        R: Math.round(Math.min(width, height) * (kind === 'watcher' ? 0.075 : 0.06)),
+        paint: kind === 'watcher' ? createWatcherPainter() : createSeerPainter(),
+        burnAt: 0, from: null, fromKind: kind, fromR: 0, burner: createBurner(),
+      });
+    }
+    playBossSpawn();
+    toast(kind === 'watcher' ? 'WATCHERS EMERGE' : 'SEERS EMERGE', 'is-boss');
+  };
+  const stepMinions = (A: Abyss, T: number, dt: number) => {
+    // after a minute the first pair; every 30 s they swap (watchers ⇄ seers)
+    if (!A.minionKind && T >= 60) { spawnMinions(A, 'watcher'); A.nextSwap = gt + 30000; }
+    if (A.minionKind && gt >= A.nextSwap) {
+      // the swap: each one's skin burns away from the bottom up, revealing the other kind beneath
+      const next = A.minionKind === 'watcher' ? 'seer' : 'watcher';
+      A.minionKind = next;
+      for (const m of A.minions) {
+        m.from = m.paint; m.fromKind = m.kind; m.fromR = m.R;
+        m.kind = next;
+        m.paint = next === 'watcher' ? createWatcherPainter() : createSeerPainter();
+        m.R = Math.round(Math.min(width, height) * (next === 'watcher' ? 0.075 : 0.06));
+        m.burnAt = gt; m.volleys = 0; m.atkAt = gt + MINION_BURN + 700 + (m.side > 0 ? 600 : 0);
+      }
+      playNuke();
+      toast(next === 'watcher' ? 'THE SEERS BURN · WATCHERS' : 'THE WATCHERS BURN · SEERS', 'is-boss');
+      A.nextSwap = gt + 30000;
+    }
+    const { P } = abyssGeo();
+    const eye = P(A.eld.eye.x, A.eld.eye.y);
+    const I = 1 + T / 45;
+    for (let i = A.minions.length - 1; i >= 0; i--) {
+      const m = A.minions[i];
+      m.clock += dt / 1000;
+      const home = { x: width / 2 + m.side * width * 0.36, y: Math.min(height * 0.46, eye.y + height * 0.2) + Math.sin(m.clock * 1.6 + m.side) * 10 };
+      if (m.leaving) {
+        // jump back into the eye, shrinking
+        const k = clamp((gt - m.leaving) / 600, 0, 1);
+        m.x = lerp(home.x, eye.x, k); m.y = lerp(home.y, eye.y, k) - Math.sin(k * Math.PI) * 90; m.scale = 1 - 0.8 * k;
+        if (k >= 1) A.minions.splice(i, 1);
+        continue;
+      }
+      const age = gt - m.born;
+      if (age < MINION_JUMP) {
+        // a hop out of the eye along an arc, small
+        const k = age / MINION_JUMP;
+        m.x = lerp(eye.x, home.x, k); m.y = lerp(eye.y, home.y, k) - Math.sin(k * Math.PI) * 140; m.scale = 0.3;
+      } else {
+        // then it pops up to size with a springy overshoot
+        const k = clamp((age - MINION_JUMP) / MINION_POP, 0, 1);
+        m.scale = k < 1 ? 0.3 + 0.7 * (1 - Math.cos(k * Math.PI * 3.2) * Math.exp(-k * 4.2)) : 1;
+        m.x = home.x; m.y = home.y;
+      }
+      if (m.kind === 'watcher') m.rot += (m.clock % (WATCH_ROT + WATCH_STILL)) < WATCH_ROT ? 0.55 * dt / 1000 : 0;
+      else { if (gt >= m.blinkAt) { m.lid = 1; m.blinkAt = gt + 1800 + Math.random() * 2500; } m.lid = Math.max(0, m.lid - 5 * dt / 1000); }
+      if (age < MINION_JUMP + MINION_POP) continue;
+      if (m.from && gt - m.burnAt < MINION_BURN) continue; // busy burning
+      // attacks: watchers fire three rings, seers an aimed laser
+      if (m.kind === 'watcher') {
+        if (gt >= m.atkAt && !m.volleys) { m.volleys = 3; m.nextVolley = gt; }
+        if (m.volleys && gt >= m.nextVolley) {
+          const n = Math.min(26, 12 + Math.floor(2 * I));
+          hostile.ring(m.x, m.y, n, Math.min(240, 130 + 15 * I), (3 - m.volleys) * (Math.PI / n), { r: 5, c: m.volleys % 2 ? H_RED : H_PINK }, Math.floor(Math.random() * n), 3);
+          m.volleys--; m.nextVolley = gt + 420;
+          if (!m.volleys) m.atkAt = gt + Math.max(2600, 4600 - 20 * T);
+        }
+      } else if (gt >= m.atkAt) {
+        hostile.laser({ x: m.x, y: m.y, a: Math.atan2(anchorY - m.y, anchorX - m.x), track: true, lock: 0.35, warn: Math.max(0.8, 1.1 - 0.004 * T), dur: 0.45, w: 16, c: H_RED, follow: () => ({ x: m.x, y: m.y }) });
+        m.atkAt = gt + Math.max(2200, 3600 - 15 * T);
+      }
+    }
+  };
+  const blankCv = document.createElement('canvas'); blankCv.width = blankCv.height = WATCHER_N;
+  const drawMinions = (g: CanvasRenderingContext2D, A: Abyss) => {
+    for (const m of A.minions) {
+      const lx = clamp((anchorX - m.x) / 300, -1, 1), ly = clamp((anchorY - m.y) / 300, -1, 1);
+      if (m.kind === 'watcher') (m.paint as ReturnType<typeof createWatcherPainter>).paint(m.rot, (m.clock % (WATCH_ROT + WATCH_STILL)) >= WATCH_ROT, m.clock, 0, lx, ly);
+      else (m.paint as ReturnType<typeof createSeerPainter>).paint(m.lid, lx, ly, 0, gt < m.atkAt && m.atkAt - gt < 1100 ? 1 : 0);
+      let cv: HTMLCanvasElement = m.paint.canvas;
+      let R = m.R;
+      if (m.from) {
+        const p = (gt - m.burnAt) / MINION_BURN;
+        if (p >= 1) { m.from = null; if (m.dying) continue; }
+        else {
+          // the old picture keeps its own size inside the bigger grid, so the sphere doesn't jump
+          if (m.fromKind === 'watcher') (m.from as ReturnType<typeof createWatcherPainter>).paint(m.rot, false, m.clock, 0, lx, ly);
+          else (m.from as ReturnType<typeof createSeerPainter>).paint(0, lx, ly, 0, 0);
+          const big = Math.max(m.R, m.fromR), small = Math.min(m.R, m.fromR);
+          m.burner.paint(m.from.canvas, m.dying ? blankCv : m.paint.canvas, p, gt / 1000);
+          cv = m.burner.canvas;
+          void small;
+          R = big; // drawn at the bigger size; each picture keeps its own scale inside the grid
+          // embers and heat round it
+          if (Math.random() < 0.5) particles.push({ x: m.x + (Math.random() - 0.5) * big * 1.6, y: m.y + big * (0.8 - p * 1.6), vx: (Math.random() - 0.5) * 0.4, vy: -1 - Math.random(), life: 0.5, max: 0.5, size: 1.2, color: [255, 150, 40], glow: true });
+        }
+      }
+      const D = Math.round(R * 2 * m.scale);
+      // squash & stretch while it flies
+      const fly = gt - m.born < MINION_JUMP || m.leaving;
+      const sx = fly ? 0.85 : 1, sy = fly ? 1.2 : 1;
+      g.save(); g.imageSmoothingEnabled = false;
+      g.drawImage(cv, Math.round(m.x - (D * sx) / 2), Math.round(m.y - (D * sy) / 2), Math.round(D * sx), Math.round(D * sy));
+      g.restore();
+    }
+  };
+  const FINALE_AT = 300; // s of survival
+  const FIN_BURN = 2400, FIN_MOVE = 2000;
+  /** the finale: the eye floats to the centre and fires an ever faster, ever thicker flood */
+  let finRot = 0, finNext = 0;
+  const stepFinale = (A: Abyss, dt: number) => {
+    const age = gt - A.finale;
+    for (let i = A.minions.length - 1; i >= 0; i--) if (A.minions[i].dying && gt - A.minions[i].burnAt > MINION_BURN) A.minions.splice(i, 1);
+    if (age < FIN_BURN + FIN_MOVE) return;
+    const k = (age - FIN_BURN - FIN_MOVE) / 1000; // seconds of flood
+    const c = finaleEye();
+    finRot += dt / 1000 * (0.9 + k * 0.08);
+    if (gt < finNext) return;
+    // every ~120 ms (and faster): a spiral burst; speed climbs without a ceiling
+    const arms = Math.min(48, 10 + Math.floor(k * 1.2));
+    const sp = 120 + 26 * k;
+    for (let a = 0; a < arms; a++) hostile.shot(c.x, c.y, finRot * (a % 2 ? -1 : 1) + (a / arms) * Math.PI * 2, sp, { c: a % 3 === 0 ? H_PINK : a % 3 === 1 ? H_RED : H_ORANGE, r: 5, life: 8 });
+    finNext = gt + Math.max(45, 140 - k * 4);
+  };
+  /** where the eye is during the finale (head position → centre) */
+  const finaleEye = () => {
+    const A = abyss!;
+    const { P } = abyssGeo();
+    const from = P(A.eld.eye.x, A.eld.eye.y), to = { x: width / 2, y: height / 2 };
+    const k = clamp((gt - A.finale - FIN_BURN) / FIN_MOVE, 0, 1), e = k * k * (3 - 2 * k);
+    return { x: lerp(from.x, to.x, e), y: lerp(from.y, to.y, e), k: e };
+  };
   const stepAbyss = (dt: number) => {
     const A = abyss;
     if (!A) return;
     A.hurtFlash = Math.max(0, A.hurtFlash - dt / 600);
     if (gt < A.fightAt) return;
     const T = (gt - A.fightAt) / 1000;
+    if (T >= FINALE_AT && !A.finale) {
+      // five minutes: the screen clears, the minions and the head burn away, the eye comes down
+      A.finale = gt;
+      hostile.clear();
+      for (const m of A.minions) { m.from = m.paint; m.fromKind = m.kind; m.fromR = m.R; m.burnAt = gt; m.dying = true; }
+      playNuke(); shake(); flash('is-hurt');
+      toast('IT WILL NOT DIE · NEITHER WILL IT STOP', 'is-boss');
+    }
+    if (A.finale) { stepFinale(A, dt); return; }
+    stepMinions(A, T, dt);
     // layers join in as it goes on: a second stream after 40 s, a third after 100 s
     const layers = T > 100 ? 3 : T > 40 ? 2 : 1;
     for (let k = 0; k < layers; k++) {
@@ -2043,6 +2210,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       const rest = Math.max(250, (k ? 2600 : 1300) - T * 9);
       A.nextAt[k] = gt + busy * (k ? 1 : Math.max(0.55, 1 - T / 260)) + rest;
     }
+    if (A.finale) return;
     // touching the abomination itself hurts
     const { P } = abyssGeo();
     const bot = P(48, A.eld.bottom);
@@ -2054,7 +2222,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const geo = abyssGeo();
     const T = Math.max(0, (gt - A.fightAt) / 1000);
     const t = (gt - A.start) / 1000;
-    A.eld.paint(t, 0.5 + 0.5 * Math.sin(t * 1.3), clamp(T / 150, 0, 1));
+    const burn = A.finale ? clamp((gt - A.finale) / FIN_BURN, 0, 1) : 0;
+    A.eld.paint(t, 0.5 + 0.5 * Math.sin(t * 1.3), A.finale ? 1 : clamp(T / 150, 0, 1), burn);
     g.save();
     // a red pulse in the dark behind it
     const grd = g.createRadialGradient(width / 2, geo.y0 + ELD_H * geo.sc * 0.45, 10, width / 2, geo.y0 + ELD_H * geo.sc * 0.45, ELD_W * geo.sc * 0.7);
@@ -2062,8 +2231,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     g.fillStyle = grd; g.fillRect(0, 0, width, height);
     g.globalAlpha = geo.ease;
     g.imageSmoothingEnabled = false;
-    g.drawImage(A.eld.canvas, Math.round(geo.x0), Math.round(geo.y0), Math.round(ELD_W * geo.sc), Math.round(ELD_H * geo.sc));
+    // finale: the whole picture slides so the eye ends up in the middle of the screen
+    let ox = 0, oy = 0;
+    if (A.finale) { const e0 = geo.P(A.eld.eye.x, A.eld.eye.y), e1 = finaleEye(); ox = e1.x - e0.x; oy = e1.y - e0.y; }
+    g.drawImage(A.eld.canvas, Math.round(geo.x0 + ox), Math.round(geo.y0 + oy), Math.round(ELD_W * geo.sc), Math.round(ELD_H * geo.sc));
     g.restore();
+    drawMinions(g, A);
     if (A.hurtFlash > 0) { g.fillStyle = `rgba(255,30,40,${0.25 * A.hurtFlash})`; g.fillRect(0, 0, width, height); }
     // intro: point the player to the bottom
     if (gt < A.fightAt) {
@@ -2800,6 +2973,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       shields: () => logos.filter((l) => l.shMax > 0).map((l) => +(l.sh / l.shMax).toFixed(2)),
       hostile: () => hostile.count(),
       abyss: () => (abyss ? { t: Math.round(gt - abyss.fightAt), fighting: gt >= abyss.fightAt, off: [Math.round(abyss.offX), Math.round(abyss.offY)], anchor: [Math.round(anchorX), Math.round(anchorY)] } : null),
+      finale: () => abyss ? { on: !!abyss.finale, age: abyss.finale ? Math.round(gt - abyss.finale) : 0 } : null,
+      abyssSkip: (sec: number) => { if (abyss) { abyss.fightAt -= sec * 1000; abyss.nextSwap -= abyss.minionKind ? sec * 1000 : 0; } },
+      minions: () => (abyss ? abyss.minions.map((m) => ({ kind: m.kind, side: m.side, scale: +m.scale.toFixed(2), x: Math.round(m.x), y: Math.round(m.y) })) : []),
       hurtState: () => ({ lives, graceLeft: Math.max(0, hurtUntil - gt) }),
       bossAtk: () => ({ ...bossAtk }),
       hand: (ids: UpgradeId[]) => { picks.push('level'); if (!choosing) { choosing = true; cancelAnimationFrame(raf); raf = 0; el.levelup.hidden = false; root.classList.add('is-choosing'); } cards = ids.map((id) => ({ kind: 'upgrade' as const, id, next: lv(levels, id) + 1 })); renderCards(); },

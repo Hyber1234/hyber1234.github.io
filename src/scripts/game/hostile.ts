@@ -25,7 +25,7 @@ type Laser = {
 type Bomb = { x: number; y: number; r: number; warn: number; age: number; c: RGB };
 type Flash = { x: number; y: number; r: number; age: number; c: RGB };
 
-const MAX_SHOTS = 900;
+const MAX_SHOTS = 1600;
 
 export function createHostile() {
   let shots: Shot[] = [];

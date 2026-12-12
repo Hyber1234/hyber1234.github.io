@@ -109,3 +109,51 @@ export function createSeerPainter() {
     },
   };
 }
+
+/**
+ * The swap between a Watcher and a Seer: a flame front climbs the sphere from the bottom, burning
+ * the old skin away pixel by pixel (jagged edge, flickering fire, rising embers) to show the new
+ * one underneath. Both pictures are resampled to one N×N grid and mixed here.
+ */
+export function createBurner(N = WATCHER_N) {
+  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return { c, g: c.getContext('2d', { willReadFrequently: true })! }; };
+  const A = mk(), B = mk(), out = mk();
+  const img = out.g.createImageData(N, N);
+  const buf = new Uint32Array(img.data.buffer);
+  // a fixed jagged pattern so the burn edge has teeth
+  const noise = Float32Array.from({ length: N * N }, (_, i) => { const x = i % N, y = (i / N) | 0; const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return h - Math.floor(h); });
+  const FIRE = [rgba(255, 244, 170), rgba(255, 196, 60), rgba(255, 120, 30), rgba(220, 40, 30)];
+  return {
+    canvas: out.c,
+    /** p 0 → 1: how far the fire has climbed; t: time (s) for the flicker */
+    paint(from: HTMLCanvasElement, to: HTMLCanvasElement, p: number, t: number) {
+      for (const [k, src] of [[A, from], [B, to]] as const) {
+        k.g.clearRect(0, 0, N, N); k.g.imageSmoothingEnabled = false;
+        // centred, keeping each sphere's own size relative to the bigger grid
+        const s = (src.width / N) * N, o = (N - s) / 2;
+        k.g.drawImage(src, Math.round(o), Math.round(o), Math.round(s), Math.round(s));
+      }
+      const a = new Uint32Array(A.g.getImageData(0, 0, N, N).data.buffer), b = new Uint32Array(B.g.getImageData(0, 0, N, N).data.buffer);
+      const front = p * 1.2, band = 0.09, tick = Math.floor(t * 14);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const i = y * N + x;
+        const v = ((N - 1 - y) / N) * 0.75 + noise[i] * 0.25; // bottom burns first, jagged
+        if (v < front - band) buf[i] = b[i]; // burnt through: the new one shows
+        else if (v < front) {
+          // the burning edge: flickering fire on whatever is there
+          const on = a[i] || b[i];
+          const f = Math.floor(((front - v) / band) * 3 + noise[(i + tick * 7) % (N * N)] * 1.5);
+          buf[i] = on ? FIRE[Math.min(3, f)] : 0;
+        } else buf[i] = a[i]; // not reached yet: the old skin
+      }
+      // embers drifting up just above the edge
+      for (let k = 0; k < 14; k++) {
+        const x = Math.floor(noise[(k * 131 + tick * 3) % (N * N)] * N);
+        const yEdge = Math.round((N - 1) - ((front - 0.12) / 0.75) * N);
+        const y = yEdge - 2 - ((tick + k * 5) % 7);
+        if (y >= 0 && y < N && (a[y * N + x] || b[y * N + x])) buf[y * N + x] = FIRE[(k + tick) % 2];
+      }
+      out.g.putImageData(img, 0, 0);
+    },
+  };
+}
