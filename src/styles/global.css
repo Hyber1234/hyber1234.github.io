@@ -414,7 +414,6 @@ html.revealed .hero .split-word { overflow: visible; clip-path: none; }
 .playground__mute .playground__mute-off,
 .playground__mute.is-muted .playground__mute-on { display: none; }
 .playground__mute.is-muted .playground__mute-off { display: grid; }
-}
 .playground__plus {
   position: absolute;
   z-index: 3;
