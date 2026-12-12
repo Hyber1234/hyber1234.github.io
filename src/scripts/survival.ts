@@ -3001,7 +3001,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   trigger.addEventListener('click', openGame);
   // ?abyss on the URL: straight into the level-100 fight (a practice door; Play Again goes back in)
   const abyssDoor = new URLSearchParams(location.search).has('abyss');
-  const jumpToAbyss = () => { plvl = RULES.ABYSS_LEVEL; xp = 0; refreshStats(); lives = stats.maxLives; showLives(); startAbyss(); };
+  // ?abyss=finale: skip the intro and the first five minutes, straight to the final desperation phase
+  const finaleDoor = new URLSearchParams(location.search).get('abyss') === 'finale';
+  const jumpToAbyss = () => {
+    plvl = RULES.ABYSS_LEVEL; xp = 0; refreshStats(); lives = stats.maxLives; showLives(); startAbyss();
+    if (finaleDoor && abyss) { abyss.start = gt - ABYSS_INTRO - 600; abyss.fightAt = gt - (FINALE_AT * 1000 - 1500); abyss.nextHeart = Infinity; zoom = 1; applyZoom(); }
+  };
   if (abyssDoor) {
     window.setTimeout(() => {
       openGame();
