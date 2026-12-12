@@ -33,6 +33,7 @@ import { ITEM_BY_ID, ITEM_RARITY, INV_MAX, rollItem, itemDesc, type ItemInst, ty
 import { SYNERGIES, SYN_BY_ID, partTier, synergyTiers, type SynId } from './game/synergies';
 import { createHostile, RED as H_RED, PINK as H_PINK, ORANGE as H_ORANGE, VIOLET as H_VIOLET } from './game/hostile';
 import { createEldritch, GW as ELD_W, GH as ELD_H } from './game/eldritch';
+import { createTurretPainter, createOrbiterPainter, tierOf, TIER, type Tier } from './game/turrets';
 import { createWatcherPainter, createSeerPainter, createBurner, WATCHER_N, SEER_N, WATCH_ROT, WATCH_STILL } from './game/eyes';
 import { iconSvg } from './game/icons';
 
@@ -60,7 +61,10 @@ const RULES = {
   LIFE_CHANCE: 0.1,
   PU_TIME: 5000,
   PU_MAX_FILL: 1.2, // inner circle may overshoot the threshold by 20 %
-  RED_LEVEL: 5, // red hunters only spawn from this player level
+  EYE_LEVEL: 5, // eye turrets start appearing from this player level
+  EYE_MAX: 12, // a turret absorbs at most this many eyes
+  ORBIT_DIST: 210, // px: how far released eyes circle round the player
+  ORBITERS_MAX: 16, // the final form stops spawning eyes above this many orbiters
   MAX_POWER_TIME: 10000, // rainbow logo: maximum power for 10 s
   SPIN_TURNS: 1.4, // spin power-up: turns per second the cursor must reach on the ring
   SPIN_HOLD: 200, // … and keep up for this long (ms)
@@ -97,7 +101,6 @@ const GOLD: RGB = [255, 210, 60];
 const BLAST_C: RGB = [255, 150, 40];
 const LIFE_C: RGB = [70, 240, 140];
 const PURPLE: RGB = [170, 80, 255];
-const HUNTER: RGB = [255, 60, 60];
 const SHIELD_C: RGB = [90, 220, 255];
 const TIER_COLORS: RGB[] = [[255, 255, 255], [255, 214, 74], [255, 140, 56], [80, 236, 255]];
 const rgba = (c: RGB, a: number) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
@@ -192,14 +195,24 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   type Logo = {
     el: HTMLElement; body: Matter.Body; base: number; hp: number; w: number; h: number;
     born: number; tough: number; golden: boolean; goldUntil: number; cruise: number; boss: boolean;
-    green: boolean; rainbow: boolean; nextJink: number; red: boolean; purple: boolean; minion: boolean;
+    green: boolean; rainbow: boolean; nextJink: number; purple: boolean; minion: boolean;
     warden: boolean; slowUntil: number; slow: number;
     poisonDps: number; poisonUntil: number;
     /** late-game shield: absorbs damage before the logo starts to shrink */
     sh: number; shMax: number; shHit: number;
     /** eye spheres: their own health pool (they never shrink) */
     eye: EyeOrb | null;
+    /** the eye turret (stationary, absorbs new eyes) */
+    tur: TurretState | null;
+    /** a released eye circling the player */
+    orb: OrbState | null;
   };
+  type TurretState = {
+    count: number; hp: number; max: number; tier: Tier; paint: ReturnType<typeof createTurretPainter>;
+    opened: number; atkAt: number; laserAt: number; spawnAt: number; volleys: number; nextVolley: number;
+    flash: number; charge: number; dying: number; released: boolean; clock: number;
+  };
+  type OrbState = { hp: number; max: number; a: number; spin: number; dist: number; moveAt: number; atkAt: number; charge: number; flash: number; clock: number; paint: ReturnType<typeof createOrbiterPainter> };
   type EyeOrb = {
     kind: 'watcher' | 'seer'; hp: number; max: number; flash: number; clock: number; rot: number; atkAt: number;
     volleys: number; nextVolley: number; lid: number; blinkAt: number; charge: number; R: number;
@@ -243,6 +256,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   let poisonTick = 0;
   /* late game: enemy attacks, eye spheres, the abyss */
   const hostile = createHostile();
+  /* eye turrets: one at a time; new eyes open on a grid cell, then fly into it */
+  let turret: Logo | null = null;
+  type Eyeling = { x: number; y: number; born: number; flyAt: number; fx: number; fy: number; paint: ReturnType<typeof createTurretPainter> };
+  let eyelings: Eyeling[] = [];
+  let nextEyelingAt = 0;
   let hurtUntil = 0, lateAnnounced = false, nextEyeAt = 0, god = false; // god: dev-only test switch
   type BossAtk = { at: number; n: number };
   let bossAtk: BossAtk = { at: 0, n: 0 };
@@ -344,16 +362,15 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
 
   /* ============================================================= logos */
   const tierClass = (t: number) => (t >= 3.4 ? 't3' : t >= 2.4 ? 't2' : t >= 1.6 ? 't1' : '');
-  const makeLogo = (base: number, x: number, y: number, opts: { boss?: boolean; golden?: boolean; red?: boolean; purple?: boolean; minion?: boolean; warden?: boolean } = {}) => {
-    // special rolls: purple 1/200, rainbow 1/100, green 1/100, red 1/20 (score ≥ 1500), golden 1/30
+  const makeLogo = (base: number, x: number, y: number, opts: { boss?: boolean; golden?: boolean; purple?: boolean; minion?: boolean; warden?: boolean } = {}) => {
+    // special rolls: purple 1/200, rainbow 1/100, green 1/100, golden 1/30
     const roll = Math.random();
-    const forced = opts.boss || opts.golden || opts.red || opts.purple || opts.minion || opts.warden;
+    const forced = opts.boss || opts.golden || opts.purple || opts.minion || opts.warden;
     const purple = !!opts.purple || (!forced && roll < 1 / 200);
     const rainbow = !forced && !purple && roll < 1 / 200 + 1 / 100;
     const green = !forced && !purple && !rainbow && roll < 1 / 200 + 2 / 100;
-    const red = !!opts.red || (!forced && !purple && !rainbow && !green && plvl >= RULES.RED_LEVEL && roll < 1 / 200 + 2 / 100 + 1 / 20);
-    const golden = !opts.boss && !opts.minion && !opts.warden && !purple && !rainbow && !green && !red && (opts.golden || Math.random() < 1 / 30);
-    // specials are bigger and tougher: green/rainbow +75 % size & health, purple 2× size/mass & 3× hp, red 2× hp
+    const golden = !opts.boss && !opts.minion && !opts.warden && !purple && !rainbow && !green && (opts.golden || Math.random() < 1 / 30);
+    // specials are bigger and tougher: green/rainbow +75 % size & health, purple 2× size/mass & 3× hp
     if (green || rainbow) base = Math.round(base * 1.75);
     if (purple) base = Math.round(base * 2);
     if (opts.warden) base = Math.round(base * 1.9);
@@ -372,12 +389,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       density: (opts.boss ? 0.012 : 0.0018) * (purple ? 2 : 1),
       angle: (Math.random() - 0.5) * Math.PI,
     });
-    const tough = opts.boss ? 1 : toughNow() * (opts.warden ? 6 : purple ? 3 : red ? 3 : opts.minion ? 3 : green || rainbow ? 1.75 : 1);
+    const tough = opts.boss ? 1 : toughNow() * (opts.warden ? 6 : purple ? 3 : opts.minion ? 3 : green || rainbow ? 1.75 : 1);
     const l: Logo = {
       el: e, body, base, hp: 1, w, h, born: gt, tough, golden, goldUntil: gt + GRACE + 5000,
-      cruise: opts.boss ? 0.8 : opts.warden ? 0.55 : rainbow ? 4.5 : red ? 6.5 : purple ? 0.8 : cruiseNow(), boss: !!opts.boss,
-      green, rainbow, nextJink: 0, red, purple, minion: !!opts.minion, warden: !!opts.warden, slowUntil: 0, slow: 0,
-      poisonDps: 0, poisonUntil: 0, sh: 0, shMax: 0, shHit: 0, eye: null,
+      cruise: opts.boss ? 0.8 : opts.warden ? 0.55 : rainbow ? 4.5 : purple ? 0.8 : cruiseNow(), boss: !!opts.boss,
+      green, rainbow, nextJink: 0, purple, minion: !!opts.minion, warden: !!opts.warden, slowUntil: 0, slow: 0,
+      poisonDps: 0, poisonUntil: 0, sh: 0, shMax: 0, shHit: 0, eye: null, tur: null, orb: null,
     };
     // late game: some logos carry a shield layer that has to break first
     if (!opts.boss && !opts.minion && plvl >= RULES.LATE_LEVEL && Math.random() < Math.min(0.6, 0.15 + 0.01 * L50())) {
@@ -389,10 +406,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (golden) e.classList.add('is-golden');
     if (green) e.classList.add('is-green');
     if (rainbow) e.classList.add('is-rainbow');
-    if (red) e.classList.add('is-red');
     if (purple) e.classList.add('is-purple');
     const tc = tierClass(tough);
-    if (tc && !green && !rainbow && !red && !purple && !opts.minion && !opts.warden) e.classList.add(tc);
+    if (tc && !green && !rainbow && !purple && !opts.minion && !opts.warden) e.classList.add(tc);
     if (opts.boss) e.classList.add('is-boss');
     byBody.set(body.id, l);
     Composite.add(engine.world, body);
@@ -457,6 +473,21 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const applyDamage = () => {
     for (const [l, amount] of pending) {
       if (!byBody.has(l.body.id)) continue;
+      if (l.tur) {
+        // turrets never shrink: their eyelids close as health drops
+        const t = l.tur;
+        if (t.dying) continue;
+        t.hp -= amount / HP;
+        t.flash = 0.1;
+        if (t.hp <= 0) { t.hp = 0; t.dying = gt; playBossHit(); } // closes, then bursts (stepTurrets)
+        continue;
+      }
+      if (l.orb) {
+        l.orb.hp -= amount / HP;
+        l.orb.flash = 0.1;
+        if (l.orb.hp <= 0) kill(l);
+        continue;
+      }
       if (l.eye) {
         // eye spheres never shrink: damage only shows in their health bar and a white flash
         l.eye.hp -= amount / HP;
@@ -481,6 +512,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (i < 0) return;
     logos.splice(i, 1);
     removeLogo(l);
+    if (l === turret) turret = null;
     shatter(l.body.position.x, l.body.position.y, l.base, l.body.velocity);
     if (!scored) return;
     kills++;
@@ -499,7 +531,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // tougher logos are worth more, so levelling keeps pace with the difficulty
     // (fractional: the XP curve is steep, so each kill's worth grows gently with the level)
     const worth = 0.6 + 0.3 * toughNow();
-    if (dropsXP) arsenal.dropXP(l.body.position.x, l.body.position.y, l.warden ? 20 * worth : special ? 5 * worth : l.red ? 3 * worth : worth);
+    if (dropsXP) arsenal.dropXP(l.body.position.x, l.body.position.y, l.tur ? (3 + 2 * l.tur.count) * worth : l.orb ? worth : l.warden ? 20 * worth : special ? 5 * worth : worth);
     if (goldKill) goldNuke(l.body.position.x, l.body.position.y);
     if (l.green) {
       // green booster: an instant half level of XP
@@ -548,7 +580,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     flash('is-heal');
     playNuke();
   };
-  const isSpecial = (l: Logo) => l.boss || l.minion || l.warden || l.green || l.rainbow || l.red || l.purple || (l.golden && gt < l.goldUntil);
+  const isSpecial = (l: Logo) => l.boss || l.minion || l.warden || l.green || l.rainbow || l.purple || (l.golden && gt < l.goldUntil);
   // purple payoff: a black hole swallows everything within half the screen's long side
   const blackHole = (x: number, y: number) => {
     const radius = Math.max(width, height) * 0.6;
@@ -1107,7 +1139,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   let targetsNow: ArsTarget[] = [];
   const refreshTargets = () => {
     targetsNow = [];
-    for (const l of logos) if (gt - l.born >= GRACE) targetsNow.push(l);
+    for (const l of logos) if (gt - l.born >= GRACE && !(l.tur && l.tur.dying)) targetsNow.push(l);
     if (boss) targetsNow.push(boss.logo);
   };
   const arsenal = createArsenal({
@@ -1150,6 +1182,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     hpFrac: (t) => {
       const L = t as Logo;
       if (L.boss && boss) return clamp(boss.hp / boss.max, 0, 1);
+      if (L.tur) return clamp(L.tur.hp / L.tur.max, 0, 1);
+      if (L.orb) return clamp(L.orb.hp / L.orb.max, 0, 1);
+      if (L.eye) return clamp(L.eye.hp / L.eye.max, 0, 1);
       return clamp((L.hp - DEATH_SIZE) / (1 - DEATH_SIZE), 0, 1);
     },
     slowed: (t) => (t as Logo).slowUntil > gt,
@@ -1689,6 +1724,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       drawWarden(g);
       drawShields(g);
       drawEyes(g);
+      drawTurrets(g);
       arsenal.draw(g);
       hostile.draw(g, gt / 1000);
       // just hit: the cursor blinks while it can't be hurt
@@ -1845,6 +1881,228 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     bossAtk.at = gt + Math.max(1500, 3300 - 140 * tier) + (seq.length - 1) * 900;
   };
 
+  /* ======================================================= eye turrets (level 5+) */
+  const CELL = () => Math.round(44 * sizeScale());
+  const lvlHP = () => (1 + 0.07 * L1() + 0.0025 * L1() * L1()) * lateMul();
+  const EYE_HP = () => 150 * lvlHP(); // per absorbed eye (weapon damage points)
+  const ORB_HP = () => 55 * lvlHP();
+  const OPEN_MS = 520, FLY_MS = 620, DIE_MS = 480;
+  /** a fresh enemy of this kind: drawn on the canvas, its own health, no shields / gold */
+  const bareLogo = (D: number, x: number, y: number) => {
+    const l = makeLogo(D, x, y);
+    l.golden = false; l.el.classList.remove('is-golden', 't1', 't2', 't3', 'is-shielded'); l.sh = l.shMax = 0;
+    l.el.style.visibility = 'hidden';
+    l.tough = 1;
+    return l;
+  };
+  /** a new eye opens on a random grid cell (away from the cursor and the edges) */
+  const spawnEyeling = (x?: number, y?: number) => {
+    const c = CELL();
+    let px = x ?? 0, py = y ?? 0;
+    if (x === undefined || y === undefined) {
+      for (let k = 0; k < 20; k++) {
+        const cols = Math.floor(width / c), rows = Math.floor(height / c);
+        px = (2 + Math.floor(Math.random() * Math.max(1, cols - 4)) + 0.5) * c;
+        py = (3 + Math.floor(Math.random() * Math.max(1, rows - 5)) + 0.5) * c;
+        if (Math.hypot(px - anchorX, py - anchorY) > 220) break;
+      }
+    }
+    eyelings.push({ x: px, y: py, born: gt, flyAt: 0, fx: px, fy: py, paint: createTurretPainter(1) });
+    playPowerSpawn();
+  };
+  const createTurret = (x: number, y: number) => {
+    const D = CELL() * TIER[1].cells;
+    const l = bareLogo(D, x, y);
+    Body.setStatic(l.body, true); // a turret: it never moves
+    Body.setAngle(l.body, 0);
+    const hp = EYE_HP();
+    l.tur = { count: 1, hp, max: hp, tier: 1, paint: createTurretPainter(1), opened: gt, atkAt: gt + 1600, laserAt: gt + 4000, spawnAt: gt + 6000, volleys: 0, nextVolley: 0, flash: 0, charge: 0, dying: 0, released: false, clock: 0 };
+    turret = l;
+    toast('AN EYE TURRET OPENS', 'is-boss');
+    return l;
+  };
+  /** an eye flew in: +1 count, more health, and maybe the next form */
+  const mergeInto = (l: Logo) => {
+    const t = l.tur!;
+    if (t.dying || t.count >= RULES.EYE_MAX) return false;
+    t.count++;
+    const per = EYE_HP();
+    t.max += per; t.hp += per;
+    const next = tierOf(t.count);
+    const { x, y } = l.body.position;
+    rings.push({ x, y, age: 0, radius: CELL() * TIER[next].cells * 0.7, color: RED, dur: 0.4, flash: 40, width: 3, top: true });
+    if (next !== t.tier) {
+      // grow into the next form (growing is fine: only damage must never shrink it)
+      const k = TIER[next].cells / TIER[t.tier].cells;
+      Body.scale(l.body, k, k);
+      l.w *= k; l.h *= k; l.base *= k;
+      t.tier = next;
+      t.paint = createTurretPainter(next);
+      t.atkAt = Math.max(t.atkAt, gt + 900);
+      burst(x, y, CELL() * TIER[next].cells, RED, 30);
+      shake(); playBossSpawn();
+      toast(next === 10 ? 'THE EYE AWAKENS · FINAL FORM' : next === 5 ? 'EYE TURRET ×5 · LASERS' : 'EYE TURRET ×3 · VOLLEYS', 'is-boss');
+    } else { playPickup(); toast(`EYE TURRET ×${t.count}`, ''); }
+    return true;
+  };
+  /** a released eye: circles the player at its own distance and speed, firing with recoil */
+  const spawnOrbiter = (x: number, y: number, vx: number, vy: number) => {
+    const l = bareLogo(Math.round(CELL() * 0.62), x, y);
+    l.body.frictionAir = 0.06;
+    Body.setVelocity(l.body, { x: vx, y: vy });
+    const hp = ORB_HP();
+    l.orb = { hp, max: hp, a: Math.atan2(y - anchorY, x - anchorX), spin: (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.4), dist: RULES.ORBIT_DIST * (0.85 + Math.random() * 0.3), moveAt: gt + 2500 + Math.random() * 2000, atkAt: gt + 1400 + Math.random() * 900, charge: 0, flash: 0, clock: Math.random() * 5, paint: createOrbiterPainter() };
+    return l;
+  };
+  const orbiterCount = () => logos.reduce((n, l) => n + (l.orb ? 1 : 0), 0);
+  /** volleys of n bullets aimed at where the player is now */
+  const volley = (x: number, y: number, n: number, spread: number, sp: number) => {
+    const a = Math.atan2(anchorY - y, anchorX - x);
+    hostile.fan(x, y, a, n, spread, sp, { r: 5, c: H_RED });
+  };
+  const stepTurrets = (dt: number) => {
+    if (abyss) return;
+    const s = dt / 1000;
+    if (plvl >= RULES.EYE_LEVEL) {
+      if (!nextEyelingAt) nextEyelingAt = gt + 6000;
+      if (gt >= nextEyelingAt) {
+        spawnEyeling();
+        nextEyelingAt = gt + Math.max(8000, 24000 - 300 * L1()) * (0.8 + Math.random() * 0.4) * (boss ? 1.6 : 1);
+      }
+    }
+    // new eyes: open, then fly into the turret (or become it); each is handled exactly once
+    for (let i = eyelings.length - 1; i >= 0; i--) {
+      const e = eyelings[i];
+      const age = gt - e.born;
+      if (age < OPEN_MS) continue;
+      const host = turret && !turret.tur!.dying ? turret : null;
+      if (!e.flyAt) {
+        if (!host) { if (turret) continue; eyelings.splice(i, 1); createTurret(e.x, e.y); continue; } // a dying turret: wait
+        if (host.tur!.count >= RULES.EYE_MAX) { eyelings.splice(i, 1); burst(e.x, e.y, 40, RED, 10); continue; }
+        e.flyAt = gt; e.fx = e.x; e.fy = e.y;
+        continue;
+      }
+      const k = (gt - e.flyAt) / FLY_MS;
+      if (k < 1) {
+        const tx = host ? host.body.position.x : e.fx, ty = host ? host.body.position.y : e.fy;
+        e.x = lerp(e.fx, tx, k * k); e.y = lerp(e.fy, ty, k * k) - Math.sin(k * Math.PI) * 60;
+        continue;
+      }
+      eyelings.splice(i, 1);
+      if (host) mergeInto(host); else if (!turret) createTurret(e.x, e.y);
+    }
+    // the turret
+    const l = turret;
+    if (!l || !l.tur) return;
+    const t = l.tur, { x, y } = l.body.position;
+    t.clock += s;
+    t.flash = Math.max(0, t.flash - s);
+    if (t.dying) {
+      // fully shut, then it bursts and every eye it absorbed escapes — exactly `count` of them
+      if (gt - t.dying >= DIE_MS && !t.released) {
+        t.released = true;
+        const n = t.count;
+        for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2 + Math.random() * 0.3; spawnOrbiter(x + Math.cos(a) * 18, y + Math.sin(a) * 18, Math.cos(a) * 6, Math.sin(a) * 6); }
+        burst(x, y, CELL() * TIER[t.tier].cells * 1.6, RED, 50);
+        shake(); playBossDown();
+        toast(`THE EYE BURSTS · ${n} ESCAPE${n > 1 ? '' : 'S'}`, 'is-boss');
+        if (t.count >= 5) spawnChest(x, y, false, true);
+        kill(l);
+      }
+      return;
+    }
+    if (gt - t.opened < OPEN_MS) return;
+    const sp = Math.min(270, 160 + 3 * L1());
+    t.charge = 0;
+    if (t.volleys && gt >= t.nextVolley) {
+      volley(x, y, 3, 0.26, sp);
+      t.volleys--; t.nextVolley = gt + 260;
+    }
+    if (gt >= t.atkAt - 450) t.charge = 1; // telegraph: it pulses before firing
+    if (gt >= t.atkAt) {
+      if (t.tier === 1) volley(x, y, 1, 0, sp);
+      else { t.volleys = 3; t.nextVolley = gt; }
+      const every = t.tier === 10 ? 2200 : t.tier === 5 ? 2600 : t.tier === 3 ? 3000 : Math.max(2000, 3200 - 20 * L1());
+      t.atkAt = gt + every;
+    }
+    if (t.tier >= 5 && gt >= t.laserAt) {
+      hostile.laser({ x, y, a: Math.atan2(anchorY - y, anchorX - x), track: true, lock: 0.35, warn: 1.0, dur: 0.45, w: t.tier === 10 ? 20 : 14, c: H_RED, follow: () => (byBody.has(l.body.id) ? l.body.position : null) });
+      t.laserAt = gt + (t.tier === 10 ? 3800 : 4600);
+    }
+    // the final form breeds: an eye crawls out of the cavity every few seconds
+    if (t.tier === 10 && gt >= t.spawnAt) {
+      t.spawnAt = gt + 6000;
+      if (orbiterCount() < RULES.ORBITERS_MAX) { const a = Math.random() * Math.PI * 2; spawnOrbiter(x, y, Math.cos(a) * 5, Math.sin(a) * 5); rings.push({ x, y, age: 0, radius: 40, color: H_VIOLET, dur: 0.35, flash: 0, width: 3, top: true }); }
+    }
+  };
+  const stepOrbiters = (dt: number) => {
+    const s = dt / 1000;
+    for (const l of logos) {
+      const o = l.orb;
+      if (!o) continue;
+      o.clock += s;
+      o.flash = Math.max(0, o.flash - s);
+      // circle the player; every few seconds pick a new distance / direction
+      o.a += o.spin * s;
+      if (gt >= o.moveAt) { o.moveAt = gt + 2500 + Math.random() * 2500; o.dist = RULES.ORBIT_DIST * (0.8 + Math.random() * 0.45); if (Math.random() < 0.35) o.spin = -o.spin; }
+      const tx = clamp(anchorX + Math.cos(o.a) * o.dist, 20, width - 20), ty = clamp(anchorY + Math.sin(o.a) * o.dist, 20, height - 20);
+      const p = l.body.position, v = l.body.velocity;
+      const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1;
+      const want = Math.min(6, d * 0.05);
+      // steering is gentle, so the recoil kick from a shot is visible before it settles
+      Body.setVelocity(l.body, { x: lerp(v.x, (dx / d) * want, 0.08), y: lerp(v.y, (dy / d) * want, 0.08) });
+      o.charge = gt >= o.atkAt - 380 ? 1 : 0;
+      if (gt >= o.atkAt) {
+        const a = Math.atan2(anchorY - p.y, anchorX - p.x);
+        hostile.shot(p.x, p.y, a, Math.min(300, 210 + 3 * L1()), { r: 4.5, c: H_PINK });
+        Body.setVelocity(l.body, { x: l.body.velocity.x - Math.cos(a) * 8, y: l.body.velocity.y - Math.sin(a) * 8 }); // recoil
+        o.atkAt = gt + 1700 + Math.random() * 900;
+      }
+    }
+  };
+  const drawTurrets = (g: CanvasRenderingContext2D) => {
+    const now = gt / 1000;
+    const bar = (x: number, y: number, w: number, f: number, flash: boolean) => {
+      g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillRect(Math.round(x - w / 2) - 1, Math.round(y) - 1, Math.round(w) + 2, 5);
+      g.fillStyle = flash ? '#ffffff' : '#ff3848'; g.fillRect(Math.round(x - w / 2), Math.round(y), Math.round(w * f), 3);
+    };
+    g.save();
+    g.imageSmoothingEnabled = false;
+    for (const e of eyelings) {
+      // a new eye: pops up and opens
+      const k = clamp((gt - e.born) / OPEN_MS, 0, 1);
+      e.paint.paint(1 - k, 0, 0, 0, 0, now);
+      const D = CELL() * (e.flyAt ? 0.8 : 0.4 + 0.6 * (1 - Math.cos(k * Math.PI * 2.4) * Math.exp(-k * 3)));
+      g.drawImage(e.paint.canvas, Math.round(e.x - D / 2), Math.round(e.y - D / 2), Math.round(D), Math.round(D));
+    }
+    for (const l of logos) {
+      const { x, y } = l.body.position;
+      const lx = clamp((anchorX - x) / 300, -1, 1), ly = clamp((anchorY - y) / 300, -1, 1);
+      if (l.tur) {
+        const t = l.tur, f = clamp(t.hp / t.max, 0, 1);
+        // the eyelids close as health drops; dying: they shut completely
+        const opening = clamp((gt - t.opened) / OPEN_MS, 0, 1);
+        const lid = t.dying ? clamp(0.85 + (gt - t.dying) / DIE_MS * 0.15, 0, 1) : Math.max(1 - opening, (1 - f) * 0.85);
+        t.paint.paint(lid, lx, ly, t.flash, t.charge, t.clock);
+        const D = CELL() * TIER[t.tier].cells;
+        const shakeX = t.dying ? (Math.random() - 0.5) * 4 : 0;
+        g.drawImage(t.paint.canvas, Math.round(x - D / 2 + shakeX), Math.round(y - D / 2), Math.round(D), Math.round(D));
+        if (!t.dying) {
+          bar(x, y - D / 2 - 12, Math.max(40, D * 0.9), f, t.flash > 0);
+          g.font = '7px "Press Start 2P", monospace'; g.textAlign = 'center'; g.fillStyle = '#ff8090';
+          g.fillText(`×${t.count}`, x, y - D / 2 - 16);
+        }
+      } else if (l.orb) {
+        const o = l.orb, f = clamp(o.hp / o.max, 0, 1);
+        o.paint.paint((1 - f) * 0.8, lx, ly, o.flash, o.charge, o.clock);
+        const D = Math.round(CELL() * 0.62);
+        g.drawImage(o.paint.canvas, Math.round(x - D / 2), Math.round(y - D / 2), D, D);
+        if (f < 1) bar(x, y - D / 2 - 7, D, f, o.flash > 0);
+      }
+    }
+    g.restore();
+  };
+
   /* ======================================================= eye spheres (level 50+) */
   const eyesAlive = () => logos.reduce((n, l) => n + (l.eye ? 1 : 0), 0);
   const spawnEye = (kind: 'watcher' | 'seer') => {
@@ -1956,7 +2214,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     for (const l of logos.slice()) kill(l, false, false);
     if (boss) endBoss(false, true);
     if (pu) { pu.resolved = true; unlockSpin(pu); pu = null; }
-    chests = []; itemQueue = []; picks = []; shocks = [];
+    chests = []; itemQueue = []; picks = []; shocks = []; eyelings = [];
     hostile.clear();
     overflowEnd = null;
     choosing = false; el.levelup.hidden = true; root.classList.remove('is-choosing');
@@ -2365,6 +2623,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const all = boss ? [...logos, boss.logo] : logos;
     for (const l of all) {
       const { body } = l;
+      if (l.tur) continue; // turrets are static
       const r = Math.max(l.w, l.h) / 2;
       let { x: vx, y: vy } = body.velocity;
       let sp = Math.hypot(vx, vy);
@@ -2372,8 +2631,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       const cruise = l.cruise * stats.enemySpeed; // Time Warp / Frost Charm
       const cap = l.slowUntil > gt ? Math.max(0.3, cruise * (1 - l.slow) * 1.5) : MAX_SPEED;
       if (sp > cap) { vx = (vx / sp) * cap; vy = (vy / sp) * cap; sp = cap; Body.setVelocity(body, { x: vx, y: vy }); }
-      // keep floating: anything slower than its cruise speed is eased back up
-      if (sp < cruise) {
+      // keep floating: anything slower than its cruise speed is eased back up (orbiters steer themselves)
+      if (sp < cruise && !l.orb) {
         if (sp < 0.05) { const a = Math.random() * Math.PI * 2; vx = Math.cos(a) * 0.1; vy = Math.sin(a) * 0.1; sp = 0.1; }
         const k = lerp(sp, cruise, 0.04) / sp;
         Body.setVelocity(body, { x: vx * k, y: vy * k });
@@ -2391,27 +2650,6 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     for (const l of logos) {
       if (l.golden && gt > l.goldUntil) { l.golden = false; l.el.classList.remove('is-golden'); }
       if (l.slowUntil && gt > l.slowUntil) { l.slowUntil = 0; l.el.classList.remove('is-frozen'); }
-      // red hunters steer hard toward the pointer
-      if (l.red && gt - l.born > GRACE) {
-        const dx = ptrX - l.body.position.x, dy = ptrY - l.body.position.y;
-        const d = Math.hypot(dx, dy) || 1;
-        const sl = l.slowUntil > gt ? 1 - l.slow : 1;
-        const tx = dx / d * 7 * sl, ty = dy / d * 7 * sl;
-        Body.setVelocity(l.body, { x: lerp(l.body.velocity.x, tx, 0.16), y: lerp(l.body.velocity.y, ty, 0.16) });
-        // touching the cursor shoves it (a decaying kick, not a stop)
-        if (gt >= l.nextJink) {
-          const px = ptrX - l.body.position.x, py = ptrY - l.body.position.y;
-          const pd = Math.hypot(px, py);
-          if (pd < l.w / 2 + 26 && pd > 1) {
-            l.nextJink = gt + 350;
-            shoveX += (px / pd) * 34;
-            shoveY += (py / pd) * 34;
-            const m = Math.hypot(shoveX, shoveY);
-            if (m > 80) { shoveX = (shoveX / m) * 80; shoveY = (shoveY / m) * 80; }
-          }
-        }
-      }
-      // purple logos shed violet particles
       if (l.purple && gt >= l.nextJink) {
         l.nextJink = gt + 70;
         const a = Math.random() * Math.PI * 2, max = 0.5 + Math.random() * 0.5;
@@ -2508,6 +2746,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       stepEffects();
       stepBossAttacks();
       stepEyes(dt);
+      stepTurrets(dt);
+      stepOrbiters(dt);
       stepAbyss(dt);
       if (hostile.step(dt / 1000, anchorX, anchorY, 5)) hurt(abyss ? 'THE ABYSS' : boss ? 'BOSS ATTACK' : 'EYE ATTACK');
       if (import.meta.env.DEV) { prof.engine += t1 - t0; prof.weapons += performance.now() - t1; prof.frames++; }
@@ -2546,6 +2786,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     picks = [];
     itemQueue = [];
     shocks = [];
+    eyelings = [];
+    turret = null;
     abyss = null;
     hostile.clear();
     if (el.abyss) el.abyss.hidden = true;
@@ -2573,6 +2815,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     levels = {}; plvl = 1; xp = 0; picks = []; rerollsUsed = 0; cards = [];
     inv = []; itemQueue = []; synKnown = {}; recent.clear(); ultDrought = 0;
     hurtUntil = 0; lateAnnounced = false; nextEyeAt = 0; bossAtk = { at: 0, n: 0 };
+    turret = null; eyelings = []; nextEyelingAt = 0;
     combo = 0; comboUntil = 0; reaperCount = 0; regenAt = 0; speedPx = 0; lastSpX = lastSpY = -1; shocks = []; poisonTick = 0;
     chests = []; nextChestAt = RULES.CHEST_FIRST; inPUWas = false; root.classList.remove('is-disarmed');
     shieldReadyAt = 0; secondWindUsed = false; bangReadyAt = 0; nextWardenAt = 0;
@@ -2881,7 +3124,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     });
 
     /* ---------- pointer routing: power-up presses never reach the attack controls ---------- */
-    // red hunters drag the pointer toward themselves; a swarm pins it to its centre.
+    // a swarm pins the pointer to its centre; shoves (recoil, swarm bounces) nudge it.
     // The stage fills the viewport, so stage coords == cursor viewport coords.
     // x, y are viewport coords (the overlay sits at 0,0); free movement while paused / over
     const resistAt = (x: number, y: number) => {
@@ -2898,16 +3141,6 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         return { dx: tx - x + shoveX * 0.5, dy: ty - y + shoveY * 0.5 };
       }
       let dx = shoveX, dy = shoveY;
-      for (const l of logos) {
-        if (!l.red) continue;
-        const v = toView(l.body.position.x, l.body.position.y);
-        const lx = v.x - x, ly = v.y - y;
-        const d = Math.hypot(lx, ly);
-        if (d > 160 || d < 1) continue;
-        const k = (1 - d / 160) * 15;
-        dx += (lx / d) * k;
-        dy += (ly / d) * k;
-      }
       const m = Math.hypot(dx, dy);
       if (m > 90) { dx = (dx / m) * 90; dy = (dy / m) * 90; }
       return { dx, dy };
@@ -3038,6 +3271,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       queue: () => ({ picks: picks.slice(), items: itemQueue.map((i) => i.id), cards: cards.map((c) => c.id), mode: picks[0] ?? null }),
       stats: () => stats,
       god: (on = true) => { god = on; },
+      eyeling: (x?: number, y?: number) => spawnEyeling(x, y),
+      turret: () => (turret?.tur ? { count: turret.tur.count, tier: turret.tur.tier, hp: Math.round(turret.tur.hp), max: Math.round(turret.tur.max), dying: !!turret.tur.dying, w: Math.round(turret.w), ...toView(turret.body.position.x, turret.body.position.y) } : null),
+      turrets: () => logos.filter((l) => l.tur).length,
+      eyelings: () => eyelings.length,
+      orbiters: () => logos.filter((l) => l.orb).map((l) => ({ hp: Math.round(l.orb!.hp), ...toView(l.body.position.x, l.body.position.y) })),
+      setTurret: (n: number) => { if (!turret) createTurret(width * 0.7, height * 0.4); for (let k = turret!.tur!.count; k < n; k++) mergeInto(turret!); },
+      nextEyeling: (ms: number) => { nextEyelingAt = gt + ms; },
+      hurtTurret: (n: number) => { if (turret) hitHP(turret, n); },
       setLevel: (n: number) => { plvl = n; xp = 0; refreshStats(); if (n >= RULES.ABYSS_LEVEL) startAbyss(); },
       eye: (k: 'watcher' | 'seer' = 'seer') => spawnEye(k),
       eyes: () => logos.filter((l) => l.eye).map((l) => ({ kind: l.eye!.kind, hp: Math.round(l.eye!.hp), max: l.eye!.max, w: Math.round(l.w), ...toView(l.body.position.x, l.body.position.y) })),
