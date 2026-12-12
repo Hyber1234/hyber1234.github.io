@@ -83,7 +83,10 @@ export async function initLabEditor(api: LabApi) {
     try { localStorage.setItem(DRAFT, JSON.stringify(d)); } catch { status('Browser storage is full — publish to keep your changes', 'err'); }
   };
   const render = () => { world.innerHTML = renderLab(items); api.refresh(items); measureTexts(); overlay(); };
-  if (draft) render();
+  // a saved draft is shown once everything below exists: render() uses measureTexts / overlay, which
+  // are declared further down (calling it right here threw "cannot access before initialization" and
+  // the editor never started — the missing Edit button whenever an unpublished Lab draft was saved)
+  if (draft) queueMicrotask(render);
 
   /* ---------- history ---------- */
   let past: string[] = [], future: string[] = [];
