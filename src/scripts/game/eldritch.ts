@@ -41,6 +41,7 @@ export function createEldritch() {
   };
 
   const noise = Float32Array.from({ length: GW * GH }, (_, i) => { const x = i % GW, y = (i / GW) | 0; const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return h - Math.floor(h); });
+  const LID_DARK = rgba(54, 16, 12);
   const FIRE = [rgba(255, 244, 170), rgba(255, 196, 60), rgba(255, 120, 30), rgba(220, 40, 30)];
   /** paint one frame; `open` 0–1 widens the maw, `rage` 0–1 reddens and shakes the eye,
    *  `burn` 0–1 burns everything but the eye away from the bottom up (same pixel fire as the spheres) */
@@ -49,7 +50,8 @@ export function createEldritch() {
     [C.iris, rgba(150, 60, 255)], [C.iris2, rgba(70, 16, 160)], [C.iris3, rgba(222, 160, 255)],
     [C.scl, rgba(236, 214, 255)], [C.scl2, rgba(196, 162, 240)], [C.vein, rgba(170, 90, 255)], [C.line, rgba(30, 8, 56)],
   ]);
-  const paint = (t: number, open: number, rage: number, burn = 0, purple = 0) => {
+  /** `lid` 0 open … 1 shut (the intro's eye opening); `shade` 1 = the body is still lost in darkness */
+  const paint = (t: number, open: number, rage: number, burn = 0, purple = 0, lid = 0, shade = 0) => {
     buf.fill(0);
     // tentacles (behind the head)
     TENT.forEach((T, i) => {
@@ -137,6 +139,27 @@ export function createEldritch() {
       set(px, py, C.pupil); if (Math.abs(k) < 3) { set(px + 1, py, C.pupil); set(px, py + 1, C.pupil); }
     }
     set(ex - 4, ey - 5, C.glint); set(ex - 3, ey - 5, C.glint); set(ex - 4, ey - 4, C.glint);
+    if (lid > 0) {
+      // eyelids: an almond opening that widens as `lid` goes 1 → 0, a dark lash line on its rim
+      const open = R * (1 - lid);
+      for (let y = -R - 1; y <= R + 1; y++) for (let x = -R - 1; x <= R + 1; x++) {
+        if (x * x + y * y > (R + 1.6) ** 2) continue;
+        const lim = open * (1 - (x / (R + 1)) ** 2);
+        if (Math.abs(y) <= lim) continue;
+        // lids are still in the dark until the body emerges
+        set(ex + x, ey + y, Math.abs(y) <= lim + 1.2 ? C.line : shade > 0.5 ? (y < 0 ? LID_DARK : C.line) : y < 0 ? C.skin : C.sh);
+      }
+    }
+    if (shade > 0) {
+      // the body emerging from the dark: unlit pixels drop out (dithered), the rest are dimmed
+      for (let i = 0; i < buf.length; i++) {
+        const x = i % GW, y = (i / GW) | 0;
+        if (!buf[i] || (x - EYE.x) ** 2 + (y - EYE.y) ** 2 <= (EYE.r + 1.6) ** 2) continue;
+        if (noise[i] < shade) { buf[i] = 0; continue; }
+        const c = buf[i], k = 1 - shade * 0.75;
+        buf[i] = ((c >>> 24) << 24 | (((c >>> 16) & 255) * k) << 16 | (((c >>> 8) & 255) * k) << 8 | ((c & 255) * k)) >>> 0;
+      }
+    }
     if (purple > 0) {
       // the eye turns violet, dithering across as `purple` goes 0 → 1
       for (let y = EYE.y - EYE.r - 2; y <= EYE.y + EYE.r + 2; y++) for (let x = EYE.x - EYE.r - 2; x <= EYE.x + EYE.r + 2; x++) {

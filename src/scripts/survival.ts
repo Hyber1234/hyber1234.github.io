@@ -259,6 +259,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     minionKind: 'watcher' | 'seer' | null;
     /** the finale (5 minutes in): the head burns away and the eye floods the screen */
     finale: number;
+    /** hearts drifting down before the finale: catch one for a life */
+    hearts: { x: number; y: number; vy: number; sway: number }[];
+    nextHeart: number;
   };
   type Minion = {
     kind: 'watcher' | 'seer'; side: -1 | 1; born: number; leaving: number; atkAt: number; volleys: number; nextVolley: number;
@@ -270,7 +273,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     dying?: boolean;
   };
   let abyss: Abyss | null = null;
-  const ABYSS_INTRO = 3200;
+  const ABYSS_INTRO = 4600; // darkness → the eye opens → the halves emerge from the shadow
   const abyssBest = { get: () => { try { return Number(localStorage.getItem('survival-abyss-best')) || 0; } catch { return 0; } }, save: (ms: number) => { try { if (ms > abyssBest.get()) { localStorage.setItem('survival-abyss-best', String(Math.round(ms))); return true; } } catch { /* private */ } return false; } };
   const fmtTime = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${Math.floor((ms % 1000) / 100)}`;
   type Chest = { x: number; y: number; born: number; until: number; hold: number; boss: boolean; opened: boolean };
@@ -1957,10 +1960,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     hostile.clear();
     overflowEnd = null;
     choosing = false; el.levelup.hidden = true; root.classList.remove('is-choosing');
-    abyss = { start: gt, fightAt: gt + ABYSS_INTRO + 1200, nextAt: [0, 0, 0], eld: createEldritch(), offX: 0, offY: 0, hurtFlash: 0, minions: [], nextSwap: 0, minionKind: null, finale: 0 };
+    abyss = { start: gt, fightAt: gt + ABYSS_INTRO + 600, nextAt: [0, 0, 0], eld: createEldritch(), offX: 0, offY: 0, hurtFlash: 0, minions: [], nextSwap: 0, minionKind: null, finale: 0, hearts: [], nextHeart: 0 };
     zoomOX = width / 2; zoomOY = 0;
     root.classList.add('is-abyss');
     el.abyss.hidden = false;
+    el.toasts.textContent = ''; // no "click to explode" here
     playBossSpawn(); playNuke(); shake();
     toast('LEVEL 100 · THE ABYSS OPENS', 'is-boss');
     window.setTimeout(() => { if (abyss && running) toast('NO WEAPONS · SURVIVE', 'is-bad'); }, 1600);
@@ -1971,7 +1975,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const sc = Math.min(width * 0.98 / ELD_W, height * 0.66 / ELD_H);
     const k = abyss ? clamp((gt - abyss.start) / ABYSS_INTRO, 0, 1) : 1;
     const ease = 1 - (1 - k) ** 3;
-    const x0 = width / 2 - (ELD_W * sc) / 2, y0 = -sc * 9 - (1 - ease) * ELD_H * sc * 0.5;
+    const x0 = width / 2 - (ELD_W * sc) / 2, y0 = -sc * 9;
     const P = (gx: number, gy: number) => ({ x: x0 + gx * sc, y: y0 + gy * sc });
     return { sc, x0, y0, P, ease };
   };
@@ -2186,6 +2190,37 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const k = clamp((gt - A.finale - FIN_BURN) / FIN_MOVE, 0, 1), e = k * k * (3 - 2 * k);
     return { x: lerp(from.x, to.x, e), y: lerp(from.y, to.y, e), k: e };
   };
+  /** a heart every 25–35 s falls slowly from the top; touching it heals one life */
+  const stepHearts = (A: Abyss, dt: number) => {
+    if (!A.nextHeart) A.nextHeart = gt + 20000;
+    if (gt >= A.nextHeart) {
+      A.hearts.push({ x: 60 + Math.random() * (width - 120), y: -30, vy: 70 + Math.random() * 30, sway: Math.random() * 6 });
+      A.nextHeart = gt + 25000 + Math.random() * 10000;
+    }
+    const s = dt / 1000;
+    for (let i = A.hearts.length - 1; i >= 0; i--) {
+      const h = A.hearts[i];
+      h.y += h.vy * s; h.sway += s * 2;
+      const x = h.x + Math.sin(h.sway) * 30;
+      if (Math.hypot(anchorX - x, anchorY - h.y) < 30) {
+        A.hearts.splice(i, 1);
+        burst(x, h.y, 70, LIFE_C, 30);
+        if (lives < stats.maxLives) { lives++; showLives(); playLifeGain(); flash('is-heal'); toast('+1 LIFE', 'is-good'); }
+        else { playPickup(); toast('LIVES FULL', ''); }
+        continue;
+      }
+      if (h.y > height + 40) A.hearts.splice(i, 1);
+    }
+  };
+  const drawHearts = (g: CanvasRenderingContext2D, A: Abyss) => {
+    const px = 4, pulse = 0.5 + 0.5 * Math.sin(gt / 150);
+    for (const h of A.hearts) {
+      const x = h.x + Math.sin(h.sway) * 30;
+      g.fillStyle = `rgba(255,70,100,${0.18 + 0.12 * pulse})`;
+      g.beginPath(); g.arc(x, h.y, 26, 0, Math.PI * 2); g.fill();
+      PIXEL_HEART.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === 'X') { g.fillStyle = j < 2 && i < 3 ? '#ffb0c0' : '#ff3d5c'; g.fillRect(Math.round(x - 3.5 * px + i * px), Math.round(h.y - 3.5 * px + j * px), px, px); } });
+    }
+  };
   const stepAbyss = (dt: number) => {
     const A = abyss;
     if (!A) return;
@@ -2201,8 +2236,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       playNuke(); shake(); flash('is-hurt');
       toast('IT WILL NOT DIE · NEITHER WILL IT STOP', 'is-boss');
     }
-    if (A.finale) { stepFinale(A, dt); return; }
+    if (A.finale) { A.hearts = []; stepFinale(A, dt); return; }
     stepMinions(A, T, dt);
+    stepHearts(A, dt);
     // layers join in as it goes on: a second stream after 40 s, a third after 100 s
     const layers = T > 100 ? 3 : T > 40 ? 2 : 1;
     for (let k = 0; k < layers; k++) {
@@ -2255,14 +2291,24 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const t = (gt - A.start) / 1000;
     const burn = A.finale ? clamp((gt - A.finale) / FIN_BURN, 0, 1) : 0;
     const violet = A.finale ? clamp((gt - A.finale - FIN_BURN * 0.5) / 1500, 0, 1) : 0; // the finale turns purple
-    A.eld.paint(t, 0.5 + 0.5 * Math.sin(t * 1.3), A.finale ? 1 : clamp(T / 150, 0, 1), burn, violet);
+    // the intro: darkness; at 0.5 s the eye opens (1 s); from 1.6 s the body emerges from the shadow (2.4 s)
+    const lid = t < 0.5 ? 1 : clamp(1 - (t - 0.5) / 1.0, 0, 1) ** 2;
+    const shade = clamp(1 - (t - 1.6) / 2.4, 0, 1);
+    A.eld.paint(t, 0.5 + 0.5 * Math.sin(t * 1.3), A.finale ? 1 : clamp(T / 150, 0, 1), burn, violet, lid, shade);
     g.save();
     // a red pulse in the dark behind it
     const grd = g.createRadialGradient(width / 2, geo.y0 + ELD_H * geo.sc * 0.45, 10, width / 2, geo.y0 + ELD_H * geo.sc * 0.45, ELD_W * geo.sc * 0.7);
     const glowC = A.finale ? '150,60,255' : '255,40,40';
     grd.addColorStop(0, `rgba(${glowC},${0.16 + 0.06 * Math.sin(t * 2)})`); grd.addColorStop(1, `rgba(${glowC},0)`);
     g.fillStyle = grd; g.fillRect(0, 0, width, height);
-    g.globalAlpha = geo.ease;
+    // darkness over the arena while it wakes; the eye glows through it
+    if (shade > 0) {
+      g.fillStyle = `rgba(0,0,0,${0.92 * shade})`; g.fillRect(0, 0, width, height);
+      const e = geo.P(A.eld.eye.x, A.eld.eye.y), r = A.eld.eye.r * geo.sc;
+      const eg = g.createRadialGradient(e.x, e.y, r * 0.5, e.x, e.y, r * 4);
+      eg.addColorStop(0, `rgba(255,40,60,${0.35 * (1 - lid)})`); eg.addColorStop(1, 'rgba(255,40,60,0)');
+      g.fillStyle = eg; g.fillRect(e.x - r * 4, e.y - r * 4, r * 8, r * 8);
+    }
     g.imageSmoothingEnabled = false;
     // finale: the whole picture slides so the eye ends up in the middle of the screen
     let ox = 0, oy = 0;
@@ -2270,6 +2316,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     g.drawImage(A.eld.canvas, Math.round(geo.x0 + ox), Math.round(geo.y0 + oy), Math.round(ELD_W * geo.sc), Math.round(ELD_H * geo.sc));
     g.restore();
     drawMinions(g, A);
+    drawHearts(g, A);
     if (A.hurtFlash > 0) { g.fillStyle = `rgba(255,30,40,${0.25 * A.hurtFlash})`; g.fillRect(0, 0, width, height); }
     // intro: point the player to the bottom
     if (gt < A.fightAt) {
@@ -3007,6 +3054,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       hostile: () => hostile.count(),
       abyss: () => (abyss ? { t: Math.round(gt - abyss.fightAt), fighting: gt >= abyss.fightAt, off: [Math.round(abyss.offX), Math.round(abyss.offY)], anchor: [Math.round(anchorX), Math.round(anchorY)] } : null),
       finale: () => abyss ? { on: !!abyss.finale, age: abyss.finale ? Math.round(gt - abyss.finale) : 0 } : null,
+      abyssHearts: () => (abyss ? abyss.hearts.map((h) => ({ x: Math.round(h.x + Math.sin(h.sway) * 30), y: Math.round(h.y) })) : []),
       abyssSkip: (sec: number) => { if (abyss) { abyss.fightAt -= sec * 1000; abyss.nextSwap -= abyss.minionKind ? sec * 1000 : 0; } },
       minions: () => (abyss ? abyss.minions.map((m) => ({ kind: m.kind, side: m.side, scale: +m.scale.toFixed(2), x: Math.round(m.x), y: Math.round(m.y) })) : []),
       hurtState: () => ({ lives, graceLeft: Math.max(0, hurtUntil - gt) }),
