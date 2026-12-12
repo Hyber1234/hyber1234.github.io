@@ -1,11 +1,11 @@
 {
-  "updated": "2026-12-11T12:34:49.126Z",
+  "updated": "2026-12-12T02:04:59.447Z",
   "items": [
     {
       "id": "jw8ihe0",
       "kind": "video",
-      "x": 492,
-      "y": 446,
+      "x": 323,
+      "y": 717,
       "w": 275,
       "h": 275,
       "src": "/media/lab/logo-v9-b-smooth-jw8ihe0.mp4",
@@ -15,8 +15,8 @@
     {
       "id": "pkwm1ue",
       "kind": "text",
-      "x": 508,
-      "y": 385,
+      "x": 339,
+      "y": 656,
       "w": 360,
       "h": 32,
       "text": "Logo Animation",
@@ -25,6 +25,136 @@
       "font": "display",
       "color": "#f2f2f0",
       "align": "left"
+    },
+    {
+      "id": "7ymmiha",
+      "kind": "image",
+      "x": 1084,
+      "y": 411,
+      "w": 640,
+      "h": 640,
+      "src": "/media/lab/meigen-40e4b132-b561-47ca-83ec-5163a3b42-7ymmiha.webp",
+      "thumb": "/media/lab/meigen-40e4b132-b561-47ca-83ec-5163a3b42-7ymmiha-thumb.webp",
+      "alt": "meigen 40e4b132 b561 47ca 83ec 5163a3b42d77",
+      "radius": 16
+    },
+    {
+      "id": "3tqdqe3",
+      "kind": "image",
+      "x": -1122,
+      "y": 1080,
+      "w": 640,
+      "h": 552,
+      "src": "/media/lab/elijah-khasabo-speaker-sheet-v2-3tqdqe3.webp",
+      "thumb": "/media/lab/elijah-khasabo-speaker-sheet-v2-3tqdqe3-thumb.webp",
+      "alt": "Elijah Khasabo — Speaker Sheet v2",
+      "radius": 16
+    },
+    {
+      "id": "gp37vmb",
+      "kind": "image",
+      "x": -305,
+      "y": -286,
+      "w": 640,
+      "h": 501,
+      "src": "/media/lab/appy-dashboard-tablet-mockup-v2-1-copy-gp37vmb.webp",
+      "thumb": "/media/lab/appy-dashboard-tablet-mockup-v2-1-copy-gp37vmb-thumb.webp",
+      "alt": "appy dashboard tablet mockup v2 1   Copy",
+      "radius": 16
+    },
+    {
+      "id": "dzkg4ja",
+      "kind": "image",
+      "x": -1463,
+      "y": -17,
+      "w": 640,
+      "h": 480,
+      "src": "/media/lab/group-1707479721-dzkg4ja.webp",
+      "thumb": "/media/lab/group-1707479721-dzkg4ja-thumb.webp",
+      "alt": "Group 1707479721",
+      "radius": 16
+    },
+    {
+      "id": "62jyi5w",
+      "kind": "image",
+      "x": 1445,
+      "y": 1293,
+      "w": 640,
+      "h": 525,
+      "src": "/media/lab/image-163-62jyi5w.webp",
+      "thumb": "/media/lab/image-163-62jyi5w-thumb.webp",
+      "alt": "image 163",
+      "radius": 16
+    },
+    {
+      "id": "ikd5tuv",
+      "kind": "image",
+      "x": 826,
+      "y": -106,
+      "w": 640,
+      "h": 249,
+      "src": "/media/lab/image-2565-ikd5tuv.webp",
+      "thumb": "/media/lab/image-2565-ikd5tuv-thumb.webp",
+      "alt": "image 2565",
+      "radius": 16
+    },
+    {
+      "id": "5rj28nl",
+      "kind": "image",
+      "x": 291,
+      "y": 1358,
+      "w": 640,
+      "h": 633,
+      "src": "/media/lab/image-2566-5rj28nl.webp",
+      "thumb": "/media/lab/image-2566-5rj28nl-thumb.webp",
+      "alt": "image 2566",
+      "radius": 16
+    },
+    {
+      "id": "yjs42w8",
+      "kind": "image",
+      "x": 2131,
+      "y": 694,
+      "w": 640,
+      "h": 361,
+      "src": "/media/lab/image-2567-yjs42w8.webp",
+      "thumb": "/media/lab/image-2567-yjs42w8-thumb.webp",
+      "alt": "image 2567",
+      "radius": 16
+    },
+    {
+      "id": "dh7sy5y",
+      "kind": "image",
+      "x": 1952,
+      "y": -55,
+      "w": 640,
+      "h": 640,
+      "src": "/media/lab/meigen-6b1a0e17-ca89-481a-9da9-56afca8fb-dh7sy5y.webp",
+      "thumb": "/media/lab/meigen-6b1a0e17-ca89-481a-9da9-56afca8fb-dh7sy5y-thumb.webp",
+      "alt": "meigen 6b1a0e17 ca89 481a 9da9 56afca8fbbdc",
+      "radius": 16
+    },
+    {
+      "id": "m2sapwh",
+      "kind": "image",
+      "x": 2917,
+      "y": 331,
+      "w": 240,
+      "h": 426,
+      "src": "/media/lab/download-m2sapwh.gif",
+      "alt": "download",
+      "radius": 16
+    },
+    {
+      "id": "pg618vb",
+      "kind": "video",
+      "x": -2043,
+      "y": 834,
+      "w": 362,
+      "h": 640,
+      "src": "/media/lab/vid-20261019-wa0000-pg618vb.mp4",
+      "poster": "/media/lab/vid-20261019-wa0000-pg618vb-poster.webp",
+      "radius": 16
     }
   ]
 }
