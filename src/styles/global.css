@@ -870,6 +870,9 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
   transition-delay: calc(0.3s + var(--k) * 0.06s);
 }
 .pcard__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* hover video preview (card-video.ts): drawn through a halftone mask above the cover */
+.pcard__vid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pcard__vidsrc { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .pcard { --pt: clamp(18px, 1.5vw, 26px); --ls: 1.5; }
 /* bottom shade: taller and darker than before, eased so the photo melts into black without
    a visible band; roughly the lower half of the card */

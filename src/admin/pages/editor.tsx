@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { useStore, state, updateProject, edit, undo, redo, previewPayload, toast, SLUG_RE, isUrl } from '../store';
+import { useStore, state, updateProject, edit, undo, redo, previewPayload, toast, SLUG_RE, isUrl, resolveMedia } from '../store';
 import type { Block, BlockType, Project, Site } from '../../lib/types';
 import { renderArticle, renderBlock, renderCard, esc, sized } from '../../lib/render';
 import { I, Btn, Card, Field, Text, Area, Seg, SegField, Toggle, Slider, MediaField, TagInput, Select, FocusGrid, Note, thumb, ago, Pill, useOutside } from '../ui';
@@ -282,6 +282,10 @@ function BasicsTab({ p }: { p: Project }) {
         {!p.cover && <Note kind="warn">Add a cover image — a project can't be published without one.</Note>}
       </Card>
       <LogoCard p={p} upd={upd} />
+      <Card title="Hover preview video" sub="Plays in place of the cover when the cursor is on the project card (desktop only, muted, looping). Short MP4 clips of a few seconds work best.">
+        <MediaField kind="video" value={p.hoverVideo ?? ''} onChange={(v) => upd((x) => { if (v) x.hoverVideo = v; else delete x.hoverVideo; })} meta={p.hoverVideo ? undefined : 'No video · the card keeps its cover · drop an MP4 or browse'} />
+        {p.hoverVideo && <video class="hv-preview" src={resolveMedia(p.hoverVideo)} muted loop autoplay playsInline />}
+      </Card>
       <Card title="Visibility">
         <Toggle on={p.status === 'published'} onChange={(v) => upd((x) => { x.status = v ? 'published' : 'draft'; })} label="Published" desc={p.status === 'published' ? 'Visible on the site after you publish' : 'Draft — hidden from the site'} />
       </Card>

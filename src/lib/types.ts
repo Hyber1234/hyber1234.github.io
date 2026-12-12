@@ -90,6 +90,8 @@ export interface Project {
   updated: string;
   /** small brand mark shown beside the title on the project card (optional) */
   logo?: string;
+  /** short muted loop that replaces the cover on hover (desktop only) */
+  hoverVideo?: string;
   /** where the mark sits relative to the title: beside it (default) or above it */
   logoPosition?: LogoPosition;
   logoSize?: LogoSize;

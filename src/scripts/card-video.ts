@@ -1,0 +1,252 @@
+/**
+ * Project cards: a hover video preview (desktop only).
+ *
+ * When the cursor enters a card with a `data-video`, the cover dissolves into the video through a
+ * halftone field: a grid of dots (like the background shader's halftone) that grow from the exact
+ * point where the cursor came in, with a slightly organic edge, until they cover the thumbnail.
+ * Leaving dissolves it back out from the exit point; clicking dissolves it out quickly from the
+ * click point first, then hands over to the normal card → project flight (which starts from the
+ * now plain cover, so nothing snaps).
+ *
+ * Every cell keeps its own coverage (0–1) and a wave only ever pushes it one way (in: up, out:
+ * down), so switching direction half-way never jumps. One video plays at a time; videos are only
+ * created on hover, paused when the cursor leaves and released a while later.
+ */
+const CELL = 9; // css px per halftone cell
+const BAND = 150; // css px: how wide the dissolving edge is
+const IN_MS = 950, OUT_MS = 650, CLICK_MS = 300;
+const RELEASE_MS = 8000; // free a video this long after it stopped being used
+const ACCENT: [number, number, number] = [44, 180, 210]; // the background's teal
+
+type Mode = 'in' | 'out';
+type State = {
+  card: HTMLElement;
+  img: HTMLElement | null;
+  cv: HTMLCanvasElement;
+  g: CanvasRenderingContext2D;
+  mask: HTMLCanvasElement;
+  mg: CanvasRenderingContext2D;
+  video: HTMLVideoElement | null;
+  src: string;
+  cols: number; rows: number; s: number; // grid and canvas scale
+  cover: Float32Array; // per-cell coverage 0–1
+  jit: Float32Array; // per-cell organic offset (px)
+  mode: Mode; ox: number; oy: number; t0: number; dur: number;
+  full: boolean; empty: boolean;
+  releaseAt: number;
+  onDone?: () => void;
+};
+
+const states = new Map<HTMLElement, State>();
+let raf = 0;
+
+const desktop = () => matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function setup(card: HTMLElement): State {
+  let st = states.get(card);
+  const r = card.getBoundingClientRect();
+  const s = Math.min(1.5, window.devicePixelRatio || 1);
+  const W = Math.max(1, Math.round(r.width * s)), H = Math.max(1, Math.round(r.height * s));
+  if (st && st.cv.width === W && st.cv.height === H && st.cv.isConnected) return st;
+  const cv = st?.cv ?? document.createElement('canvas');
+  cv.className = 'pcard__vid';
+  cv.setAttribute('aria-hidden', 'true');
+  cv.width = W; cv.height = H;
+  const img = card.querySelector<HTMLElement>('.pcard__img');
+  if (!cv.isConnected) (img ?? card.firstElementChild)?.after(cv);
+  const mask = st?.mask ?? document.createElement('canvas');
+  mask.width = W; mask.height = H;
+  const cols = Math.ceil(r.width / CELL) + 1, rows = Math.ceil(r.height / CELL) + 1;
+  const cover = new Float32Array(cols * rows);
+  if (st && st.cover.length === cover.length) cover.set(st.cover);
+  const jit = Float32Array.from({ length: cols * rows }, (_, i) => { const h = Math.sin(i * 12.9898 + 4.1) * 43758.5453; return (h - Math.floor(h)) * 34; });
+  st = {
+    card, img, cv, g: cv.getContext('2d')!, mask, mg: mask.getContext('2d')!,
+    video: st?.video ?? null, src: card.dataset.video || '',
+    cols, rows, s, cover, jit,
+    mode: st?.mode ?? 'out', ox: 0, oy: 0, t0: 0, dur: IN_MS, full: false, empty: true, releaseAt: 0,
+  };
+  states.set(card, st);
+  return st;
+}
+
+/** the card's video, created on demand (muted, looping, inline — never with sound) */
+function videoFor(st: State) {
+  if (st.video && st.video.dataset.src === st.src) return st.video;
+  const v = document.createElement('video');
+  v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
+  v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
+  v.className = 'pcard__vidsrc';
+  v.dataset.src = st.src;
+  v.src = st.src;
+  st.card.append(v); // kept in the DOM (invisible) so the browser keeps decoding frames
+  st.video = v;
+  return v;
+}
+function release(st: State) {
+  const v = st.video;
+  if (!v) return;
+  v.pause();
+  v.removeAttribute('src');
+  v.load(); // frees the decoder and the buffered data
+  v.remove();
+  st.video = null;
+}
+
+/** start a wave: `in` fills from (x, y), `out` empties from (x, y) */
+function wave(st: State, mode: Mode, x: number, y: number, dur: number) {
+  const r = st.card.getBoundingClientRect();
+  st.mode = mode;
+  st.ox = x - r.left; st.oy = y - r.top;
+  st.t0 = performance.now();
+  st.dur = dur;
+  st.releaseAt = 0;
+  if (!raf) raf = requestAnimationFrame(frame);
+}
+
+function enter(card: HTMLElement, x: number, y: number) {
+  const st = setup(card);
+  // only one video plays at a time
+  for (const o of states.values()) if (o !== st && o.video && !o.video.paused) o.video.pause();
+  const v = videoFor(st);
+  v.play().catch(() => {});
+  wave(st, 'in', x, y, IN_MS);
+}
+function leave(card: HTMLElement, x: number, y: number, dur = OUT_MS, done?: () => void) {
+  const st = states.get(card);
+  if (!st) { done?.(); return; }
+  st.onDone = done;
+  wave(st, 'out', x, y, dur);
+}
+
+const ease = (k: number) => 1 - (1 - k) ** 2;
+function frame(now: number) {
+  raf = 0;
+  let busy = false;
+  for (const st of states.values()) {
+    const v = st.video;
+    const k = Math.min(1, (now - st.t0) / st.dur);
+    const ready = !!v && v.readyState >= 2;
+    // the wave front (css px); it waits for the first video frame before it starts to fill
+    const w = st.card.clientWidth, h = st.card.clientHeight;
+    const far = Math.max(Math.hypot(st.ox, st.oy), Math.hypot(w - st.ox, st.oy), Math.hypot(st.ox, h - st.oy), Math.hypot(w - st.ox, h - st.oy));
+    if (st.mode === 'in' && !ready) { st.t0 = now; busy = true; continue; }
+    const R = ease(k) * (far + BAND + 40);
+    let all = 1, none = 1;
+    const wob = now / 1000;
+    for (let j = 0; j < st.rows; j++) for (let i = 0; i < st.cols; i++) {
+      const n = j * st.cols + i;
+      const cx = (i + 0.5) * CELL, cy = (j + 0.5) * CELL;
+      const d = Math.hypot(cx - st.ox, cy - st.oy) + st.jit[n] + Math.sin(Math.atan2(cy - st.oy, cx - st.ox) * 5 + wob) * 6;
+      const f = Math.max(0, Math.min(1, (R - d) / BAND));
+      const c = st.mode === 'in' ? Math.max(st.cover[n], f) : Math.min(st.cover[n], 1 - f);
+      st.cover[n] = c;
+      if (c < 1) all = 0;
+      if (c > 0) none = 0;
+    }
+    st.full = !!all; st.empty = !!none;
+    draw(st, now);
+    if (st.mode === 'in' ? !st.full : !st.empty) busy = true;
+    else if (st.mode === 'out' && st.empty) {
+      // fully back to the cover: stop the video now, free it a bit later (it may be hovered again)
+      v?.pause();
+      if (!st.releaseAt) st.releaseAt = now + RELEASE_MS;
+      const cb = st.onDone; st.onDone = undefined; cb?.();
+    }
+    if (st.full && v && !v.paused) busy = true; // keep drawing video frames while it plays
+    if (st.releaseAt) { if (now >= st.releaseAt) { release(st); st.releaseAt = 0; } else busy = true; }
+  }
+  if (busy) raf = requestAnimationFrame(frame);
+}
+
+/** video (cover-fit) through the halftone mask, plus a faint teal glint on the growing dots */
+function draw(st: State, now: number) {
+  const { g, cv, mg, mask, s } = st;
+  // follow the cover's 3D tilt so the two never drift apart
+  if (st.img) { st.cv.style.transform = st.img.style.transform; st.cv.style.transformOrigin = st.img.style.transformOrigin; }
+  g.clearRect(0, 0, cv.width, cv.height);
+  if (st.empty) return;
+  const v = st.video;
+  if (v && v.readyState >= 2 && v.videoWidth) {
+    const vr = v.videoWidth / v.videoHeight, cr = cv.width / cv.height;
+    let sw = v.videoWidth, sh = v.videoHeight, sx = 0, sy = 0;
+    if (vr > cr) { sw = sh * cr; sx = (v.videoWidth - sw) / 2; } else { sh = sw / cr; sy = (v.videoHeight - sh) / 2; }
+    g.drawImage(v, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+  }
+  if (st.full) return;
+  // the mask: one dot per cell, its radius = that cell's coverage (full = the dots overlap)
+  mg.clearRect(0, 0, mask.width, mask.height);
+  mg.fillStyle = '#fff';
+  mg.beginPath();
+  const rMax = CELL * 0.74 * s;
+  for (let j = 0; j < st.rows; j++) for (let i = 0; i < st.cols; i++) {
+    const c = st.cover[j * st.cols + i];
+    if (c <= 0.02) continue;
+    const x = (i + 0.5) * CELL * s, y = (j + 0.5) * CELL * s, r = Math.pow(c, 0.85) * rMax;
+    mg.moveTo(x + r, y); mg.arc(x, y, r, 0, Math.PI * 2);
+  }
+  mg.fill();
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(mask, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  // a light teal sparkle on the dots still forming: the halftone "particles" of the edge
+  g.fillStyle = `rgba(${ACCENT[0]},${ACCENT[1]},${ACCENT[2]},0.55)`;
+  g.beginPath();
+  for (let j = 0; j < st.rows; j++) for (let i = 0; i < st.cols; i++) {
+    const c = st.cover[j * st.cols + i];
+    if (c <= 0.06 || c >= 0.55) continue;
+    const x = (i + 0.5) * CELL * s, y = (j + 0.5) * CELL * s, r = c * CELL * 0.32 * s;
+    g.moveTo(x + r, y); g.arc(x, y, r, 0, Math.PI * 2);
+  }
+  g.fill();
+  void now;
+}
+
+export function initCardVideo() {
+  const active = new Set<HTMLElement>();
+  const cardOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>('.pcard[data-video]') : null);
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse' || !desktop()) return;
+    const card = cardOf(e.target);
+    if (!card || active.has(card) || card.dataset.leaving) return;
+    active.add(card);
+    enter(card, e.clientX, e.clientY);
+  });
+  document.addEventListener('pointerout', (e) => {
+    const card = cardOf(e.target);
+    if (!card || !active.has(card)) return;
+    if (e.relatedTarget instanceof Node && card.contains(e.relatedTarget)) return; // still inside
+    active.delete(card);
+    leave(card, e.clientX, e.clientY);
+  });
+  // clicking while the video shows: dissolve it back to the cover first, then let the card fly
+  document.addEventListener('click', (e) => {
+    const card = cardOf(e.target);
+    if (!card || card.dataset.passClick) return;
+    const st = states.get(card);
+    if (!st || st.empty || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (card.dataset.leaving) return;
+    card.dataset.leaving = '1';
+    active.delete(card);
+    leave(card, e.clientX, e.clientY, CLICK_MS, () => {
+      delete card.dataset.leaving;
+      card.dataset.passClick = '1';
+      card.click(); // the router takes it from here
+      delete card.dataset.passClick;
+    });
+  }, true);
+  // a view change (or the panel closing) with a preview still showing: clear it at once
+  window.addEventListener('viewchange', () => {
+    for (const st of states.values()) {
+      if (st.empty) continue;
+      st.cover.fill(0); st.empty = true; st.full = false;
+      st.video?.pause();
+      st.g.clearRect(0, 0, st.cv.width, st.cv.height);
+      st.releaseAt = performance.now() + RELEASE_MS;
+      if (!raf) raf = requestAnimationFrame(frame);
+    }
+    active.clear();
+  });
+}

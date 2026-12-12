@@ -40,6 +40,7 @@ import { initAboutLogos } from './about-logos';
 import { initOverscroll } from './overscroll';
 import { initFluid } from './fluid';
 import { initHomeCovers } from './home-covers';
+import { initCardVideo } from './card-video';
 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -77,6 +78,7 @@ initEditChip();
 initWaves(); // global wave text entrance (text.ts) — before the views start
 initRouter();
 initHomeCovers();
+initCardVideo();
 // hero headline: fitted before the intro so its size never jumps
 document.querySelectorAll<HTMLElement>('.hero').forEach(initHero);
 runIntro(() => {

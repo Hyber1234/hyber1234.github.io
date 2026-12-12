@@ -380,3 +380,6 @@ html.cms-html body { overflow: hidden; }
 .tpl__head { display: flex; align-items: center; gap: 9px; }
 .tpl__head > svg { color: #50ecff; flex: none; }
 .tpl__head > b { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* project Basics: hover preview video */
+.hv-preview { display: block; width: 100%; max-width: 420px; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px; background: #000; margin-top: 12px; }

@@ -261,7 +261,7 @@ export function renderCard(p: Project, i: number, pp: Site['projectsPage'], o: {
   const f = pp.fields;
   const text = `${f.title ? `<span class="pcard__title">${esc(p.title)}</span>` : ''}${f.tags && p.tags.length ? `<span class="pcard__tags">${esc(p.tags.join(' · '))}</span>` : ''}${f.statement && p.statement ? `<span class="pcard__statement">${esc(p.statement)}</span>` : ''}`;
   const cover = img(p.cover, { cls: 'pcard__img', sizes: '(max-width: 1099px) 50vw, 33vw', pos: p.coverFocus, ws: [400, 600, 800, 1200], lazy: !o.eager, attrs: 'data-tilt-img' });
-  return `<a class="pcard${logoMods(p, 'pcard')}" href="/projects/${esc(p.slug)}/" style="--k:${i}${o.style ? ';' + o.style : ''}"${o.tilt ? ' data-tilt' : ''}${o.attrs ? ' ' + o.attrs : ''}>${cover}${f.year && p.display.cardYear ? `<span class="pcard__year">${esc(p.year)}</span>` : ''}<span class="pcard__foot"><span class="pcard__id">${logoHtml(p, 'pcard__logo')}<span class="pcard__text">${text}</span></span></span></a>`;
+  return `<a class="pcard${logoMods(p, 'pcard')}" href="/projects/${esc(p.slug)}/" style="--k:${i}${o.style ? ';' + o.style : ''}"${o.tilt ? ' data-tilt' : ''}${p.hoverVideo ? ` data-video="${esc(R(p.hoverVideo))}"` : ''}${o.attrs ? ' ' + o.attrs : ''}>${cover}${f.year && p.display.cardYear ? `<span class="pcard__year">${esc(p.year)}</span>` : ''}<span class="pcard__foot"><span class="pcard__id">${logoHtml(p, 'pcard__logo')}<span class="pcard__text">${text}</span></span></span></a>`;
 }
 
 /* ---------- per-project background ---------- */
