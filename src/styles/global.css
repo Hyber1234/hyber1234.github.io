@@ -1032,9 +1032,15 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 .pp-facts { flex: 0 1 360px; margin: 0; align-self: flex-start; }
 .pp-facts { margin-left: auto; }
 /* label and value stay together as one unit, on the right edge of the overview */
-.pp-facts div { display: flex; justify-content: flex-end; align-items: baseline; gap: 20px; padding: 16px 0; border-top: 1px solid var(--border-soft); }
+.pp-facts div { display: flex; justify-content: flex-end; align-items: center; gap: 14px; padding: 16px 0; border-top: 1px solid var(--border-soft); }
 .pp-facts dt { font-family: var(--font-mono); font-size: 12px; color: var(--faint); }
-.pp-facts dd { margin: 0; font-size: 15px; font-weight: 500; text-align: left; }
+.pp-facts dd { margin: 0; font-size: 14px; font-weight: 500; text-align: left; }
+/* the value sits in the same glass pill as the hero tags */
+.pp-facts dd {
+  padding: 9px 15px; border-radius: 20px; line-height: 1.25;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0) 55%), rgb(1 15 18 / 0.42);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
 .pp-facts a { color: var(--accent); text-decoration: none; }
 .pp-gallery { display: flex; flex-direction: column; gap: var(--gap); }
 .pp-gallery__row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--gap); height: clamp(360px, 52vw, 640px); }
