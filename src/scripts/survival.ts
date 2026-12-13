@@ -23,6 +23,7 @@ import {
   playPowerSpawn, playPowerFail, playAlarm, playGameOver,
   playShoot, playZap, playPickup, playLevelUp, playPick, playCardHover,
   isGameMuted, setGameMuted, onGameMuteChange,
+  playPortalOpen, playPortalEnter, playVictory, playChallengeFail, playJump,
 } from './audio';
 import { getKnobs } from './perf';
 import { setCursorResist } from './cursor';
@@ -36,6 +37,7 @@ import { createEldritch, GW as ELD_W, GH as ELD_H } from './game/eldritch';
 import { createTurretPainter, createOrbiterPainter, tierOf, TIER, type Tier } from './game/turrets';
 import { createWatcherPainter, createSeerPainter, createBurner, WATCHER_N, SEER_N, WATCH_ROT, WATCH_STILL } from './game/eyes';
 import { iconSvg } from './game/icons';
+import { createChallenge, drawPortal, CH_INFO, CH_KINDS, type ChKind, type Challenge } from './game/portals';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
 
@@ -277,6 +279,29 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     laters = laters.filter((l) => l.at > gt);
     for (const l of due) if (l.run === run && running) l.f();
   };
+  /* ---------- portal challenges (level 50+) ---------- */
+  type Portal = { kind: ChKind; x: number; y: number; born: number; hold: number; closing: number };
+  let portal: Portal | null = null, nextPortalAt = 0, lastPortalKind: ChKind | null = null;
+  /** the challenge in progress; while set the main game is frozen (gt does not move) */
+  type PMode = { phase: 'in' | 'intro' | 'play' | 'end' | 'out' | 'back'; t: number; kind: ChKind; ch: Challenge | null; won: boolean; px: number; py: number; ax: number; ay: number; endAt: number };
+  let pmode: PMode | null = null;
+  let retX = 0, retY = 0; // after a challenge the cursor glides from where it was back to the pointer
+  type BoonId = 'prism' | 'ricochet' | 'mirror' | 'comet' | 'phoenix' | 'meteor' | 'deadeye' | 'plumb' | 'focus';
+  let boons: BoonId[] = [];
+  let boonOpen = false, boonCards: BoonId[] = [];
+  type Bolt = { x: number; y: number; vx: number; vy: number; life: number; dmg: number; home: boolean; c: RGB };
+  let bolts: Bolt[] = [];
+  type BoonFx = {
+    prismTokens: number; mirrorAt: number; phoenixAt: number; meteorAt: number; stillMs: number; deadeyeAt: number; plumbAt: number; focusAt: number; trailAt: number; trailHitAt: number;
+    seers: { x: number; y: number; vx: number; vy: number; hit: Map<Logo, number> }[];
+    trail: { x: number; y: number; born: number }[];
+    meteors: { x: number; y: number; at: number }[];
+    beams: { x1: number; y1: number; x2: number; y2: number; born: number; c: RGB; w: number }[];
+    plumb: { x: number; y: number; at: number } | null;
+    pulses: { x: number; y: number; born: number; c: RGB; r: number }[];
+  };
+  const freshFx = (): BoonFx => ({ prismTokens: 12, mirrorAt: 0, phoenixAt: 0, meteorAt: 0, stillMs: 0, deadeyeAt: 0, plumbAt: 0, focusAt: 0, trailAt: 0, trailHitAt: 0, seers: [], trail: [], meteors: [], beams: [], plumb: null, pulses: [] });
+  let bfx = freshFx();
   type BossAtk = { at: number; n: number };
   let bossAtk: BossAtk = { at: 0, n: 0 };
   type Abyss = {
@@ -828,6 +853,15 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       return;
     }
     // Second Wind: the last life comes back once, with a clean screen
+    if (boons.includes('phoenix') && gt >= bfx.phoenixAt && !abyss) {
+      // Phoenix Heart: the hit becomes a firestorm instead
+      bfx.phoenixAt = gt + 75000; hurtUntil = gt + 3000;
+      hostile.clear();
+      boonBlast(anchorX, anchorY, 320 * sizeScale(), 520, [255, 140, 40]);
+      bfx.pulses.push({ x: anchorX, y: anchorY, born: gt, c: [255, 160, 60], r: 360 });
+      playLifeGain(); flash('is-heal'); shake(); toast('PHOENIX HEART!', 'is-frenzy');
+      return;
+    }
     if (lives <= 1 && stats.secondWind && !secondWindUsed) {
       secondWindUsed = true;
       playLifeGain();
@@ -1753,6 +1787,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       drawTurrets(g);
       arsenal.draw(g);
       hostile.draw(g, gt / 1000);
+      drawBoons(g);
+      if (portal) drawMainPortal(g);
       // just hit: the cursor blinks while it can't be hurt
       if (gt < hurtUntil && Math.floor(gt / 90) % 2 === 0) { g.strokeStyle = '#ff3848'; g.lineWidth = 3; g.beginPath(); g.arc(anchorX, anchorY, 16, 0, Math.PI * 2); g.stroke(); }
       // click-explosion cooldown: a ring round the cursor that closes as it recharges
@@ -1909,6 +1945,394 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     });
     // cooldown: a sweep (warning + 1.5 s beam) always finishes before the next combo begins
     bossAtk.at = gt + Math.max(seq.includes('sweep') ? 3000 : 1500, 3300 - 140 * tier) + (seq.length - 1) * 900;
+  };
+
+  /* ======================================================= portal challenges (level 50+) */
+  const BOON: Record<BoonId, { kind: ChKind; name: string; power: number; desc: string }> = {
+    prism: { kind: 'seer', name: 'Prism Barrier', power: 4, desc: 'Enemy shots that reach the ring around you shatter (up to 12 a second). Every shard flies back as a homing bolt.' },
+    ricochet: { kind: 'seer', name: 'Ricochet Seers', power: 4, desc: 'Three friendly Seers bounce round the screen, crushing every enemy they touch. Each wall bounce sprays bolts.' },
+    mirror: { kind: 'seer', name: 'Mirror Nova', power: 5, desc: 'Every 6 s, every enemy shot on screen turns around and becomes yours.' },
+    comet: { kind: 'lava', name: 'Comet Trail', power: 4, desc: 'Moving fast leaves a trail of fire that burns everything crossing it.' },
+    phoenix: { kind: 'lava', name: 'Phoenix Heart', power: 5, desc: 'Once every 75 s a hit that would cost a life becomes a huge firestorm instead, with 3 s of safety.' },
+    meteor: { kind: 'lava', name: 'Meteor Leap', power: 4, desc: 'Flick the cursor hard: a meteor slams down where the flick ends (1.4 s recharge).' },
+    deadeye: { kind: 'maze', name: 'Deadeye', power: 5, desc: 'Hold still: every 0.85 s a piercing beam fires through the toughest enemy nearby and everything behind it.' },
+    plumb: { kind: 'maze', name: 'Plumb Lines', power: 4, desc: 'Every 6 s a brick beam crosses the screen along your row and column. Line enemies up.' },
+    focus: { kind: 'maze', name: 'Focus Core', power: 4, desc: 'Enemies within reach of your cursor are slowed and steadily ground down.' },
+  };
+  const BOON_POOL: Record<ChKind, BoonId[]> = { seer: ['prism', 'ricochet', 'mirror'], lava: ['comet', 'phoenix', 'meteor'], maze: ['deadeye', 'plumb', 'focus'] };
+  const hexOf = (c: RGB) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+  const foes = () => (boss ? [...logos, boss.logo] : logos).filter((L) => !L.tur?.dying && !L.eye?.dying);
+  /** portal-power damage: scales with the level for normal enemies (in HP units), flat for bosses */
+  const boonHit = (L: Logo, base: number, dirx = 0, diry = 0, push = 0) => hitHP(L, L.boss ? base * 1.5 : base * toughNow(), dirx, diry, push);
+  const boonBlast = (x: number, y: number, r: number, base: number, c: RGB) => {
+    for (const L of foes()) {
+      const dx = L.body.position.x - x, dy = L.body.position.y - y, d = Math.hypot(dx, dy) || 1;
+      if (d > r + L.w * 0.45) continue;
+      boonHit(L, base * (1 - 0.4 * Math.min(1, d / r)), dx / d, dy / d, 6);
+    }
+    burst(x, y, r, c, 40);
+  };
+  const portalR = () => Math.round(clamp(Math.min(width, height) * 0.06, 40, 62));
+  const updateBoonBar = () => {
+    if (!el.boonbar) return;
+    el.boonbar.innerHTML = boons.map((b) => `<span class="survival__boon" style="--bc:${hexOf(CH_INFO[BOON[b].kind].color)}" title="${BOON[b].name}">${BOON[b].name.toUpperCase()}</span>`).join('');
+  };
+  const spawnPortal = () => {
+    const kinds = CH_KINDS.filter((k) => k !== lastPortalKind);
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    let x = width / 2, y = height / 2;
+    for (let k = 0; k < 24; k++) {
+      x = 130 + Math.random() * Math.max(10, width - 260); y = 170 + Math.random() * Math.max(10, height - 300);
+      if (Math.hypot(x - anchorX, y - anchorY) > 260) break;
+    }
+    portal = { kind, x, y, born: gt, hold: 0, closing: 0 };
+    lastPortalKind = kind;
+    playPortalOpen();
+    toast(`${CH_INFO[kind].name} · STAND IN IT`, 'is-frenzy');
+  };
+  const stepPortal = (dt: number) => {
+    if (abyss) { portal = null; return; }
+    if (plvl < RULES.LATE_LEVEL) return;
+    if (!portal) {
+      if (!nextPortalAt) nextPortalAt = gt + 35000 + Math.random() * 25000;
+      if (gt < nextPortalAt) return;
+      if (boss || over || choosing || pu || boonOpen) { nextPortalAt = gt + 5000; return; } // never during a boss or a power-up
+      spawnPortal();
+      return;
+    }
+    const P = portal, age = gt - P.born;
+    if (!P.closing && (boss || age > 26000)) P.closing = gt;
+    if (P.closing) { P.hold = 0; if (gt - P.closing > 700) { portal = null; nextPortalAt = gt + 80000 + Math.random() * 50000; } return; }
+    const inside = age > 1400 && Math.hypot(anchorX - P.x, anchorY - P.y) < portalR() && !pu && !choosing;
+    if (inside) { P.hold += dt; if (P.hold >= 2000) enterPortal(); } else P.hold = 0; // leaving resets the progress
+  };
+  const drawMainPortal = (g: CanvasRenderingContext2D) => {
+    const P = portal!, info = CH_INFO[P.kind], R = portalR(), age = gt - P.born;
+    // materialise: pixel sparks spiral in, then the portal grows; closing shrinks it again
+    const k = clamp(age / 1400, 0, 1), e = 1 - (1 - k) ** 3;
+    const open = P.closing ? 1 - clamp((gt - P.closing) / 700, 0, 1) : e;
+    if (k < 1) {
+      g.fillStyle = rgba(info.glow, 0.9);
+      for (let i = 0; i < 28; i++) {
+        const a = i * 2.4 + age / 300, d = R * (2.4 - 1.6 * e) * (0.6 + ((i * 37) % 10) / 25);
+        g.fillRect(Math.round(P.x + Math.cos(a) * d - 2), Math.round(P.y + Math.sin(a) * d - 2), 4, 4);
+      }
+    }
+    drawPortal(g, P.x, P.y, R, info.color, info.glow, gt / 1000, open);
+    if (P.hold > 0) {
+      const f = P.hold / 2000;
+      g.strokeStyle = rgba(WHITE, 0.25); g.lineWidth = 6; g.beginPath(); g.arc(P.x, P.y, R + 12, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = rgba(info.glow, 1); g.beginPath(); g.arc(P.x, P.y, R + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); g.stroke();
+    }
+    if (open > 0.5) {
+      g.font = "10px 'Press Start 2P', monospace"; g.textAlign = 'center'; g.fillStyle = rgba(info.glow, open);
+      g.fillText(P.hold > 0 ? `${Math.ceil((2000 - P.hold) / 1000)}…` : info.name, P.x, P.y - R - 20);
+    }
+  };
+  const ease = (k: number) => { k = clamp(k, 0, 1); return k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2; };
+  const setVeil = (v: number) => { el.veil.style.opacity = String(clamp(v, 0, 1)); };
+  const chDims = () => ({ w: root.clientWidth, h: root.clientHeight });
+  let chCtx: CanvasRenderingContext2D | null = null;
+  const sizeCh = () => {
+    const { w, h } = chDims(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const c = el.ch as HTMLCanvasElement;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    chCtx = c.getContext('2d')!;
+    chCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    chCtx.imageSmoothingEnabled = false;
+  };
+  const enterPortal = () => {
+    const P = portal!;
+    portal = null;
+    nextPortalAt = gt + 90000 + Math.random() * 50000;
+    pmode = { phase: 'in', t: 0, kind: P.kind, ch: null, won: false, px: P.x, py: P.y, ax: anchorX, ay: anchorY, endAt: 0 };
+    playPortalEnter();
+    root.classList.add('is-challenge');
+  };
+  const portalClick = () => {
+    const P = pmode;
+    if (!P || !P.ch) return;
+    if (P.phase === 'intro' && P.t > 700) { startChallenge(); return; }
+    if (P.phase === 'play' && P.kind === 'lava') { P.ch.jump(); playJump(); }
+  };
+  const startChallenge = () => {
+    const P = pmode!;
+    P.phase = 'play'; P.t = 0;
+    P.ch!.start();
+    el.chintro.hidden = true;
+  };
+  const chPointer = () => { const r = root.getBoundingClientRect(); return { x: clientX - r.left, y: clientY - r.top }; };
+  const drawChallenge = () => {
+    const P = pmode!;
+    if (!P.ch || !chCtx) return;
+    P.ch.draw(chCtx, performance.now() / 1000);
+    const h = P.ch.hud();
+    el.chmain.textContent = h.main; el.chsub.textContent = h.sub;
+    el.chhud.classList.toggle('is-danger', h.danger);
+  };
+  const endPortalMode = (silent = false) => {
+    if (!pmode || !el.ch) { pmode = null; return; }
+    pmode = null;
+    el.ch.hidden = true; el.chhud.hidden = true; el.chintro.hidden = true; setVeil(0);
+    root.classList.remove('is-challenge');
+    zoom = 1; applyZoom();
+    void silent;
+  };
+  const stepPortalMode = (dt: number) => {
+    const P = pmode!;
+    P.t += dt;
+    const ptr = chPointer();
+    switch (P.phase) {
+      case 'in': {
+        // the camera dives into the portal, then everything goes black
+        zoomOX = P.px; zoomOY = P.py; zoom = 1 + 1.8 * ease(P.t / 750); applyZoom();
+        setVeil((P.t - 320) / 430);
+        if (P.t >= 780) {
+          const { w, h } = chDims();
+          P.ch = createChallenge(P.kind, w, h);
+          el.ch.hidden = false; sizeCh();
+          zoom = 1; applyZoom();
+          const info = CH_INFO[P.kind];
+          el.chintro.style.setProperty('--cc', hexOf(info.color)); el.chhud.style.setProperty('--cc', hexOf(info.color));
+          el.chtitle.textContent = info.name; el.chgoal.textContent = info.goal; el.chdesc.textContent = info.intro;
+          el.chname.textContent = info.name;
+          el.chintro.hidden = false; el.chhud.hidden = false;
+          P.phase = 'intro'; P.t = 0;
+        }
+        return;
+      }
+      case 'intro': {
+        setVeil(1 - P.t / 450);
+        P.ch!.step(dt / 1000, ptr.x, ptr.y);
+        el.chgo.textContent = `CLICK TO START · ${Math.max(1, Math.ceil((4200 - P.t) / 1000))}`;
+        if (P.t >= 4200) startChallenge();
+        break;
+      }
+      case 'play': {
+        const ev = P.ch!.step(dt / 1000, ptr.x, ptr.y);
+        if (ev === 'hit') { playLifeLost(); }
+        else if (ev === 'reset') { playPowerFail(); }
+        else if (ev === 'won') {
+          if (P.kind === 'seer') { playPowerSpawn(); P.won = true; } // frozen, the return portal opens
+          else { P.won = true; P.phase = 'end'; P.endAt = P.t + 450; }
+        } else if (ev === 'exit') { P.won = true; P.phase = 'end'; P.endAt = P.t; }
+        else if (ev === 'lost') { P.won = false; P.phase = 'end'; P.endAt = P.t + 1100; playChallengeFail(); }
+        break;
+      }
+      case 'end': {
+        P.ch!.step(dt / 1000, ptr.x, ptr.y);
+        if (P.t >= P.endAt) { P.phase = 'out'; P.t = 0; if (P.won) playVictory(); }
+        break;
+      }
+      case 'out': {
+        // the same transition in reverse: fade to black…
+        setVeil(P.t / 420);
+        if (P.t >= 440) {
+          el.ch.hidden = true; el.chhud.hidden = true; el.chintro.hidden = true;
+          root.classList.remove('is-challenge');
+          P.ch = null;
+          P.phase = 'back'; P.t = 0;
+          zoomOX = P.px; zoomOY = P.py; zoom = 2.8; applyZoom();
+        }
+        return;
+      }
+      case 'back': {
+        // …then the main game comes back, zooming out of the portal, exactly as it was
+        setVeil(1 - P.t / 520);
+        zoom = 1 + 1.8 * (1 - ease(P.t / 820)); applyZoom();
+        if (P.t >= 840) {
+          zoom = 1; applyZoom(); setVeil(0);
+          const won = P.won, kind = P.kind;
+          pmode = null;
+          // the cursor resumes where it was and glides back to the pointer; a moment of safety
+          updateAnchor();
+          retX = P.ax - anchorX; retY = P.ay - anchorY;
+          updateAnchor();
+          hurtUntil = gt + 1800;
+          last = performance.now();
+          if (won) openBoons(kind);
+          else { toast('CHALLENGE FAILED · NOTHING LOST', 'is-bad'); }
+        }
+        return;
+      }
+    }
+    drawChallenge();
+  };
+  const boonCard = (id: BoonId, i: number) => {
+    const b = BOON[id], info = CH_INFO[b.kind];
+    return `<button type="button" class="survival__card survival__booncard" data-i="${i}" style="--rc:${hexOf(info.color)}"><span class="survival__card-key">${i + 1}</span>
+      <span class="survival__card-icon survival__boonicon" aria-hidden="true">${'◆'}</span>
+      <span class="survival__card-rarity">PORTAL POWER · ${'★'.repeat(b.power)}${'☆'.repeat(5 - b.power)}</span>
+      <span class="survival__card-name">${b.name}</span>
+      <span class="survival__card-lv">${b.power >= 5 ? 'MYTHIC' : 'LEGENDARY+'} · PERMANENT</span>
+      <span class="survival__card-desc">${b.desc}</span></button>`;
+  };
+  const openBoons = (kind: ChKind) => {
+    const pool = BOON_POOL[kind].filter((b) => !boons.includes(b));
+    if (!pool.length) { gainLife(); addScore(500, anchorX, anchorY, true); toast('ALL POWERS OWNED · +1 LIFE', 'is-good'); return; }
+    boonCards = pool.sort(() => Math.random() - 0.5).slice(0, 3);
+    el.boonsub.textContent = `${CH_INFO[kind].name} CLEARED · CHOOSE ONE`;
+    el.booncards.innerHTML = boonCards.map(boonCard).join('');
+    el.boons.style.setProperty('--cc', hexOf(CH_INFO[kind].color));
+    boonOpen = true;
+    cancelAnimationFrame(raf); raf = 0;
+    el.boons.hidden = false;
+  };
+  const chooseBoon = (i: number) => {
+    if (!boonOpen || !boonCards[i]) return;
+    const id = boonCards[i];
+    boons.push(id);
+    if (id === 'ricochet') for (let k = 0; k < 3; k++) { const a = Math.random() * Math.PI * 2; bfx.seers.push({ x: anchorX, y: anchorY, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, hit: new Map() }); }
+    boonOpen = false;
+    el.boons.hidden = true;
+    playPick();
+    toast(`${BOON[id].name.toUpperCase()} ACQUIRED`, 'is-frenzy');
+    updateBoonBar();
+    startLoop();
+  };
+  const nearestFoe = (x: number, y: number, max = 1e9) => {
+    let best: Logo | null = null, bd = max;
+    for (const L of foes()) { const d = Math.hypot(L.body.position.x - x, L.body.position.y - y); if (d < bd) { bd = d; best = L; } }
+    return best;
+  };
+  const stepBoons = (dt: number) => {
+    const s = dt / 1000;
+    if (retX || retY) { const f = Math.pow(0.5, dt / 200); retX *= f; retY *= f; if (Math.abs(retX) + Math.abs(retY) < 0.5) retX = retY = 0; }
+    if (!boons.length && !bolts.length) return;
+    const has = (b: BoonId) => boons.includes(b);
+    const quiet = !!abyss; // the abyss allows no weapons
+    // friendly bolts (Prism shards, Mirror, Ricochet sprays)
+    for (let i = bolts.length - 1; i >= 0; i--) {
+      const b = bolts[i];
+      b.life -= s;
+      if (b.home) { const T = nearestFoe(b.x, b.y, 700); if (T) { const a = Math.atan2(T.body.position.y - b.y, T.body.position.x - b.x), sp = Math.hypot(b.vx, b.vy), cur = Math.atan2(b.vy, b.vx); let d = a - cur; d = Math.atan2(Math.sin(d), Math.cos(d)); const na = cur + clamp(d, -6 * s, 6 * s); b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp; } }
+      b.x += b.vx * s; b.y += b.vy * s;
+      if (b.life <= 0 || b.x < -40 || b.y < -40 || b.x > width + 40 || b.y > height + 40) { bolts.splice(i, 1); continue; }
+      for (const L of foes()) { if (Math.hypot(L.body.position.x - b.x, L.body.position.y - b.y) < L.w * 0.45 + 5) { boonHit(L, b.dmg, b.vx / 400, b.vy / 400, 2); bolts.splice(i, 1); break; } }
+    }
+    if (quiet) return;
+    const U = sizeScale();
+    if (has('prism')) {
+      bfx.prismTokens = Math.min(12, bfx.prismTokens + 12 * s);
+      const got = hostile.absorb(anchorX, anchorY, 64 * U, Math.floor(bfx.prismTokens));
+      bfx.prismTokens -= got.length;
+      for (const g of got) { const a = Math.random() * Math.PI * 2; bolts.push({ x: g.x, y: g.y, vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, life: 2.2, dmg: 40, home: true, c: [200, 140, 255] }); }
+    }
+    if (has('mirror') && gt >= bfx.mirrorAt) {
+      bfx.mirrorAt = gt + 6000;
+      const sh = hostile.takeShots();
+      for (const o of sh.slice(0, 160)) bolts.push({ x: o.x, y: o.y, vx: -o.vx * 1.4, vy: -o.vy * 1.4, life: 3, dmg: 32, home: false, c: [226, 180, 255] });
+      if (sh.length) { bfx.pulses.push({ x: anchorX, y: anchorY, born: gt, c: [190, 120, 255], r: Math.max(width, height) * 0.7 }); playZap(); }
+    }
+    if (has('ricochet')) {
+      for (const r of bfx.seers) {
+        r.x += r.vx * s; r.y += r.vy * s;
+        let wall = false;
+        if (r.x < 16) { r.x = 16; r.vx = Math.abs(r.vx); wall = true; } if (r.x > width - 16) { r.x = width - 16; r.vx = -Math.abs(r.vx); wall = true; }
+        if (r.y < 16) { r.y = 16; r.vy = Math.abs(r.vy); wall = true; } if (r.y > height - 16) { r.y = height - 16; r.vy = -Math.abs(r.vy); wall = true; }
+        if (wall) for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + Math.random(); bolts.push({ x: r.x, y: r.y, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, life: 1.4, dmg: 25, home: false, c: [200, 140, 255] }); }
+        for (const L of foes()) {
+          if (Math.hypot(L.body.position.x - r.x, L.body.position.y - r.y) > L.w * 0.45 + 16) continue;
+          if ((r.hit.get(L) ?? 0) > gt) continue;
+          r.hit.set(L, gt + 350);
+          boonHit(L, 70, r.vx / 380, r.vy / 380, 8);
+        }
+      }
+    }
+    if (has('comet')) {
+      if (speedPx > 450 && gt >= bfx.trailAt) { bfx.trailAt = gt + 30; bfx.trail.push({ x: anchorX, y: anchorY, born: gt }); }
+      bfx.trail = bfx.trail.filter((p) => gt - p.born < 1100);
+      if (gt >= bfx.trailHitAt && bfx.trail.length) {
+        bfx.trailHitAt = gt + 200;
+        for (const L of foes()) if (bfx.trail.some((p) => Math.hypot(L.body.position.x - p.x, L.body.position.y - p.y) < L.w * 0.45 + 22)) boonHit(L, 45);
+      }
+    }
+    if (has('meteor')) {
+      if (speedPx > 1500 && gt >= bfx.meteorAt) { bfx.meteorAt = gt + 1400; bfx.meteors.push({ x: anchorX, y: anchorY, at: gt + 500 }); }
+      for (let i = bfx.meteors.length - 1; i >= 0; i--) {
+        const m = bfx.meteors[i];
+        if (gt < m.at) continue;
+        bfx.meteors.splice(i, 1);
+        boonBlast(m.x, m.y, 170 * U, 260, [255, 150, 40]); shake(); playBoom(2);
+      }
+    }
+    if (has('deadeye')) {
+      bfx.stillMs = speedPx < 70 ? bfx.stillMs + dt : 0;
+      if (bfx.stillMs > 600 && gt >= bfx.deadeyeAt) {
+        let T: Logo | null = null, best = -1;
+        for (const L of foes()) { const d = Math.hypot(L.body.position.x - anchorX, L.body.position.y - anchorY); if (d > 900) continue; const v = L.boss ? 1e9 : L.w * L.tough; if (v > best) { best = v; T = L; } }
+        if (T) {
+          bfx.deadeyeAt = gt + 850;
+          const a = Math.atan2(T.body.position.y - anchorY, T.body.position.x - anchorX), len = Math.hypot(width, height) * 1.2;
+          const x2 = anchorX + Math.cos(a) * len, y2 = anchorY + Math.sin(a) * len;
+          for (const L of foes()) {
+            const cx = L.body.position.x - anchorX, cy = L.body.position.y - anchorY, along = cx * Math.cos(a) + cy * Math.sin(a);
+            if (along < 0) continue;
+            if (Math.abs(cx * Math.sin(a) - cy * Math.cos(a)) < L.w * 0.45 + 13) boonHit(L, 180, Math.cos(a), Math.sin(a), 4);
+          }
+          bfx.beams.push({ x1: anchorX, y1: anchorY, x2, y2, born: gt, c: [120, 255, 200], w: 10 });
+          playZap();
+        }
+      }
+    }
+    if (has('plumb')) {
+      if (!bfx.plumb && gt >= bfx.plumbAt) { bfx.plumbAt = gt + 6000; bfx.plumb = { x: anchorX, y: anchorY, at: gt + 400 }; }
+      const P = bfx.plumb;
+      if (P && gt >= P.at) {
+        bfx.plumb = null;
+        for (const L of foes()) if (Math.abs(L.body.position.x - P.x) < L.w * 0.45 + 23 || Math.abs(L.body.position.y - P.y) < L.w * 0.45 + 23) boonHit(L, 240);
+        bfx.beams.push({ x1: P.x, y1: 0, x2: P.x, y2: height, born: gt, c: [60, 230, 160], w: 46 });
+        bfx.beams.push({ x1: 0, y1: P.y, x2: width, y2: P.y, born: gt, c: [60, 230, 160], w: 46 });
+        playBoom(1);
+      }
+    }
+    if (has('focus') && gt >= bfx.focusAt) {
+      bfx.focusAt = gt + 200;
+      for (const L of foes()) {
+        if (Math.hypot(L.body.position.x - anchorX, L.body.position.y - anchorY) > 120 * U + L.w * 0.45) continue;
+        if (!L.boss) { L.slowUntil = gt + 300; L.slow = 0.45; }
+        boonHit(L, 14);
+      }
+    }
+    bfx.beams = bfx.beams.filter((b) => gt - b.born < 300);
+    bfx.pulses = bfx.pulses.filter((p) => gt - p.born < 600);
+  };
+  const drawBoons = (g: CanvasRenderingContext2D) => {
+    const U = sizeScale();
+    for (const b of bolts) { g.fillStyle = rgba(b.c, 1); g.fillRect(Math.round(b.x - 4), Math.round(b.y - 4), 8, 8); g.fillStyle = '#fff'; g.fillRect(Math.round(b.x - 1), Math.round(b.y - 1), 3, 3); }
+    if (!boons.length) return;
+    if (boons.includes('prism') && !abyss) {
+      g.strokeStyle = 'rgba(200,140,255,0.55)'; g.lineWidth = 2; g.setLineDash([6, 6]); g.lineDashOffset = -gt / 40;
+      g.beginPath(); g.arc(anchorX, anchorY, 64 * U, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+    }
+    if (boons.includes('focus') && !abyss) {
+      g.strokeStyle = 'rgba(60,230,160,0.35)'; g.lineWidth = 2; g.setLineDash([3, 9]); g.lineDashOffset = gt / 30;
+      g.beginPath(); g.arc(anchorX, anchorY, 120 * U, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+    }
+    for (const r of bfx.seers) {
+      g.fillStyle = 'rgba(170,80,255,0.3)'; g.fillRect(Math.round(r.x - 18), Math.round(r.y - 18), 36, 36);
+      g.fillStyle = '#1a0c28'; g.fillRect(Math.round(r.x - 14), Math.round(r.y - 14), 28, 28);
+      g.fillStyle = '#e0c0ff'; g.fillRect(Math.round(r.x - 8), Math.round(r.y - 6), 16, 12);
+      g.fillStyle = '#7a2cff'; g.fillRect(Math.round(r.x - 4), Math.round(r.y - 4), 8, 8);
+    }
+    for (const p of bfx.trail) { const k = 1 - (gt - p.born) / 1100; g.fillStyle = `rgba(255,${120 + 100 * k | 0},40,${(0.7 * k).toFixed(3)})`; const z = Math.round(10 + 14 * k); g.fillRect(Math.round(p.x - z / 2), Math.round(p.y - z / 2), z, z); }
+    for (const m of bfx.meteors) {
+      const k = clamp(1 - (m.at - gt) / 500, 0, 1);
+      g.strokeStyle = 'rgba(255,150,40,0.8)'; g.lineWidth = 2; g.beginPath(); g.arc(m.x, m.y, 170 * U * (1 - 0.6 * k), 0, Math.PI * 2); g.stroke();
+      const mx = m.x - 260 * (1 - k), my = m.y - 420 * (1 - k);
+      g.fillStyle = 'rgba(255,120,30,0.5)'; g.fillRect(Math.round(mx - 30), Math.round(my - 50), 30, 50);
+      g.fillStyle = '#ffb020'; g.fillRect(Math.round(mx - 14), Math.round(my - 14), 28, 28); g.fillStyle = '#fff4c0'; g.fillRect(Math.round(mx - 6), Math.round(my - 6), 12, 12);
+    }
+    if (bfx.plumb) {
+      const P = bfx.plumb, on = Math.floor(gt / 70) % 2 === 0;
+      g.fillStyle = `rgba(60,230,160,${on ? 0.25 : 0.12})`; g.fillRect(Math.round(P.x - 23), 0, 46, height); g.fillRect(0, Math.round(P.y - 23), width, 46);
+    }
+    for (const b of bfx.beams) {
+      const k = 1 - (gt - b.born) / 300;
+      g.strokeStyle = rgba(b.c, 0.5 * k); g.lineWidth = b.w * 2; g.beginPath(); g.moveTo(b.x1, b.y1); g.lineTo(b.x2, b.y2); g.stroke();
+      g.strokeStyle = rgba(WHITE, 0.9 * k); g.lineWidth = Math.max(2, b.w * 0.5); g.beginPath(); g.moveTo(b.x1, b.y1); g.lineTo(b.x2, b.y2); g.stroke();
+    }
+    for (const p of bfx.pulses) { const k = (gt - p.born) / 600; g.strokeStyle = rgba(p.c, 1 - k); g.lineWidth = 6; g.beginPath(); g.arc(p.x, p.y, p.r * k, 0, Math.PI * 2); g.stroke(); }
   };
 
   /* ======================================================= eye turrets (level 5+) */
@@ -2775,9 +3199,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
 
   const tick = (now: number) => {
     raf = 0;
-    if (!open || paused || choosing) return;
+    if (!open || paused || choosing || boonOpen) return;
     const dt = Math.min(now - last, 1000 / 30);
     last = now;
+    // a portal challenge: the main game stays frozen exactly as it was (nothing below runs)
+    if (pmode) { stepPortalMode(dt); raf = requestAnimationFrame(tick); return; }
     if (running) {
       const step = Math.min(dt, 1000 / 60);
       gt += dt;
@@ -2794,6 +3220,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       if (!abyss) stepChests(dt);
       stepEffects();
       stepLaters();
+      stepPortal(dt);
+      stepBoons(dt);
       stepBossAttacks();
       stepEyes(dt);
       stepTurrets(dt);
@@ -2841,6 +3269,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     abyss = null;
     hostile.clear();
     laters = [];
+    endPortalMode(true);
+    portal = null; nextPortalAt = 0; boons = []; bolts = []; bfx = freshFx(); retX = retY = 0;
+    boonOpen = false; if (el.boons) el.boons.hidden = true; updateBoonBar();
     if (el.abyss) el.abyss.hidden = true;
     if (el.banner) el.banner.hidden = true;
     root.classList.remove('is-abyss', 'is-finale');
@@ -2970,7 +3401,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     paused = false;
     el.pause.hidden = true;
     if (enteredFs && !document.fullscreenElement) requestFs();
-    if (!choosing) startLoop();
+    if (!choosing && !boonOpen) startLoop();
   };
 
   const requestFs = () => {
@@ -3051,6 +3482,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         <canvas class="survival__fx survival__fx--low" aria-hidden="true"></canvas>
         <canvas class="survival__fx survival__fx--top" aria-hidden="true"></canvas>
       </div></div>
+      <canvas class="survival__ch" hidden aria-hidden="true"></canvas>
+      <div class="survival__chhud" hidden aria-live="off"><span class="survival__chname"></span><span class="survival__chmain"></span><span class="survival__chsub"></span></div>
+      <div class="survival__chintro" hidden role="status">
+        <p class="survival__chtitle"></p><p class="survival__chgoal"></p><p class="survival__chdesc"></p>
+        <p class="survival__chfine">FAILING COSTS NOTHING · YOUR RUN IS FROZEN UNTIL YOU RETURN</p>
+        <p class="survival__chgo"></p>
+      </div>
+      <div class="survival__veil" aria-hidden="true"></div>
       <div class="survival__xp" aria-hidden="true"><span class="survival__xp-fill"></span></div>
       <div class="survival__hud">
         <div class="survival__left">
@@ -3059,6 +3498,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
           <span class="survival__bestline"><span class="survival__best-label">BEST</span> <span class="survival__best-n">00000</span></span>
           <span class="survival__record" hidden><span class="survival__record-label">WORLD RECORD</span> <span class="survival__record-n">00000</span></span>
           <span class="survival__buffs"><span class="survival__frenzy" hidden></span></span>
+          <span class="survival__boonbar" aria-label="Portal powers"></span>
           <span class="survival__lives" role="img">${[0, 1, 2].map(() => `<span class="survival__heart">${heart}</span>`).join('')}</span>
         </div>
         <div class="survival__boss" hidden>
@@ -3092,6 +3532,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
           <button class="survival__action is-primary survival__take" type="button" hidden>TAKE IT</button>
           <button class="survival__action survival__reroll" type="button">REROLL (1)</button>
           <p class="survival__lvhint">1 · 2 · 3 TO PICK · R TO REROLL</p>
+        </div>
+      </div>
+      <div class="survival__menu survival__levelup survival__boons" hidden>
+        <div class="survival__lvpanel">
+          <p class="survival__title survival__boontitle">PORTAL POWER</p>
+          <p class="survival__lvsub survival__boonsub">CHOOSE ONE</p>
+          <div class="survival__cards survival__booncards" role="group" aria-label="Portal powers"></div>
+          <p class="survival__lvhint">1 · 2 · 3 TO PICK · STAYS FOR THE WHOLE RUN</p>
         </div>
       </div>
       <div class="survival__track" aria-label="Bosses until the super boss">
@@ -3141,6 +3589,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       slots: q('.survival__slots'), take: q('.survival__take'), lvHint: q('.survival__lvhint'), build: q('.survival__build'),
       abyss: q('.survival__abyss'), abyssT: q('.survival__abyss-t'), abyssB: q('.survival__abyss-b'), overTitle: q('.survival__overtitle'), overAbyss: q('.survival__overabyss'),
       record: q('.survival__record'), recordN: q('.survival__record-n'), newRec: q('.survival__newrec'), best: q('.survival__best'), lives: q('.survival__lives'), boss: q('.survival__boss'),
+      ch: q('.survival__ch'), chhud: q('.survival__chhud'), chname: q('.survival__chname'), chmain: q('.survival__chmain'), chsub: q('.survival__chsub'),
+      chintro: q('.survival__chintro'), chtitle: q('.survival__chtitle'), chgoal: q('.survival__chgoal'), chdesc: q('.survival__chdesc'), chgo: q('.survival__chgo'), veil: q('.survival__veil'),
+      boons: q('.survival__boons'), boonsub: q('.survival__boonsub'), booncards: q('.survival__booncards'), boonbar: q('.survival__boonbar'),
       bossName: q('.survival__boss-name'), bossHp: q('.survival__boss-hp'), bossTime: q('.survival__boss-time'),
       bossFill: q('.survival__boss-fill'), bossLabel: q('.survival__boss-label'), track: q('.survival__track'), countWrap: q('.survival__count'), count: q('.survival__count-n'),
       overflow: q('.survival__overflow'), overflowTime: q('.survival__overflow-time'), overflowCount: q('.survival__overflow-count'),
@@ -3191,10 +3642,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         if (d > R) { tx = c.x + (dx / d) * R; ty = c.y + (dy / d) * R; }
         return { dx: tx - x + shoveX * 0.5, dy: ty - y + shoveY * 0.5 };
       }
+      if (pmode) return { dx: 0, dy: 0 };
       let dx = shoveX, dy = shoveY;
       const m = Math.hypot(dx, dy);
       if (m > 90) { dx = (dx / m) * 90; dy = (dy / m) * 90; }
-      return { dx, dy };
+      return { dx: dx + retX * zoom, dy: dy + retY * zoom };
     };
     const local = (cx: number, cy: number) => {
       const p0 = toStage(cx, cy);
@@ -3206,9 +3658,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     resistRef = resistAt;
     // a click anywhere on the stage is the explosion (power-ups and chests work by standing in them)
     root.addEventListener('pointerdown', (e) => {
-      if (!stage.contains(e.target as Node)) return;
+      if (!stage.contains(e.target as Node) && !(pmode && e.target === el.ch)) return;
       clientX = e.clientX; clientY = e.clientY;
-      if (!running || paused || choosing || e.button !== 0) return;
+      if (pmode) { if (e.button === 0 && !paused) portalClick(); return; }
+      if (!running || paused || choosing || boonOpen || e.button !== 0) return;
       const { x, y } = local(e.clientX, e.clientY);
       bang(x, y);
     }, { capture: true });
@@ -3247,6 +3700,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       const b = (e.target as Element).closest<HTMLElement>('.survival__card');
       if (b) choose(Number(b.dataset.i));
     });
+    el.booncards.addEventListener('click', (e) => {
+      const b = (e.target as Element).closest<HTMLElement>('.survival__card');
+      if (b) chooseBoon(Number(b.dataset.i));
+    });
+    el.chintro.addEventListener('pointerdown', () => portalClick());
     el.cards.addEventListener('pointerover', (e) => { if ((e.target as Element).closest('.survival__card') && (e.target as Element) !== (e.relatedTarget as Element | null)?.closest?.('.survival__card')) playCardHover(); });
     el.reroll.addEventListener('click', reroll);
     el.take.addEventListener('click', () => (inv.length >= INV_MAX ? leaveItem() : takeItem()));
@@ -3256,6 +3714,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     });
     window.addEventListener('keydown', (e) => {
       if (!open || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (boonOpen && !paused && /^[1-3]$/.test(e.key)) { e.preventDefault(); chooseBoon(Number(e.key) - 1); return; }
+      if (pmode && !paused && (e.key === ' ' || e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp')) { e.preventDefault(); portalClick(); return; }
       if (choosing && !paused && picks[0] === 'item') {
         const full = inv.length >= INV_MAX;
         if (full && /^[1-5]$/.test(e.key)) { e.preventDefault(); takeItem(Number(e.key) - 1); return; }
@@ -3346,6 +3806,16 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       hand: (ids: UpgradeId[]) => { picks.push('level'); if (!choosing) { choosing = true; cancelAnimationFrame(raf); raf = 0; el.levelup.hidden = false; root.classList.add('is-choosing'); } cards = ids.map((id) => ({ kind: 'upgrade' as const, id, next: lv(levels, id) + 1 })); renderCards(); },
       boss: () => { if (!boss) spawnBoss(); },
       killBoss: () => { if (boss) endBoss(true); },
+      portal: (kind?: ChKind) => { if (plvl < RULES.LATE_LEVEL) plvl = RULES.LATE_LEVEL; nextPortalAt = gt; if (kind) lastPortalKind = CH_KINDS.find((k) => k !== kind && k !== kind) ?? null; spawnPortal(); if (kind && portal) portal.kind = kind; },
+      portalState: () => ({ portal: portal ? { kind: portal.kind, x: portal.x, y: portal.y, hold: portal.hold, age: gt - portal.born } : null, mode: pmode ? { phase: pmode.phase, kind: pmode.kind, won: pmode.won, t: pmode.t, ch: pmode.ch ? { state: pmode.ch.state, hud: pmode.ch.hud() } : null } : null, boonOpen, boons: [...boons], gt }),
+      enter: () => { if (portal) enterPortal(); },
+      chStart: () => { if (pmode?.phase === 'intro') startChallenge(); },
+      chWin: () => { const P = pmode; if (!P?.ch) return; P.ch.state = 'won'; P.won = true; P.phase = 'end'; P.endAt = P.t + 300; },
+      chLose: () => { const P = pmode; if (!P?.ch) return; P.ch.state = 'lost'; P.won = false; P.phase = 'end'; P.endAt = P.t + 300; },
+      boon: (id: BoonId) => { if (!boons.includes(id)) { boons.push(id); if (id === 'ricochet') for (let k = 0; k < 3; k++) bfx.seers.push({ x: anchorX, y: anchorY, vx: 380 * Math.cos(k * 2), vy: 380 * Math.sin(k * 2), hit: new Map() }); updateBoonBar(); } },
+      pickBoon: (i: number) => chooseBoon(i),
+      bolts: () => bolts.length,
+      fingerprint: () => ({ gt: Math.round(gt), score, lives, plvl, xp, logos: logos.map((l) => [Math.round(l.body.position.x), Math.round(l.body.position.y), +l.hp.toFixed(3)]).slice(0, 8), n: logos.length, shots: hostile.count(), boss: boss ? boss.hp : null }),
       sweeps: () => (boss ? hostile.sweeping(boss) : -1),
       superBoss: () => { if (!boss) { bossCount = 4; spawnBoss(); } },
       hole: () => blackHole(width / 2, height / 2),

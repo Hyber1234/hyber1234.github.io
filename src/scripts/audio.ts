@@ -668,3 +668,14 @@ export const playLevelUp = () => seq([523, 659, 784, 1047, 1319, 1568].map((f, i
 export const playPick = () => seq([{ f: 784, t: 0, d: 0.08, type: 'square', vol: 0.08 }, { f: 1175, t: 0.07, d: 0.14, type: 'square', vol: 0.08 }]);
 /** card hover */
 export const playCardHover = () => seq([{ f: 1320, t: 0, d: 0.03, type: 'square', vol: 0.025 }]);
+
+/* ---- portal challenges (survival, level 50+) ---- */
+/** a portal materialises: a rising shimmer */
+export const playPortalOpen = () => seq([0, 1, 2, 3, 4].map((i) => ({ f: 392 * 2 ** (i / 4), t: i * 0.06, d: 0.3, type: 'sine' as OscillatorType, vol: 0.07 })));
+/** stepping through: a deep whoosh down */
+export const playPortalEnter = () => seq([{ f: 880, to: 110, t: 0, d: 0.9, type: 'sawtooth', vol: 0.08 }, { f: 440, to: 55, t: 0.05, d: 0.9, type: 'sine', vol: 0.12 }]);
+/** a challenge cleared: a bright fanfare */
+export const playVictory = () => seq([523, 659, 784, 1047, 784, 1047, 1319, 1568].map((f, i) => ({ f, t: i < 4 ? i * 0.09 : 0.36 + (i - 4) * 0.12, d: i === 7 ? 0.6 : 0.2, type: 'square' as OscillatorType, vol: 0.08 })));
+/** a challenge failed: a soft descending buzz (no main-run penalty) */
+export const playChallengeFail = () => seq([{ f: 330, to: 110, t: 0, d: 0.6, type: 'triangle', vol: 0.12 }, { f: 220, to: 82, t: 0.12, d: 0.6, type: 'square', vol: 0.05 }]);
+export const playJump = () => seq([{ f: 300, to: 620, t: 0, d: 0.1, type: 'square', vol: 0.05 }]);

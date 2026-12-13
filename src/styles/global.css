@@ -1876,3 +1876,34 @@ a.labx-edit { text-decoration: none; }
 @media (max-width: 639px) { .survival__abyss { top: 56px; } .survival__abyss-t { font-size: 16px; } }
 /* the abyss finale: the timer turns violet with it (the background dissolves on the canvas) */
 .survival.is-finale .survival__abyss-label, .survival.is-finale .survival__abyss-t { color: #d8b0ff; text-shadow: 0 0 16px rgb(150 60 255 / 0.85); }
+
+/* ---------- survival: portal challenges (survival.ts + game/portals.ts) ---------- */
+.survival__ch { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 6; image-rendering: pixelated; }
+.survival__ch[hidden] { display: none; }
+.survival__veil { position: absolute; inset: 0; z-index: 7; background: #000; opacity: 0; pointer-events: none; }
+.survival.is-challenge .survival__hud { z-index: 7; }
+.survival.is-challenge .survival__left, .survival.is-challenge .survival__boss, .survival.is-challenge .survival__count,
+.survival.is-challenge .survival__track, .survival.is-challenge .survival__owned, .survival.is-challenge .survival__inv,
+.survival.is-challenge .survival__syns, .survival.is-challenge .survival__xp, .survival.is-challenge .survival__toasts,
+.survival.is-challenge .survival__banner { visibility: hidden; }
+.survival__chhud { position: absolute; left: 50%; top: max(52px, env(safe-area-inset-top)); translate: -50% 0; z-index: 7; display: grid; justify-items: center; gap: 6px; pointer-events: none; text-align: center; font-family: 'Press Start 2P', var(--font-mono); }
+.survival__chhud[hidden] { display: none; }
+.survival__chname { font-size: 10px; color: var(--cc); letter-spacing: 1px; text-shadow: 0 0 10px var(--cc); }
+.survival__chmain { font-size: 22px; color: #fff; text-shadow: 0 2px 0 rgb(0 0 0 / 0.6); }
+.survival__chsub { font-size: 9px; color: rgb(255 255 255 / 0.75); }
+.survival__chhud.is-danger .survival__chmain { color: #ff5a64; animation: sv-blink 0.6s steps(2) infinite; }
+.survival__chintro { position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 7; width: min(92vw, 560px); padding: 26px 26px 22px; display: grid; gap: 14px; text-align: center; cursor: pointer;
+  background: rgb(6 4 10 / 0.88); border: 3px solid var(--cc); box-shadow: 0 0 0 3px rgb(0 0 0 / 0.6), 0 0 40px color-mix(in srgb, var(--cc) 45%, transparent);
+  font-family: 'Press Start 2P', var(--font-mono); animation: sv-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.survival__chintro[hidden] { display: none; }
+.survival__chintro p { margin: 0; }
+.survival__chtitle { font-size: 16px; color: var(--cc); line-height: 1.4; text-shadow: 0 0 12px var(--cc); }
+.survival__chgoal { font-size: 12px; color: #fff; }
+.survival__chdesc { font-family: var(--font-mono); font-size: 13px; line-height: 1.55; color: rgb(255 255 255 / 0.8); }
+.survival__chfine { font-size: 8px; line-height: 1.6; color: rgb(255 255 255 / 0.5); }
+.survival__chgo { font-size: 10px; color: var(--cc); animation: sv-blink 1s steps(2) infinite; }
+.survival__boonbar { display: flex; flex-wrap: wrap; gap: 5px; max-width: 46vw; }
+.survival__boonbar:empty { display: none; }
+.survival__boon { padding: 4px 6px; font-size: 7px; line-height: 1; color: #fff; background: color-mix(in srgb, var(--bc) 30%, rgb(0 0 0 / 0.6)); border: 2px solid var(--bc); }
+.survival__boons .survival__boontitle { color: var(--cc); text-shadow: 0 0 16px var(--cc); }
+.survival__booncard .survival__boonicon { font-size: 34px; line-height: 1; color: var(--rc); text-shadow: 0 0 14px var(--rc); }

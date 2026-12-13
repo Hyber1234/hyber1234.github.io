@@ -45,6 +45,17 @@ export function createHostile() {
       shots = shots.filter((s) => (s.x - x) ** 2 + (s.y - y) ** 2 > r * r);
     },
     count: () => ({ shots: shots.length, lasers: lasers.length, bombs: bombs.length }),
+    /** remove up to `max` shots inside a circle; returns where they were (portal power: Prism) */
+    absorb(x: number, y: number, r: number, max: number) {
+      const out: { x: number; y: number }[] = [];
+      for (let i = shots.length - 1; i >= 0 && out.length < max; i--) {
+        const s = shots[i];
+        if ((s.x - x) ** 2 + (s.y - y) ** 2 <= r * r) { out.push({ x: s.x, y: s.y }); shots.splice(i, 1); }
+      }
+      return out;
+    },
+    /** take every shot off the field (portal power: Mirror) */
+    takeShots() { const out = shots.map((s) => ({ x: s.x, y: s.y, vx: s.vx, vy: s.vy })); shots = []; return out; },
     /** drop every laser (warning or live) and pending bomb fired by `owner` */
     cancel(owner: object) { lasers = lasers.filter((l) => l.owner !== owner); bombs = bombs.filter((b) => b.owner !== owner); },
     /** rotating lasers by `owner` still warning or firing */
