@@ -2,25 +2,25 @@
   {
     "slug": "gang-exposed",
     "title": "gang.exposed",
-    "year": "2025",
+    "year": "2026",
     "status": "published",
     "homeCover": true,
-    "cover": "/media/gang-exposed-cover.webp",
+    "cover": "/media/gang-cover-jmkla.webp",
     "coverFocus": "50% 50%",
     "tags": [
       "Branding",
-      "UI/UX",
-      "Web Design"
+      "Web Design",
+      "Illustration"
     ],
-    "statement": "",
-    "body": "Placeholder copy: describe the brief, the problem and how you approached it. Two or three sentences about the structure, the visual direction and the interactions you designed and built.",
-    "role": "Design & development",
+    "statement": "A community bio link platform",
+    "body": "",
+    "role": "Web Designer, Brand Designer",
     "services": "Branding, UI/UX, Web Design",
     "live": null,
     "display": {
       "hero": "full",
       "heroHeight": "tall",
-      "shade": 30,
+      "shade": 26,
       "showYear": true,
       "showTags": true,
       "showStatement": false,
@@ -39,7 +39,9 @@
         "#f01643",
         "#ee6d87",
         "#f3ced5"
-      ]
+      ],
+      "heroHeightTablet": "short",
+      "heroHeightPhone": "short"
     },
     "seo": {
       "title": "",
@@ -67,7 +69,7 @@
         "showEyebrow": false,
         "heading": "",
         "level": "none",
-        "body": "<p>One or two lines about the piece — what it is and what you were going for.</p>",
+        "body": "<p>One or two lines about the piece — what it is sdddddes</p>",
         "width": "narrow",
         "align": "center",
         "columns": 1,
@@ -178,9 +180,32 @@
         "caption": "",
         "zoom": true,
         "parallax": false
+      },
+      {
+        "id": "bzkoz89edd",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "text",
+        "eyebrow": "",
+        "showEyebrow": true,
+        "heading": "A heading for this sectionjbvkjhgkjhgkjhgkjhgkjhgkjhgkjhgkjhg",
+        "level": "h2",
+        "body": "<p>Write about the problem, the approach and kjghffjygjhghjgkhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh;ljkjhkjhgkjhfhgfdgtfshgdfjhgfjhgfjhgfjhgfhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh</p>",
+        "width": "narrow",
+        "align": "left",
+        "columns": 1,
+        "size": "body"
       }
     ],
-    "updated": "2026-12-11T13:33:24.308Z",
+    "updated": "2026-12-13T00:34:55.611Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
@@ -832,7 +857,7 @@
         "stack": true
       }
     ],
-    "updated": "2026-12-12T21:55:01.503Z",
+    "updated": "2026-12-12T22:17:51.795Z",
     "logo": "/media/cs2dle-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
