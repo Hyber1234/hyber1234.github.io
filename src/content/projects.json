@@ -76,49 +76,6 @@
         "size": "large"
       },
       {
-        "id": "b8q7zba88x",
-        "common": {
-          "name": "Hero shot",
-          "anchor": "",
-          "bg": "none",
-          "above": "m",
-          "below": "m",
-          "entrance": "fade",
-          "show": "all",
-          "hidden": false
-        },
-        "type": "image",
-        "src": "",
-        "alt": "",
-        "width": "full",
-        "aspect": "16:9",
-        "focus": "50% 50%",
-        "caption": "",
-        "zoom": true,
-        "parallax": false
-      },
-      {
-        "id": "b8q7zbahl6",
-        "common": {
-          "name": "Mosaic",
-          "anchor": "",
-          "bg": "none",
-          "above": "m",
-          "below": "m",
-          "entrance": "fade",
-          "show": "all",
-          "hidden": false
-        },
-        "type": "gallery",
-        "images": [],
-        "layout": "justified",
-        "columns": 3,
-        "phoneColumns": 2,
-        "gap": "normal",
-        "lightbox": true,
-        "rowHeight": "m"
-      },
-      {
         "id": "b8q7zb19ks",
         "common": {
           "name": "Divider",
@@ -135,6 +92,28 @@
         "divider": "lines",
         "dividerWidth": "content",
         "phoneSmaller": true
+      },
+      {
+        "id": "b4ohcvtzdr",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "gif",
+        "src": "/media/2026-11-03-22-42-08-vbr0u.mp4",
+        "poster": "",
+        "playback": "view",
+        "speed": 1,
+        "frame": "rounded",
+        "caption": "",
+        "aspect": "true",
+        "full": true
       },
       {
         "id": "b8q7zbom7e",
@@ -205,7 +184,7 @@
         "size": "body"
       }
     ],
-    "updated": "2026-12-13T00:34:55.611Z",
+    "updated": "2026-12-13T00:52:29.327Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
