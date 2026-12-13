@@ -1031,14 +1031,14 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 .pp-body-copy { margin: 0; font-size: 16px; line-height: 1.6; color: var(--muted); max-width: 60ch; }
 .pp-facts { flex: 0 1 360px; margin: 0; align-self: flex-start; }
 .pp-facts { margin-left: auto; }
-/* wide screens: the role sits on the same line as the overview title (statement) */
+/* wide screens: the role sits on the same line as the "Overview" label */
 @media (min-width: 900px) {
   .pp-overview { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 64px; row-gap: 20px; align-items: start; }
   .pp-overview__lead { display: contents; }
   .pp-overview__lead > * { grid-column: 1; }
-  .pp-overview .pp-facts { grid-column: 2; grid-row: 2 / span 2; margin: 0; max-width: 360px;
-    /* centre the first pill on the title's first line */
-    margin-top: calc((clamp(26px, 2.8vw, 44px) * 1.08 - 2.2em - 1px) / 2); font-size: 14px; }
+  .pp-overview .pp-facts { grid-column: 2; grid-row: 1 / span 3; margin: 0; max-width: 360px; font-size: 14px;
+    /* centre the first pill on the "Overview" label's line (12px Poppins, normal line height) */
+    margin-top: calc((12px * 1.5 - 2.2em - 1px) / 2); }
   .pp-overview .pp-facts > div:first-child { padding-top: 0; border-top: 0; }
 }
 /* label and value stay together as one unit, on the right edge of the overview */
