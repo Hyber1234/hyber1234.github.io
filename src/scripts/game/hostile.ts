@@ -21,8 +21,10 @@ type Laser = {
   x: number; y: number; a: number; len: number; w: number; warn: number; dur: number; age: number; spin: number; c: RGB;
   /** aimed lasers keep tracking the target until `lock` seconds before firing */
   track: boolean; lock: number; follow?: () => { x: number; y: number } | null;
+  /** who fired it: `cancel(owner)` removes its telegraphs and beams (a dead boss never fires) */
+  owner?: object;
 };
-type Bomb = { x: number; y: number; r: number; warn: number; age: number; c: RGB };
+type Bomb = { x: number; y: number; r: number; warn: number; age: number; c: RGB; owner?: object };
 type Flash = { x: number; y: number; r: number; age: number; c: RGB };
 
 const MAX_SHOTS = 1600;
@@ -43,6 +45,10 @@ export function createHostile() {
       shots = shots.filter((s) => (s.x - x) ** 2 + (s.y - y) ** 2 > r * r);
     },
     count: () => ({ shots: shots.length, lasers: lasers.length, bombs: bombs.length }),
+    /** drop every laser (warning or live) and pending bomb fired by `owner` */
+    cancel(owner: object) { lasers = lasers.filter((l) => l.owner !== owner); bombs = bombs.filter((b) => b.owner !== owner); },
+    /** rotating lasers by `owner` still warning or firing */
+    sweeping: (owner: object) => lasers.reduce((n, l) => n + (l.owner === owner && l.spin ? 1 : 0), 0),
     /* ---------------------------------------------------------------- spawners */
     shot(x: number, y: number, a: number, speed: number, o: Partial<Shot> = {}) {
       if (shots.length >= MAX_SHOTS) return;
@@ -62,8 +68,8 @@ export function createHostile() {
     laser(l: Partial<Laser> & { x: number; y: number; a: number }) {
       lasers.push({ len: 3000, w: 14, warn: 0.9, dur: 0.45, age: 0, spin: 0, c: RED, track: false, lock: 0.3, ...l });
     },
-    bomb(x: number, y: number, r: number, warn = 1.1, c: RGB = ORANGE) {
-      bombs.push({ x, y, r, warn, age: 0, c });
+    bomb(x: number, y: number, r: number, warn = 1.1, c: RGB = ORANGE, owner?: object) {
+      bombs.push({ x, y, r, warn, age: 0, c, owner });
     },
     /* ---------------------------------------------------------------- step: returns true when the cursor was hit */
     step(dt: number, x: number, y: number, hitR = 5): boolean {

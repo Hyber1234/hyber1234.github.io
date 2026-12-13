@@ -264,6 +264,19 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   let eyelings: Eyeling[] = [];
   let nextEyelingAt = 0;
   let hurtUntil = 0, lateAnnounced = false, nextEyeAt = 0, god = false; // god: dev-only test switch
+  /** game-clock timers: they freeze with the game (pause, level-up, portal challenges) and an
+      owner can be cancelled as a whole (a defeated boss leaves nothing behind) */
+  type Later = { at: number; f: () => void; owner?: object; run: number };
+  let laters: Later[] = [];
+  const after = (ms: number, f: () => void, owner?: object) => { laters.push({ at: gt + ms, f, owner, run }); };
+  const cancelLater = (owner: object) => { laters = laters.filter((l) => l.owner !== owner); };
+  const stepLaters = () => {
+    if (!laters.length) return;
+    const due = laters.filter((l) => l.at <= gt);
+    if (!due.length) return;
+    laters = laters.filter((l) => l.at > gt);
+    for (const l of due) if (l.run === run && running) l.f();
+  };
   type BossAtk = { at: number; n: number };
   let bossAtk: BossAtk = { at: 0, n: 0 };
   type Abyss = {
@@ -449,6 +462,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
 
   const removeLogo = (l: Logo) => {
+    hostile.cancel(l); // its laser telegraphs die with it
     if (l === warden) { warden = null; root.classList.remove('is-warded'); nextWardenAt = gt + RULES.WARDEN_EVERY; }
     byBody.delete(l.body.id);
     Composite.remove(engine.world, l.body);
@@ -876,6 +890,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (sup) l.el.classList.add('is-super');
     const max = Math.round((28 + (bossCount - 1) * 10) * 1.5 * (sup ? 2.5 : 1) * (1 + 0.08 * (plvl - 1)));
     boss = { logo: l, hp: max, max, end: gt + (sup ? 60000 : RULES.BOSS_TIME), index: bossCount, lastFlash: 0, lastTick: -1, super: sup };
+    // eyes that were still opening would become a new turret mid-fight: they fizzle instead
+    for (const e of eyelings) if (!e.flyAt) burst(e.x, e.y, 40, RED, 10);
+    eyelings = eyelings.filter((e) => e.flyAt);
     nextBossAt = bossThreshold(bossCount + 1);
     playBossSpawn();
     toast(sup ? 'SUPER BOSS · KILL THE MINIONS' : `BOSS ${bossCount} INCOMING`, 'is-boss');
@@ -898,6 +915,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const b = boss;
     if (!b) return;
     boss = null; // free first: no second resolution from the same event
+    // everything it was still preparing dies with it: queued attacks, laser telegraphs, beams, bombs
+    cancelLater(b); hostile.cancel(b); bossAtk = { at: 0, n: bossAtk.n };
     el.boss.hidden = true;
     const { x, y } = b.logo.body.position;
     removeLogo(b.logo);
@@ -909,7 +928,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       playBossDown();
       addScore(100 + b.index * 50, x, y, true);
       toast('BOSS DEFEATED', 'is-good');
-      { const id = run; window.setTimeout(() => { if (id === run && running && !over) spawnChest(x, y, true); }, 600); } // every boss drops a chest (with a rarer item and an upgrade)
+      after(600, () => { if (!over) spawnChest(x, y, true); }); // every boss drops a chest (with a rarer item and an upgrade)
       // defeating a boss eradicates every enemy, and each one pays its points
       if (!quiet) purge(true);
     } else if (!quiet) {
@@ -1851,7 +1870,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const toP = Math.atan2(anchorY - y, anchorX - x);
     // which attacks this boss knows: the first boss only rings, later ones mix all three
     const kinds = b.index <= 1 && !b.super ? ['ring'] : b.index === 2 && !b.super ? ['ring', 'bombs'] : ['ring', 'bombs', 'sweep'];
-    const seq = b.super || tier >= 6 ? [kinds[bossAtk.n % kinds.length], kinds[(bossAtk.n + 1) % kinds.length]] : [kinds[bossAtk.n % kinds.length]];
+    let seq = b.super || tier >= 6 ? [kinds[bossAtk.n % kinds.length], kinds[(bossAtk.n + 1) % kinds.length]] : [kinds[bossAtk.n % kinds.length]];
+    // one rotating laser at a time: never two in one combo, never while the last one still sweeps
+    if (hostile.sweeping(b)) seq = seq.filter((k) => k !== 'sweep');
+    seq = seq.filter((k, i) => k !== 'sweep' || seq.indexOf('sweep') === i);
+    if (!seq.length) seq = ['ring'];
     bossAtk.n++;
     const sp = Math.min(290, 140 + 12 * tier);
     seq.forEach((kind, k) => {
@@ -1864,28 +1887,28 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
           const n = Math.min(36, 10 + Math.round(2 * tier));
           const gapAt = Math.floor(Math.random() * n);
           hostile.ring(bx, by, n, sp, Math.random(), { r: 5, c: H_RED }, gapAt, 3);
-          if (b.super || tier >= 4) { const id2 = run; window.setTimeout(() => { if (id2 === run && boss === b && running) hostile.ring(b.logo.body.position.x, b.logo.body.position.y, n, sp * 0.85, Math.PI / n + Math.random() * 0.2, { r: 5, c: H_PINK }, (gapAt + 5) % n, 3); }, 420); }
+          if (b.super || tier >= 4) after(420, () => { if (boss === b) hostile.ring(b.logo.body.position.x, b.logo.body.position.y, n, sp * 0.85, Math.PI / n + Math.random() * 0.2, { r: 5, c: H_PINK }, (gapAt + 5) % n, 3); }, b);
         } else if (kind === 'bombs') {
           const n = Math.min(7, 2 + Math.floor(tier / 2));
           const warn = Math.max(0.8, 1.25 - 0.04 * tier);
-          hostile.bomb(anchorX, anchorY, 70, warn);
+          hostile.bomb(anchorX, anchorY, 70, warn, undefined, b);
           for (let i = 1; i < n; i++) {
             const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 180;
-            hostile.bomb(clamp(anchorX + Math.cos(a) * d, 40, width - 40), clamp(anchorY + Math.sin(a) * d, 90, height - 40), 64, warn + i * 0.08);
+            hostile.bomb(clamp(anchorX + Math.cos(a) * d, 40, width - 40), clamp(anchorY + Math.sin(a) * d, 90, height - 40), 64, warn + i * 0.08, undefined, b);
           }
         } else {
           // sweeping lasers: the whole swept wedge is shaded during the warning; step out of it
-          const beams = b.super || tier >= 7 ? 2 : 1;
-          for (let i = 0; i < beams; i++) {
-            const dir = (bossAtk.n + i) % 2 ? 1 : -1;
-            const spin = dir * Math.min(1.6, 0.9 + 0.06 * tier);
-            hostile.laser({ x: bx, y: by, a: toP - dir * 0.95 + i * Math.PI, spin, warn: Math.max(0.85, 1.2 - 0.03 * tier), dur: 1.5, w: 16, c: H_RED, follow: () => (boss === b ? b.logo.body.position : null) });
-          }
+          // exactly one rotating beam per boss; a second waits until the first has fully finished
+          if (hostile.sweeping(b)) return;
+          const dir = bossAtk.n % 2 ? 1 : -1;
+          const spin = dir * Math.min(1.6, 0.9 + 0.06 * tier);
+          hostile.laser({ x: bx, y: by, a: toP - dir * 0.95, spin, warn: Math.max(0.85, 1.2 - 0.03 * tier), dur: 1.5, w: 16, c: H_RED, owner: b, follow: () => (boss === b ? b.logo.body.position : null) });
         }
       };
-      if (delay) window.setTimeout(go, delay); else go();
+      if (delay) after(delay, go, b); else go();
     });
-    bossAtk.at = gt + Math.max(1500, 3300 - 140 * tier) + (seq.length - 1) * 900;
+    // cooldown: a sweep (warning + 1.5 s beam) always finishes before the next combo begins
+    bossAtk.at = gt + Math.max(seq.includes('sweep') ? 3000 : 1500, 3300 - 140 * tier) + (seq.length - 1) * 900;
   };
 
   /* ======================================================= eye turrets (level 5+) */
@@ -1972,7 +1995,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const s = dt / 1000;
     if (plvl >= RULES.EYE_LEVEL) {
       if (!nextEyelingAt) nextEyelingAt = gt + 6000;
-      if (gt >= nextEyelingAt) {
+      if (gt >= nextEyelingAt && !boss) { // no new eye turrets during any boss encounter
         spawnEyeling();
         nextEyelingAt = gt + Math.max(8000, 24000 - 300 * L1()) * (0.8 + Math.random() * 0.4) * (boss ? 1.6 : 1);
       }
@@ -2033,7 +2056,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       t.atkAt = gt + every;
     }
     if (t.tier >= 5 && gt >= t.laserAt) {
-      hostile.laser({ x, y, a: Math.atan2(anchorY - y, anchorX - x), track: true, lock: 0.35, warn: 1.0, dur: 0.45, w: t.tier === 10 ? 20 : 14, c: H_RED, follow: () => (byBody.has(l.body.id) ? l.body.position : null) });
+      hostile.laser({ x, y, a: Math.atan2(anchorY - y, anchorX - x), track: true, lock: 0.35, warn: 1.0, dur: 0.45, w: t.tier === 10 ? 20 : 14, c: H_RED, owner: l, follow: () => (byBody.has(l.body.id) ? l.body.position : null) });
       t.laserAt = gt + (t.tier === 10 ? 3800 : 4600);
     }
     // the final form breeds: an eye crawls out of the cavity every few seconds
@@ -2171,7 +2194,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         o.lid = Math.max(0, o.lid - s * 5);
         if (gt >= o.atkAt) {
           const warn = Math.max(0.75, 1.05 - 0.004 * L50());
-          hostile.laser({ x, y, a: Math.atan2(anchorY - y, anchorX - x), track: true, lock: 0.35, warn, dur: 0.4, w: 15, c: H_RED, follow: () => (byBody.has(l.body.id) ? l.body.position : null) });
+          hostile.laser({ x, y, a: Math.atan2(anchorY - y, anchorX - x), track: true, lock: 0.35, warn, dur: 0.4, w: 15, c: H_RED, owner: l, follow: () => (byBody.has(l.body.id) ? l.body.position : null) });
           o.charge = warn;
           o.atkAt = gt + Math.max(2600, 4300 - 25 * L50());
         }
@@ -2272,7 +2295,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const maw = P(A.eld.mawBottom.x, A.eld.mawBottom.y);
     const toP = Math.atan2(anchorY - eye.y, anchorX - eye.x);
     const id = run;
-    const later = (ms: number, f: () => void) => window.setTimeout(() => { if (id === run && abyss === A && running) f(); }, ms);
+    const later = (ms: number, f: () => void) => after(ms, () => { if (id === run && abyss === A) f(); }, A);
     const pool = layer === 0 ? ['spiral', 'lasers', 'inward', 'giant', 'rings', 'bombs', 'aimed', 'cross'] : layer === 1 ? ['inward', 'lasers', 'bombs', 'aimed', 'rings'] : ['bombs', 'lasers', 'inward', 'spiral'];
     const kind = pool[Math.floor(Math.random() * Math.min(pool.length, 3 + Math.floor(T / 20)))];
     const sp = Math.min(300, 150 + 18 * I);
@@ -2770,6 +2793,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       arsenal.step(dt / 1000);
       if (!abyss) stepChests(dt);
       stepEffects();
+      stepLaters();
       stepBossAttacks();
       stepEyes(dt);
       stepTurrets(dt);
@@ -2816,6 +2840,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     turret = null;
     abyss = null;
     hostile.clear();
+    laters = [];
     if (el.abyss) el.abyss.hidden = true;
     if (el.banner) el.banner.hidden = true;
     root.classList.remove('is-abyss', 'is-finale');
@@ -3320,6 +3345,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       bossAtk: () => ({ ...bossAtk }),
       hand: (ids: UpgradeId[]) => { picks.push('level'); if (!choosing) { choosing = true; cancelAnimationFrame(raf); raf = 0; el.levelup.hidden = false; root.classList.add('is-choosing'); } cards = ids.map((id) => ({ kind: 'upgrade' as const, id, next: lv(levels, id) + 1 })); renderCards(); },
       boss: () => { if (!boss) spawnBoss(); },
+      killBoss: () => { if (boss) endBoss(true); },
+      sweeps: () => (boss ? hostile.sweeping(boss) : -1),
       superBoss: () => { if (!boss) { bossCount = 4; spawnBoss(); } },
       hole: () => blackHole(width / 2, height / 2),
       score: (n: number) => { score += n; },
