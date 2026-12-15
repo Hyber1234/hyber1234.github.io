@@ -1,11 +1,11 @@
 {
-  "updated": "2026-12-15T16:31:37.874Z",
+  "updated": "2026-12-15T16:38:34.221Z",
   "items": [
     {
       "id": "jw8ihe0",
       "kind": "video",
-      "x": -1226,
-      "y": -420,
+      "x": -1971,
+      "y": -532,
       "w": 275,
       "h": 275,
       "src": "/media/lab/logo-v9-b-smooth-jw8ihe0.mp4",
@@ -15,8 +15,8 @@
     {
       "id": "pkwm1ue",
       "kind": "text",
-      "x": -1201,
-      "y": -492,
+      "x": -1970,
+      "y": -574,
       "w": 360,
       "h": 32,
       "text": "Logo Animation",
@@ -29,8 +29,8 @@
     {
       "id": "ahbps2z",
       "kind": "image",
-      "x": -1569,
-      "y": -413,
+      "x": -1970,
+      "y": -938,
       "w": 271,
       "h": 271,
       "src": "/media/lab/image-ahbps2z.webp",
@@ -41,11 +41,11 @@
     {
       "id": "wx6herk",
       "kind": "text",
-      "x": -1559,
-      "y": -500,
-      "w": 360,
+      "x": -1974,
+      "y": -978,
+      "w": 289,
       "h": 32,
-      "text": "Profile Picture Version",
+      "text": "Profile Picture ",
       "size": 28,
       "weight": 600,
       "font": "display",
@@ -74,7 +74,7 @@
       "size": 230,
       "weight": 600,
       "font": "display",
-      "color": "#46f08c",
+      "color": "#bdf7ff",
       "align": "left"
     },
     {
@@ -82,13 +82,13 @@
       "kind": "text",
       "x": 2,
       "y": 393,
-      "w": 1280,
+      "w": 1366,
       "h": 92,
-      "text": "Whatever doesn't make make the final portfolio or isn't worthy of a dedicated project goes here, have a look around and have fun :)",
+      "text": "Welcome to the lab! Whatever doesn't make make the final portfolio or isn't worthy of a dedicated project ends up here, have a look around and have fun :)",
       "size": 40,
       "weight": 400,
       "font": "ui",
-      "color": "#a6d9bb",
+      "color": "#a3f4ff",
       "align": "left"
     }
   ]
