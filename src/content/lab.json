@@ -1,6 +1,17 @@
 {
-  "updated": "2026-12-15T16:41:51.112Z",
+  "updated": "2026-12-15T17:01:04.485Z",
   "items": [
+    {
+      "id": "aqzh29j",
+      "kind": "frame",
+      "x": -2070,
+      "y": -1050,
+      "w": 508,
+      "h": 877,
+      "name": "Main Logo",
+      "fill": "#ffffff08",
+      "radius": 28
+    },
     {
       "id": "jw8ihe0",
       "kind": "video",
