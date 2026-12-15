@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-15T16:38:34.221Z",
+  "updated": "2026-12-15T16:41:51.112Z",
   "items": [
     {
       "id": "jw8ihe0",
@@ -55,10 +55,10 @@
     {
       "id": "ye8e9mp",
       "kind": "video",
-      "x": -548,
-      "y": 68,
-      "w": 545,
-      "h": 545,
+      "x": -614,
+      "y": 25,
+      "w": 613,
+      "h": 613,
       "src": "/media/lab/prismatic-symbol-loop-transparent-ujtsgc9.webm",
       "poster": "/media/lab/prismatic-symbol-loop-transparent-ujtsgc9-poster.webp",
       "radius": 16
