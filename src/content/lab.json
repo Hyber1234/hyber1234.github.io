@@ -1,17 +1,6 @@
 {
-  "updated": "2026-12-15T16:30:35.911Z",
+  "updated": "2026-12-15T16:31:37.874Z",
   "items": [
-    {
-      "id": "fp1mp7y",
-      "kind": "frame",
-      "x": -638,
-      "y": 69,
-      "w": 1885,
-      "h": 775,
-      "name": "Section 1",
-      "fill": "#ffffff08",
-      "radius": 28
-    },
     {
       "id": "jw8ihe0",
       "kind": "video",
@@ -50,31 +39,6 @@
       "radius": 16
     },
     {
-      "id": "ujtsgc9",
-      "kind": "video",
-      "x": -584,
-      "y": 210,
-      "w": 545,
-      "h": 545,
-      "src": "/media/lab/prismatic-symbol-loop-transparent-ujtsgc9.webm",
-      "poster": "/media/lab/prismatic-symbol-loop-transparent-ujtsgc9-poster.webp",
-      "radius": 16
-    },
-    {
-      "id": "2yy8q8c",
-      "kind": "text",
-      "x": -41,
-      "y": 277,
-      "w": 1145,
-      "h": 264,
-      "text": "The Lab",
-      "size": 230,
-      "weight": 600,
-      "font": "display",
-      "color": "#46f08c",
-      "align": "left"
-    },
-    {
       "id": "wx6herk",
       "kind": "text",
       "x": -1559,
@@ -89,10 +53,35 @@
       "align": "left"
     },
     {
-      "id": "tremre9",
+      "id": "ye8e9mp",
+      "kind": "video",
+      "x": -548,
+      "y": 68,
+      "w": 545,
+      "h": 545,
+      "src": "/media/lab/prismatic-symbol-loop-transparent-ujtsgc9.webm",
+      "poster": "/media/lab/prismatic-symbol-loop-transparent-ujtsgc9-poster.webp",
+      "radius": 16
+    },
+    {
+      "id": "8aizib8",
       "kind": "text",
-      "x": -34,
-      "y": 535,
+      "x": -5,
+      "y": 135,
+      "w": 1145,
+      "h": 264,
+      "text": "The Lab",
+      "size": 230,
+      "weight": 600,
+      "font": "display",
+      "color": "#46f08c",
+      "align": "left"
+    },
+    {
+      "id": "t9m8voj",
+      "kind": "text",
+      "x": 2,
+      "y": 393,
       "w": 1280,
       "h": 92,
       "text": "Whatever doesn't make make the final portfolio or isn't worthy of a dedicated project goes here, have a look around and have fun :)",
