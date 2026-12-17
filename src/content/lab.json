@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-16T00:35:32.806Z",
+  "updated": "2026-12-17T22:03:29.864Z",
   "items": [
     {
       "id": "xcno6yb",
@@ -16,8 +16,8 @@
     {
       "id": "aqzh29j",
       "kind": "frame",
-      "x": -2070,
-      "y": -1050,
+      "x": -2455,
+      "y": -1149,
       "w": 508,
       "h": 877,
       "name": "Main Logo",
@@ -27,8 +27,8 @@
     {
       "id": "jw8ihe0",
       "kind": "video",
-      "x": -1971,
-      "y": -532,
+      "x": -2356,
+      "y": -631,
       "w": 275,
       "h": 275,
       "src": "/media/lab/logo-v9-b-smooth-jw8ihe0.mp4",
@@ -38,8 +38,8 @@
     {
       "id": "pkwm1ue",
       "kind": "text",
-      "x": -1970,
-      "y": -574,
+      "x": -2355,
+      "y": -673,
       "w": 360,
       "h": 32,
       "text": "Logo Animation",
@@ -52,8 +52,8 @@
     {
       "id": "ahbps2z",
       "kind": "image",
-      "x": -1970,
-      "y": -938,
+      "x": -2355,
+      "y": -1037,
       "w": 271,
       "h": 271,
       "src": "/media/lab/image-ahbps2z.webp",
@@ -64,8 +64,8 @@
     {
       "id": "wx6herk",
       "kind": "text",
-      "x": -1974,
-      "y": -978,
+      "x": -2359,
+      "y": -1077,
       "w": 289,
       "h": 32,
       "text": "Profile Picture ",
@@ -112,6 +112,20 @@
       "weight": 400,
       "font": "ui",
       "color": "#a3f4ff",
+      "align": "left"
+    },
+    {
+      "id": "s2ga73k",
+      "kind": "text",
+      "x": -492,
+      "y": -1224,
+      "w": 360,
+      "h": 32,
+      "text": "Text",
+      "size": 28,
+      "weight": 600,
+      "font": "ui",
+      "color": "#f2f2f0",
       "align": "left"
     }
   ]
