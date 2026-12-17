@@ -1301,13 +1301,24 @@ html.survival-open, html.survival-open body { overflow: hidden; overscroll-behav
 .survival__count { font-size: 10px; color: var(--muted); margin-right: 6px; white-space: nowrap; }
 .survival__count.is-warn { color: #ff5a63; }
 .survival__btn {
-  pointer-events: auto; display: grid; place-items: center;
-  width: 36px; height: 36px; padding: 0;
-  border: 1px solid #ffffff40; border-radius: 10px;
-  background: rgb(10 10 10 / 0.6); color: var(--muted); cursor: pointer;
-  transition: color 0.2s, border-color 0.2s;
+  pointer-events: auto; position: relative; isolation: isolate;
+  --frame: rgb(255 255 255 / 0.32); --face: rgb(10 10 10 / 0.85);
+  display: grid; place-items: center; width: 44px; height: 40px; padding: 0;
+  border: 0; border-radius: 0; background: transparent; color: #fff; cursor: pointer;
+  transition: color 0.2s, filter 0.25s;
 }
-.survival__btn:hover { color: #fff; border-color: #ffffff80; }
+/* pixel frame like the card game's buttons: notched corners, its own layer */
+.survival__btn::after {
+  content: ''; position: absolute; inset: 0; z-index: -2; background: var(--frame); transition: background-color 0.2s;
+  clip-path: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
+}
+.survival__btn::before { content: ''; position: absolute; inset: 2px; z-index: -1; background: var(--face); transition: background-color 0.2s; }
+.survival__btn .px-btn, .survival__btn .card-px.px-btn { width: 24px; height: 24px; } /* 2 px per icon pixel: crisp */
+.survival__btn .px-btn .px-a { fill: currentColor; }
+.survival__btn:hover, .survival__btn:focus-visible { color: #50ecff; --frame: #50ecff; --face: rgb(4 28 33 / 0.92); filter: drop-shadow(0 0 6px rgb(80 236 255 / 0.55)); }
+.survival__exit:hover, .survival__exit:focus-visible { color: #ff5a64; --frame: #ff5a64; --face: rgb(33 6 8 / 0.92); filter: drop-shadow(0 0 6px rgb(255 90 100 / 0.55)); }
+.survival__mute.is-muted { color: #ff5a64; --frame: rgb(255 90 100 / 0.6); }
+.survival__count { font-family: 'Press Start 2P', var(--font-mono); }
 .survival__mute > span { grid-area: 1 / 1; display: grid; }
 .survival__mute .playground__mute-off, .survival__mute.is-muted .playground__mute-on { display: none; }
 .survival__mute.is-muted .playground__mute-off { display: grid; }

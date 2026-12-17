@@ -7,6 +7,7 @@
  * Pixel style: squares only, no smoothing, two-tone colours.
  */
 import { drawBullet, drawLaser, type BulletKind } from './bullets';
+import { playEnemyShot, playLaserWarn, playLaserFire } from './sfx8';
 type RGB = [number, number, number];
 const col = (c: RGB, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
 
@@ -70,6 +71,7 @@ export function createHostile() {
     /* ---------------------------------------------------------------- spawners */
     shot(x: number, y: number, a: number, speed: number, o: Partial<Shot> = {}) {
       if (shots.length >= MAX_SHOTS) return;
+      playEnemyShot(o.sk ?? 'orb');
       shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 5, c: RED, life: 12, ax: 0, ay: 0, curl: 0, sk: 'orb', ph: Math.random(), ...o });
     },
     /** n projectiles in a circle (offset turns the pattern; gap leaves a hole of `gap` shots) */
@@ -85,6 +87,7 @@ export function createHostile() {
     },
     laser(l: Partial<Laser> & { x: number; y: number; a: number }) {
       lasers.push({ len: 3000, w: 14, warn: 0.9, dur: 0.45, age: 0, spin: 0, c: RED, track: false, lock: 0.3, ...l });
+      playLaserWarn();
     },
     bomb(x: number, y: number, r: number, warn = 1.1, c: RGB = ORANGE, owner?: object) {
       bombs.push({ x, y, r, warn, age: 0, c, owner });
@@ -105,6 +108,7 @@ export function createHostile() {
       }
       for (let i = lasers.length - 1; i >= 0; i--) {
         const l = lasers[i];
+        if (l.age < l.warn && l.age + dt >= l.warn) playLaserFire(l.dur);
         l.age += dt;
         if (l.follow) { const p = l.follow(); if (p) { l.x = p.x; l.y = p.y; } }
         // aimed: keep tracking the cursor through the warning, lock just before it fires

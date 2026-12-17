@@ -28,6 +28,7 @@ import {
 } from './game/sfx8';
 import { getKnobs } from './perf';
 import { createMusic } from './game/music';
+import { pixelize } from './game/pixelize';
 import { setCursorResist } from './cursor';
 import { gameRecord, personalBest } from './record';
 import { createArsenal, type Target as ArsTarget } from './game/arsenal';
@@ -135,6 +136,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const tpl = card.querySelector<HTMLTemplateElement>('.survival-icons');
   const icon = (name: string) => tpl?.content.querySelector(`[data-icon="${name}"]`)?.innerHTML ?? '';
   const muteIcons = card.querySelector('.playground__mute')?.innerHTML ?? '';
+  /** 12×12 pixel icons for the HUD buttons, drawn like the card game's (crisp squares) */
+  const PX: Record<string, string[]> = {
+    pause: ['............', '............', '..aaa..aaa..', '..aaa..aaa..', '..aaa..aaa..', '..aaa..aaa..', '..aaa..aaa..', '..aaa..aaa..', '..aaa..aaa..', '..aaa..aaa..', '............', '............'],
+    close: ['............', '.aa......aa.', '.aaa....aaa.', '..aaa..aaa..', '...aaaaaa...', '....aaaa....', '....aaaa....', '...aaaaaa...', '..aaa..aaa..', '.aaa....aaa.', '.aa......aa.', '............'],
+  };
+  const pxIcon = (name: string) => `<svg class="card-px px-btn" viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><g class="px-a">${PX[name].flatMap((row, y) => [...row].map((ch, x) => (ch === 'a' ? `<rect x="${x}" y="${y}" width="1" height="1"/>` : ''))).join('')}</g></svg>`;
   // presses on the button must not reach the card game underneath
   for (const type of ['pointerdown', 'mousedown', 'touchstart'] as const) {
     trigger.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
@@ -2126,6 +2133,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const c = el.ch as HTMLCanvasElement;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     chCtx = c.getContext('2d')!;
+    pixelize(chCtx);
     chCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     chCtx.imageSmoothingEnabled = false;
   };
@@ -3502,14 +3510,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     raf = 0;
     renderBuild();
     el.pause.hidden = false;
-    music.duck(0.35);
   };
   const resume = () => {
     if (!open || !paused) return;
     if (document.hidden) return;
     paused = false;
     el.pause.hidden = true;
-    music.duck(1);
     if (enteredFs && !document.fullscreenElement) requestFs();
     if (!choosing && !boonOpen) startLoop();
   };
@@ -3623,8 +3629,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         <div class="survival__right">
           <span class="survival__count"><span class="survival__count-label">LOGOS</span> <span class="survival__count-n">0/50</span></span>
           <button class="survival__btn survival__mute" type="button" aria-label="Mute game sounds">${muteIcons}</button>
-          <button class="survival__btn survival__pausebtn" type="button" aria-label="Pause">${icon('pause')}</button>
-          <button class="survival__btn survival__exit" type="button" aria-label="Exit survival mode">${icon('close')}</button>
+          <button class="survival__btn survival__pausebtn" type="button" aria-label="Pause">${pxIcon('pause')}</button>
+          <button class="survival__btn survival__exit" type="button" aria-label="Exit survival mode">${pxIcon('close')}</button>
         </div>
       </div>
       <div class="survival__overflow" hidden role="alert">
@@ -3699,6 +3705,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     lensEls.forEach((e, i) => { e.style.setProperty('backdrop-filter', `url(#sv-pinch${i})`); e.style.setProperty('-webkit-backdrop-filter', `url(#sv-pinch${i})`); });
     ctxLow = fxLow.getContext('2d')!;
     ctxTop = fxTop.getContext('2d')!;
+    // every circle the game draws comes out as pixel art (see pixelize.ts)
+    pixelize(ctxLow); pixelize(ctxTop);
     el = {
       score: q('.survival__score'), frenzy: q('.survival__frenzy'),
       xpFill: q('.survival__xp-fill'), lvl: q('.survival__lvl'), xpN: q('.survival__xp-n'), bestN: q('.survival__best-n'), bestWrap: q('.survival__bestline'),
@@ -3812,7 +3820,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     showMute(isGameMuted());
     onGameMuteChange(showMute);
     // muting stops the music; unmuting mid-run picks the right song up again
-    onGameMuteChange((m) => { if (m) music.stop(0.2); else if (open && running && !over) { music.play(boss ? 'boss' : 'main'); if (paused) music.duck(0.35); } });
+    onGameMuteChange((m) => { if (m) music.stop(0.2); else if (open && running && !over) { music.play(boss ? 'boss' : 'main'); } });
+    // any menu over the game (level-up cards, items, portal powers, pause, a challenge's intro) muffles the music
+    setInterval(() => { if (open && running) music.muffle(!over && (paused || choosing || boonOpen || (!!pmode && pmode.phase === 'intro'))); }, 120);
     muteBtn.addEventListener('click', () => setGameMuted(!isGameMuted()));
     q('.survival__pausebtn').addEventListener('click', () => (paused ? resume() : pause()));
     q('.survival__exit').addEventListener('click', closeGame);

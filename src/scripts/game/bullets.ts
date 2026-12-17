@@ -7,7 +7,7 @@
  */
 type RGB = [number, number, number];
 export type BulletKind = 'orb' | 'star' | 'dart' | 'shuriken' | 'ring' | 'gem';
-type Part = BulletKind | 'lhead' | 'lbody' | 'lend';
+type Part = BulletKind | 'lhead' | 'lbody' | 'lend' | 'bolt';
 
 const SPR: Record<Part, string[][]> = {
   orb: [
@@ -49,6 +49,13 @@ const SPR: Record<Part, string[][]> = {
     ['.....3.....', '....353....', '...35153...', '..3512153..', '.351222153.', '35122222153', '.351222153.', '..3512153..', '...35153...', '....353....', '.....3.....'],
     ['.....5.....', '....515....', '...51215...', '..5123215..', '.512333215.', '51233333215', '.512333215.', '..5123215..', '...51215...', '....515....', '.....5.....'],
     ['.....0.....', '....010....', '...01210...', '..0124210..', '.012444210.', '01244444210', '.012444210.', '..0124210..', '...01210...', '....010....', '.....0.....'],
+  ],
+  // the player's blaster: a streaking bolt
+  bolt: [
+    ['.......1111111..', '...111122222221.', '1115555555555551', '...111122222221.', '.......1111111..'],
+    ['.......222222...', '...22223333332..', '222555555555552.', '...22223333332..', '.......222222...'],
+    ['........11111...', '....1111222221..', '.11155555555551.', '....1111222221..', '........11111...'],
+    ['.......222222...', '...22223333332..', '222555555555552.', '...22223333332..', '.......222222...'],
   ],
   // laser: a big orb where it starts (flipped so the orb sits at the source), a body tile, the tip
   lhead: [
@@ -126,5 +133,15 @@ export function drawLaser(g: CanvasRenderingContext2D, x: number, y: number, a: 
   void bw;
   if (len > from + ew * 0.5) g.drawImage(end, Math.round(to), -end.height / 2);
   g.drawImage(head, -orb, -hh / 2);
+  g.restore();
+}
+
+/** the player's blaster bolt (from the sheet), facing its flight; `r` sets the pixel size */
+export function drawBolt(g: CanvasRenderingContext2D, x: number, y: number, vx: number, vy: number, r: number, c: RGB, t: number, ph: number) {
+  const cs = r >= 7 ? 3 : r >= 4 ? 2 : 1, f = Math.floor(t * 16 + ph * 4) % 4;
+  const img = sprite('bolt', c, cs, f), w = img.width, h = img.height;
+  g.save();
+  g.translate(Math.round(x), Math.round(y)); g.rotate(Math.atan2(vy, vx));
+  g.drawImage(img, -Math.round(w * 0.7), -Math.round(h / 2)); // the bright head sits on the hit point
   g.restore();
 }

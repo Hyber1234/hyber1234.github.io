@@ -7,7 +7,7 @@
  * Everything here is plain arrays + canvas squares (pixel style), stepped once per frame with
  * swept collision checks, so fast bullets never skip a target at any frame rate.
  */
-import { drawLaser } from './bullets';
+import { drawLaser, drawBolt } from './bullets';
 import type Matter from 'matter-js';
 import { comboColor, COMBO_MAX } from './combo';
 import type { Stats } from './upgrades';
@@ -932,15 +932,9 @@ export function createArsenal(host: Host) {
       g.fillStyle = col(ORANGE);
       sq(g, m.x - m.vx * 0.012, m.y - m.vy * 0.012, 3);
     }
-    // bullets: crisp squares with a one-step trail
-    for (const b of bullets) {
-      const size = Math.max(2, b.r * 2);
-      g.fillStyle = col(b.explosive && !b.giant ? ORANGE : b.color, 0.35);
-      sq(g, b.x - b.vx * 0.014, b.y - b.vy * 0.014, size * 0.8);
-      g.fillStyle = col(b.explosive && !b.giant ? ORANGE : b.color);
-      sq(g, b.x, b.y, size);
-      if (b.giant) { g.fillStyle = col(WHITE); sq(g, b.x, b.y, size * 0.5); }
-    }
+    // bullets: the sheet's streaking bolt, tinted with the bullet's colour, facing its flight
+    g.imageSmoothingEnabled = false;
+    for (const b of bullets) drawBolt(g, b.x, b.y, b.vx, b.vy, b.giant ? 8 : b.r, b.explosive && !b.giant ? ORANGE : b.color === WHITE ? CYAN : b.color, now, (b.x * 0.013 + b.y * 0.007) % 1);
     g.restore();
   };
 

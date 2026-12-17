@@ -63,7 +63,7 @@ const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
 /* ---------------------------------------------------------------- the engine */
 export function createMusic() {
-  let c: AudioContext | null = null, bus: GainNode | null = null;
+  let c: AudioContext | null = null, bus: GainNode | null = null, lp: BiquadFilterNode | null = null, muffled = false;
   const pulses = new Map<number, PeriodicWave>();
   let noise: AudioBuffer | null = null;
   let song: Song | null = null, want: SongName | null = null, songGain: GainNode | null = null;
@@ -85,7 +85,9 @@ export function createMusic() {
     c = o.c;
     bus = c.createGain(); bus.gain.value = 0.0001;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 4;
-    bus.connect(comp).connect(o.dest);
+    // the muffle: a low-pass that closes while a menu is up (as if heard through a wall)
+    lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.9; lp.frequency.value = muffled ? 650 : 20000;
+    bus.connect(lp).connect(comp).connect(o.dest);
     noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
     const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return true;
@@ -174,6 +176,16 @@ export function createMusic() {
     },
     /** quieter under menus/pause (0…1) */
     duck(k: number) { ducked = k; if (c && bus && song) bus.gain.setTargetAtTime(vol(), c.currentTime, 0.15); },
+    /** level-up cards, item and power choices, pause: the music goes muffled and a little quieter */
+    muffle(on: boolean) {
+      if (on === muffled) return;
+      muffled = on;
+      if (!c || !lp) return;
+      const t = c.currentTime;
+      lp.frequency.cancelScheduledValues(t); lp.frequency.setValueAtTime(lp.frequency.value, t);
+      lp.frequency.exponentialRampToValueAtTime(on ? 650 : 20000, t + (on ? 0.18 : 0.35));
+      api.duck(on ? 0.7 : 1);
+    },
     setLevel(k: number) { level = k; if (c && bus && song) bus.gain.setTargetAtTime(vol(), c.currentTime, 0.15); },
     get playing() { return song ? (song === BOSS ? 'boss' : 'main') : null; },
     /** dev: how loud the music bus is right now (RMS) and the context state */
