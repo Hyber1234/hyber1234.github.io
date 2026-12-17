@@ -230,7 +230,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     for (const l of due) if (l.run === run && running) l.f();
   };
   /* ---------- portal challenges (level 50+) ---------- */
-  type Portal = { kind: ChKind; x: number; y: number; born: number; hold: number; closing: number };
+  type Portal = { kind: ChKind; x: number; y: number; born: number; hold: number; closing: number; cracks: { x: number; y: number }[][]; beat: number };
+  const CRACK1 = 0, CRACK2 = 480, BREAK = 1050, OPEN = 1900; // ms after the portal is born
   let portal: Portal | null = null, nextPortalAt = 0, lastPortalKind: ChKind | null = null;
   /** the challenge in progress; while set the main game is frozen (gt does not move) */
   type PMode = { phase: 'in' | 'intro' | 'play' | 'end' | 'out' | 'back'; t: number; kind: ChKind; ch: Challenge | null; won: boolean; px: number; py: number; ax: number; ay: number; endAt: number };
@@ -246,7 +247,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   type Bolt = { x: number; y: number; vx: number; vy: number; life: number; dmg: number; home: boolean; c: RGB };
   let bolts: Bolt[] = [];
   type BoonFx = {
-    prismTokens: number; mirrorAt: number; phoenixAt: number; meteorAt: number; stillMs: number; deadeyeAt: number; plumbAt: number; focusAt: number; trailAt: number; trailHitAt: number;
+    rainAt: number; prismTokens: number; mirrorAt: number; phoenixAt: number; meteorAt: number; stillMs: number; deadeyeAt: number; plumbAt: number; focusAt: number; trailAt: number; trailHitAt: number;
     seers: { x: number; y: number; vx: number; vy: number; hit: Map<Logo, number> }[];
     trail: { x: number; y: number; born: number }[];
     meteors: { x: number; y: number; at: number }[];
@@ -254,7 +255,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     plumb: { x: number; y: number; at: number } | null;
     pulses: { x: number; y: number; born: number; c: RGB; r: number }[];
   };
-  const freshFx = (): BoonFx => ({ prismTokens: 12, mirrorAt: 0, phoenixAt: 0, meteorAt: 0, stillMs: 0, deadeyeAt: 0, plumbAt: 0, focusAt: 0, trailAt: 0, trailHitAt: 0, seers: [], trail: [], meteors: [], beams: [], plumb: null, pulses: [] });
+  const freshFx = (): BoonFx => ({ rainAt: 0, prismTokens: 30, mirrorAt: 0, phoenixAt: 0, meteorAt: 0, stillMs: 0, deadeyeAt: 0, plumbAt: 0, focusAt: 0, trailAt: 0, trailHitAt: 0, seers: [], trail: [], meteors: [], beams: [], plumb: null, pulses: [] });
   let bfx = freshFx();
   let bossIntroAt = -1e9;
   type BossAtk = { at: number; n: number };
@@ -810,9 +811,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // Second Wind: the last life comes back once, with a clean screen
     if (boons.includes('phoenix') && gt >= bfx.phoenixAt && !abyss) {
       // Phoenix Heart: the hit becomes a firestorm instead
-      bfx.phoenixAt = gt + 75000; hurtUntil = gt + 3000;
+      bfx.phoenixAt = gt + 45000; hurtUntil = gt + 3000;
       hostile.clear();
-      boonBlast(anchorX, anchorY, 320 * sizeScale(), 520, [255, 140, 40]);
+      boonBlast(anchorX, anchorY, 420 * sizeScale(), 1200, [255, 140, 40]);
       bfx.pulses.push({ x: anchorX, y: anchorY, born: gt, c: [255, 160, 60], r: 360 });
       playLifeGain(); flash('is-heal'); shake(); toast('PHOENIX HEART!', 'is-frenzy');
       return;
@@ -1951,21 +1952,23 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
 
   /* ======================================================= portal challenges (level 50+) */
   const BOON: Record<BoonId, { kind: ChKind; name: string; power: number; desc: string }> = {
-    prism: { kind: 'seer', name: 'Prism Barrier', power: 4, desc: 'Enemy shots that reach the ring around you shatter (up to 12 a second). Every shard flies back as a homing bolt.' },
-    ricochet: { kind: 'seer', name: 'Ricochet Seers', power: 4, desc: 'Three friendly Seers bounce round the screen, crushing every enemy they touch. Each wall bounce sprays bolts.' },
-    mirror: { kind: 'seer', name: 'Mirror Nova', power: 5, desc: 'Every 6 s, every enemy shot on screen turns around and becomes yours.' },
-    comet: { kind: 'lava', name: 'Comet Trail', power: 4, desc: 'Moving fast leaves a trail of fire that burns everything crossing it.' },
-    phoenix: { kind: 'lava', name: 'Phoenix Heart', power: 5, desc: 'Once every 75 s a hit that would cost a life becomes a huge firestorm instead, with 3 s of safety.' },
-    meteor: { kind: 'lava', name: 'Meteor Leap', power: 4, desc: 'Flick the cursor hard: a meteor slams down where the flick ends (1.4 s recharge).' },
-    deadeye: { kind: 'maze', name: 'Deadeye', power: 5, desc: 'Hold still: every 0.85 s a piercing beam fires through the toughest enemy nearby and everything behind it.' },
-    plumb: { kind: 'maze', name: 'Plumb Lines', power: 4, desc: 'Every 6 s a brick beam crosses the screen along your row and column. Line enemies up.' },
-    focus: { kind: 'maze', name: 'Focus Core', power: 4, desc: 'Enemies within reach of your cursor are steadily ground down.' },
+    prism: { kind: 'seer', name: 'Prism Aegis', power: 5, desc: 'A wide ring round you shatters enemy shots (up to 30 a second); every shard flies back as a homing bolt that hits hard.' },
+    ricochet: { kind: 'seer', name: 'Seer Swarm', power: 5, desc: 'Four friendly Seers roll round the screen, crushing what they touch; every wall bounce sprays a ring of bolts.' },
+    mirror: { kind: 'seer', name: 'Mirror Storm', power: 5, desc: 'Every 4 s every enemy shot on screen turns round and hunts its owners as a homing bolt.' },
+    comet: { kind: 'lava', name: 'Inferno Trail', power: 4, desc: 'Moving fast leaves a trail of fire that burns enemies heavily and melts enemy shots it touches.' },
+    phoenix: { kind: 'lava', name: 'Phoenix Heart', power: 5, desc: 'Every 45 s the next hit becomes a screen-wide firestorm instead, with 3 s of safety.' },
+    meteor: { kind: 'lava', name: 'Meteor Rain', power: 5, desc: 'Flick the cursor: a meteor slams down where you stop. Every 10 s five more fall on enemies by themselves.' },
+    deadeye: { kind: 'maze', name: 'Railgun', power: 5, desc: 'Hold still for a moment: every 0.6 s a rail shot pierces the toughest enemy and everything behind it, to the edge.' },
+    plumb: { kind: 'maze', name: 'Plumb Lines', power: 4, desc: 'Every 4 s a brick beam crosses the whole screen along your row and column. Line enemies up.' },
+    focus: { kind: 'maze', name: 'Singularity Core', power: 5, desc: 'Enemies near your cursor are dragged in and ground down — position yourself in the crowd.' },
   };
+
   const BOON_POOL: Record<ChKind, BoonId[]> = { seer: ['prism', 'ricochet', 'mirror'], lava: ['comet', 'phoenix', 'meteor'], maze: ['deadeye', 'plumb', 'focus'] };
   const hexOf = (c: RGB) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
   const foes = () => (boss ? [...logos, boss.logo] : logos).filter((L) => !L.tur?.dying && !L.eye?.dying);
   /** portal-power damage: scales with the level for normal enemies (in HP units), flat for bosses */
-  const boonHit = (L: Logo, base: number, dirx = 0, diry = 0, push = 0) => hitHP(L, L.boss ? base * 1.5 : base * toughNow(), dirx, diry, push);
+  /** portal-power damage scales with the level (bosses too, more gently) */
+  const boonHit = (L: Logo, base: number, dirx = 0, diry = 0, push = 0) => hitHP(L, L.boss ? base * 1.5 * (1 + 0.25 * Math.max(0, toughNow() - 1)) : base * toughNow(), dirx, diry, push);
   const boonBlast = (x: number, y: number, r: number, base: number, c: RGB) => {
     for (const L of foes()) {
       const dx = L.body.position.x - x, dy = L.body.position.y - y, d = Math.hypot(dx, dy) || 1;
@@ -1987,9 +1990,20 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       x = 130 + Math.random() * Math.max(10, width - 260); y = 170 + Math.random() * Math.max(10, height - 300);
       if (Math.hypot(x - anchorX, y - anchorY) > 260) break;
     }
-    portal = { kind, x, y, born: gt, hold: 0, closing: 0 };
+    // two jagged cracks across the spot (they appear one after the other, pulse in the portal's
+    // colour, then the space breaks open and the portal grows out of them)
+    const crack = (a: number) => {
+      const pts: { x: number; y: number }[] = [], L = portalR() * 1.7, n = 9;
+      for (let k = 0; k <= n; k++) {
+        const t = k / n - 0.5, j = k === 0 || k === n ? 0 : (Math.random() - 0.5) * portalR() * 0.45;
+        pts.push({ x: x + Math.cos(a) * L * t * 2 - Math.sin(a) * j, y: y + Math.sin(a) * L * t * 2 + Math.cos(a) * j });
+      }
+      return pts;
+    };
+    const a0 = Math.random() * Math.PI;
+    portal = { kind, x, y, born: gt, hold: 0, closing: 0, cracks: [crack(a0), crack(a0 + Math.PI / 2 + (Math.random() - 0.5) * 0.6)], beat: 0 };
     lastPortalKind = kind;
-    playPortalOpen();
+    playBoom(0);
     toast(`${CH_INFO[kind].name} · STAND IN IT`, 'is-frenzy');
   };
   const stepPortal = (dt: number) => {
@@ -2005,22 +2019,40 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const P = portal, age = gt - P.born;
     if (!P.closing && (boss || age > 26000)) P.closing = gt;
     if (P.closing) { P.hold = 0; if (gt - P.closing > 700) { portal = null; nextPortalAt = gt + 80000 + Math.random() * 50000; } return; }
-    const inside = age > 1400 && Math.hypot(anchorX - P.x, anchorY - P.y) < portalR() && !pu && !choosing;
+    // the beats: second crack, then the break-open
+    if (P.beat === 0 && age >= CRACK2) { P.beat = 1; playBoom(0); }
+    if (P.beat === 1 && age >= BREAK) { P.beat = 2; playPortalOpen(); burst(P.x, P.y, portalR() * 1.6, CH_INFO[P.kind].color, 24); }
+    const inside = age > OPEN && Math.hypot(anchorX - P.x, anchorY - P.y) < portalR() && !pu && !choosing;
     if (inside) { P.hold += dt; if (P.hold >= 2000) enterPortal(); } else P.hold = 0; // leaving resets the progress
   };
   const drawMainPortal = (g: CanvasRenderingContext2D) => {
     const P = portal!, info = CH_INFO[P.kind], R = portalR(), age = gt - P.born;
-    // materialise: pixel sparks spiral in, then the portal grows; closing shrinks it again
-    const k = clamp(age / 1400, 0, 1), e = 1 - (1 - k) ** 3;
-    const open = P.closing ? 1 - clamp((gt - P.closing) / 700, 0, 1) : e;
-    if (k < 1) {
-      g.fillStyle = rgba(info.glow, 0.9);
-      for (let i = 0; i < 28; i++) {
-        const a = i * 2.4 + age / 300, d = R * (2.4 - 1.6 * e) * (0.6 + ((i * 37) % 10) / 25);
-        g.fillRect(Math.round(P.x + Math.cos(a) * d - 2), Math.round(P.y + Math.sin(a) * d - 2), 4, 4);
-      }
+    // 1 · the cracks: drawn as pixel runs, each flashing bright on its beat, then pulsing in colour
+    if (age < OPEN + 300 && !P.closing) {
+      const fade = clamp(1 - (age - BREAK) / 700, 0, 1);
+      P.cracks.forEach((pts, i) => {
+        const born = i === 0 ? CRACK1 : CRACK2;
+        if (age < born) return;
+        const since = age - born, grow = clamp(since / 160, 0, 1);
+        const beat = Math.max(0, 1 - since / 260), pulse = 0.55 + 0.45 * Math.sin(age / 90);
+        const c: RGB = beat > 0 ? [255, 255, 255] : info.color;
+        const a = (beat > 0 ? 1 : pulse) * (age < BREAK ? 1 : fade);
+        if (a <= 0) return;
+        const n = pts.length - 1, upto = n * grow;
+        g.fillStyle = rgba(c, a);
+        for (let k = 0; k < upto; k++) {
+          const p0 = pts[k], p1 = pts[k + 1], f = Math.min(1, upto - k), len = Math.hypot(p1.x - p0.x, p1.y - p0.y) * f;
+          for (let d = 0; d <= len; d += 3) { const q = d / (len || 1) * f; g.fillRect(Math.round((p0.x + (p1.x - p0.x) * q) / 3) * 3 - 1, Math.round((p0.y + (p1.y - p0.y) * q) / 3) * 3 - 1, 4, 4); }
+        }
+        // a glow along the crack
+        g.fillStyle = rgba(info.glow, 0.25 * a);
+        for (const p of pts) g.fillRect(Math.round(p.x) - 5, Math.round(p.y) - 5, 10, 10);
+      });
     }
-    drawPortal(g, P.x, P.y, R, info.color, info.glow, gt / 1000, open);
+    // 2 · it breaks open: the portal grows out of the cracks (closing shrinks it again)
+    const k = clamp((age - BREAK) / (OPEN - BREAK), 0, 1), e = 1 - (1 - k) ** 3;
+    const open = P.closing ? 1 - clamp((gt - P.closing) / 700, 0, 1) : e;
+    if (open > 0) drawPortal(g, P.x, P.y, R, info.color, info.glow, gt / 1000, open);
     if (P.hold > 0) {
       const f = P.hold / 2000;
       g.strokeStyle = rgba(WHITE, 0.25); g.lineWidth = 6; g.beginPath(); g.arc(P.x, P.y, R + 12, 0, Math.PI * 2); g.stroke();
@@ -2060,6 +2092,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const startChallenge = () => {
     const P = pmode!;
     P.phase = 'play'; P.t = 0;
+    setVeil(0);
     P.ch!.start();
     el.chintro.hidden = true;
   };
@@ -2185,7 +2218,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (!boonOpen || !boonCards[i]) return;
     const id = boonCards[i];
     boons.push(id);
-    if (id === 'ricochet') for (let k = 0; k < 3; k++) { const a = Math.random() * Math.PI * 2; bfx.seers.push({ x: anchorX, y: anchorY, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, hit: new Map() }); }
+    if (id === 'ricochet') for (let k = 0; k < 4; k++) { const a = Math.random() * Math.PI * 2; bfx.seers.push({ x: anchorX, y: anchorY, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, hit: new Map() }); }
     boonOpen = false;
     el.boons.hidden = true;
     playPick();
@@ -2215,15 +2248,15 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (quiet) return;
     const U = sizeScale();
     if (has('prism')) {
-      bfx.prismTokens = Math.min(12, bfx.prismTokens + 12 * s);
-      const got = hostile.absorb(anchorX, anchorY, 64 * U, Math.floor(bfx.prismTokens));
+      bfx.prismTokens = Math.min(30, bfx.prismTokens + 30 * s);
+      const got = hostile.absorb(anchorX, anchorY, 84 * U, Math.floor(bfx.prismTokens));
       bfx.prismTokens -= got.length;
-      for (const g of got) { const a = Math.random() * Math.PI * 2; bolts.push({ x: g.x, y: g.y, vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, life: 2.2, dmg: 40, home: true, c: [200, 140, 255] }); }
+      for (const g of got) { const a = Math.random() * Math.PI * 2; bolts.push({ x: g.x, y: g.y, vx: Math.cos(a) * 460, vy: Math.sin(a) * 460, life: 2.4, dmg: 90, home: true, c: [200, 140, 255] }); }
     }
     if (has('mirror') && gt >= bfx.mirrorAt) {
-      bfx.mirrorAt = gt + 6000;
+      bfx.mirrorAt = gt + 4000;
       const sh = hostile.takeShots();
-      for (const o of sh.slice(0, 160)) bolts.push({ x: o.x, y: o.y, vx: -o.vx * 1.4, vy: -o.vy * 1.4, life: 3, dmg: 32, home: false, c: [226, 180, 255] });
+      for (const o of sh.slice(0, 200)) bolts.push({ x: o.x, y: o.y, vx: -o.vx * 1.6, vy: -o.vy * 1.6, life: 3, dmg: 70, home: true, c: [226, 180, 255] });
       if (sh.length) { bfx.pulses.push({ x: anchorX, y: anchorY, born: gt, c: [190, 120, 255], r: Math.max(width, height) * 0.7 }); playZap(); }
     }
     if (has('ricochet')) {
@@ -2232,45 +2265,52 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         let wall = false;
         if (r.x < 16) { r.x = 16; r.vx = Math.abs(r.vx); wall = true; } if (r.x > width - 16) { r.x = width - 16; r.vx = -Math.abs(r.vx); wall = true; }
         if (r.y < 16) { r.y = 16; r.vy = Math.abs(r.vy); wall = true; } if (r.y > height - 16) { r.y = height - 16; r.vy = -Math.abs(r.vy); wall = true; }
-        if (wall) for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + Math.random(); bolts.push({ x: r.x, y: r.y, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, life: 1.4, dmg: 25, home: false, c: [200, 140, 255] }); }
+        if (wall) for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 + Math.random(); bolts.push({ x: r.x, y: r.y, vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, life: 1.6, dmg: 45, home: false, c: [200, 140, 255] }); }
         for (const L of foes()) {
           if (Math.hypot(L.body.position.x - r.x, L.body.position.y - r.y) > L.w * 0.45 + 16) continue;
           if ((r.hit.get(L) ?? 0) > gt) continue;
           r.hit.set(L, gt + 350);
-          boonHit(L, 70, r.vx / 380, r.vy / 380, 8);
+          boonHit(L, 160, r.vx / 380, r.vy / 380, 8);
         }
       }
     }
     if (has('comet')) {
-      if (speedPx > 450 && gt >= bfx.trailAt) { bfx.trailAt = gt + 30; bfx.trail.push({ x: anchorX, y: anchorY, born: gt }); }
-      bfx.trail = bfx.trail.filter((p) => gt - p.born < 1100);
+      if (speedPx > 380 && gt >= bfx.trailAt) { bfx.trailAt = gt + 30; bfx.trail.push({ x: anchorX, y: anchorY, born: gt }); }
+      bfx.trail = bfx.trail.filter((p) => gt - p.born < 1600);
       if (gt >= bfx.trailHitAt && bfx.trail.length) {
         bfx.trailHitAt = gt + 200;
-        for (const L of foes()) if (bfx.trail.some((p) => Math.hypot(L.body.position.x - p.x, L.body.position.y - p.y) < L.w * 0.45 + 22)) boonHit(L, 45);
+        for (const L of foes()) if (bfx.trail.some((p) => Math.hypot(L.body.position.x - p.x, L.body.position.y - p.y) < L.w * 0.45 + 28)) boonHit(L, 120);
+        for (const p of bfx.trail) hostile.absorb(p.x, p.y, 26, 4); // the fire melts shots
       }
     }
     if (has('meteor')) {
-      if (speedPx > 1500 && gt >= bfx.meteorAt) { bfx.meteorAt = gt + 1400; bfx.meteors.push({ x: anchorX, y: anchorY, at: gt + 500 }); }
+      if (speedPx > 1300 && gt >= bfx.meteorAt) { bfx.meteorAt = gt + 800; bfx.meteors.push({ x: anchorX, y: anchorY, at: gt + 450 }); }
+      // and every 10 s a shower of five onto enemies
+      if (gt >= bfx.rainAt) {
+        bfx.rainAt = gt + 10000;
+        const list = foes().slice().sort(() => Math.random() - 0.5).slice(0, 5);
+        list.forEach((L, k) => bfx.meteors.push({ x: L.body.position.x, y: L.body.position.y, at: gt + 500 + k * 160 }));
+      }
       for (let i = bfx.meteors.length - 1; i >= 0; i--) {
         const m = bfx.meteors[i];
         if (gt < m.at) continue;
         bfx.meteors.splice(i, 1);
-        boonBlast(m.x, m.y, 170 * U, 260, [255, 150, 40]); shake(); playBoom(2);
+        boonBlast(m.x, m.y, 200 * U, 600, [255, 150, 40]); shake(); playBoom(2);
       }
     }
     if (has('deadeye')) {
       bfx.stillMs = speedPx < 70 ? bfx.stillMs + dt : 0;
-      if (bfx.stillMs > 600 && gt >= bfx.deadeyeAt) {
+      if (bfx.stillMs > 400 && gt >= bfx.deadeyeAt) {
         let T: Logo | null = null, best = -1;
         for (const L of foes()) { const d = Math.hypot(L.body.position.x - anchorX, L.body.position.y - anchorY); if (d > 900) continue; const v = L.boss ? 1e9 : L.w * L.tough; if (v > best) { best = v; T = L; } }
         if (T) {
-          bfx.deadeyeAt = gt + 850;
+          bfx.deadeyeAt = gt + 600;
           const a = Math.atan2(T.body.position.y - anchorY, T.body.position.x - anchorX), len = Math.hypot(width, height) * 1.2;
           const x2 = anchorX + Math.cos(a) * len, y2 = anchorY + Math.sin(a) * len;
           for (const L of foes()) {
             const cx = L.body.position.x - anchorX, cy = L.body.position.y - anchorY, along = cx * Math.cos(a) + cy * Math.sin(a);
             if (along < 0) continue;
-            if (Math.abs(cx * Math.sin(a) - cy * Math.cos(a)) < L.w * 0.45 + 13) boonHit(L, 180, Math.cos(a), Math.sin(a), 4);
+            if (Math.abs(cx * Math.sin(a) - cy * Math.cos(a)) < L.w * 0.45 + 18) boonHit(L, 420, Math.cos(a), Math.sin(a), 4);
           }
           bfx.beams.push({ x1: anchorX, y1: anchorY, x2, y2, born: gt, c: [120, 255, 200], w: 10 });
           playZap();
@@ -2278,21 +2318,23 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       }
     }
     if (has('plumb')) {
-      if (!bfx.plumb && gt >= bfx.plumbAt) { bfx.plumbAt = gt + 6000; bfx.plumb = { x: anchorX, y: anchorY, at: gt + 400 }; }
+      if (!bfx.plumb && gt >= bfx.plumbAt) { bfx.plumbAt = gt + 4000; bfx.plumb = { x: anchorX, y: anchorY, at: gt + 400 }; }
       const P = bfx.plumb;
       if (P && gt >= P.at) {
         bfx.plumb = null;
-        for (const L of foes()) if (Math.abs(L.body.position.x - P.x) < L.w * 0.45 + 23 || Math.abs(L.body.position.y - P.y) < L.w * 0.45 + 23) boonHit(L, 240);
-        bfx.beams.push({ x1: P.x, y1: 0, x2: P.x, y2: height, born: gt, c: [60, 230, 160], w: 46 });
-        bfx.beams.push({ x1: 0, y1: P.y, x2: width, y2: P.y, born: gt, c: [60, 230, 160], w: 46 });
+        for (const L of foes()) if (Math.abs(L.body.position.x - P.x) < L.w * 0.45 + 30 || Math.abs(L.body.position.y - P.y) < L.w * 0.45 + 30) boonHit(L, 520);
+        bfx.beams.push({ x1: P.x, y1: 0, x2: P.x, y2: height, born: gt, c: [60, 230, 160], w: 60 });
+        bfx.beams.push({ x1: 0, y1: P.y, x2: width, y2: P.y, born: gt, c: [60, 230, 160], w: 60 });
         playBoom(1);
       }
     }
     if (has('focus') && gt >= bfx.focusAt) {
       bfx.focusAt = gt + 200;
       for (const L of foes()) {
-        if (Math.hypot(L.body.position.x - anchorX, L.body.position.y - anchorY) > 120 * U + L.w * 0.45) continue;
-        boonHit(L, 20);
+        const dx = anchorX - L.body.position.x, dy = anchorY - L.body.position.y, d = Math.hypot(dx, dy) || 1;
+        if (d > 160 * U + L.w * 0.45) continue;
+        boonHit(L, 24);
+        if (!L.boss) Body.setVelocity(L.body, { x: L.body.velocity.x + (dx / d) * 1.4, y: L.body.velocity.y + (dy / d) * 1.4 }); // dragged in
       }
     }
     bfx.beams = bfx.beams.filter((b) => gt - b.born < 300);
@@ -2304,11 +2346,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (!boons.length) return;
     if (boons.includes('prism') && !abyss) {
       g.strokeStyle = 'rgba(200,140,255,0.55)'; g.lineWidth = 2; g.setLineDash([6, 6]); g.lineDashOffset = -gt / 40;
-      g.beginPath(); g.arc(anchorX, anchorY, 64 * U, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+      g.beginPath(); g.arc(anchorX, anchorY, 84 * U, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
     }
     if (boons.includes('focus') && !abyss) {
       g.strokeStyle = 'rgba(60,230,160,0.35)'; g.lineWidth = 2; g.setLineDash([3, 9]); g.lineDashOffset = gt / 30;
-      g.beginPath(); g.arc(anchorX, anchorY, 120 * U, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+      g.beginPath(); g.arc(anchorX, anchorY, 160 * U, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
     }
     for (const r of bfx.seers) {
       g.fillStyle = 'rgba(170,80,255,0.3)'; g.fillRect(Math.round(r.x - 18), Math.round(r.y - 18), 36, 36);

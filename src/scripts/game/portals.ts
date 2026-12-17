@@ -24,7 +24,7 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 export type ChKind = 'seer' | 'lava' | 'maze';
 export const CH_KINDS: ChKind[] = ['seer', 'lava', 'maze'];
 export const CH_INFO: Record<ChKind, { name: string; color: RGB; glow: RGB; intro: string; goal: string }> = {
-  seer: { name: 'PURPLE SEER GAUNTLET', color: [170, 80, 255], glow: [226, 180, 255], goal: 'SURVIVE 45 SECONDS', intro: 'The Seers bounce off the walls and split until there are six. Every wall hit fires a ring of shots. Three hits and you are out.' },
+  seer: { name: 'PURPLE SEER GAUNTLET', color: [170, 80, 255], glow: [226, 180, 255], goal: 'SURVIVE 60 SECONDS', intro: 'The Seers roll round the arena and split until there are six. Every wall hit fires a ring of shots that only the walls can stop. Three hits and you are out.' },
   lava: { name: 'RISING LAVA ASCENT', color: [255, 122, 30], glow: [255, 214, 120], goal: 'REACH THE EXIT AT THE TOP', intro: 'Gravity is on. Move with the mouse, jump with a click or Space. The lava keeps rising; fireballs fall, darts fly from the walls.' },
   maze: { name: 'BRICK MAZE', color: [40, 220, 150], glow: [170, 255, 210], goal: 'FIND THE EXIT IN 3:00', intro: 'Bring the cursor to your marker, then guide it through. Movement is slow and steady. A wall touch costs a try and sends you back to the start.' },
 };
@@ -68,24 +68,39 @@ export interface Challenge {
 }
 
 /* ------------------------------------------------------------------ shared bits */
+/**
+ * A pixel-art portal: a jagged rim around three spiral bands that turn against each other (outer
+ * one way, middle the other, inner the first way again, each a little twisted), so the swirl
+ * reads as a tunnel going in. Colours come from the portal's own colour (dark → mid → glow → white).
+ */
 function drawPortal(g: CanvasRenderingContext2D, x: number, y: number, r: number, c: RGB, glow: RGB, t: number, open = 1) {
   if (open <= 0) return;
-  const R = r * open;
+  const R = r * open, P = Math.max(3, Math.round(r / 11));
+  const dark: RGB = [c[0] * 0.28, c[1] * 0.28, c[2] * 0.34], deep: RGB = [c[0] * 0.55, c[1] * 0.55, c[2] * 0.6];
+  const band = (q: number) => (q > 0.66 ? 0 : q > 0.36 ? 1 : 2);
+  const spin = [0.9, -1.25, 1.7], twist = [5.5, 7, 9], arms = [3, 3, 2];
   g.save();
-  g.fillStyle = col(c, 0.22); g.beginPath(); g.arc(x, y, R * 1.25, 0, Math.PI * 2); g.fill();
-  g.fillStyle = 'rgba(8,4,14,0.9)'; g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.fill();
-  // rotating rings of pixel squares
-  for (let ring = 0; ring < 4; ring++) {
-    const rr = R * (0.35 + ring * 0.2), n = 10 + ring * 6, dir = ring % 2 ? -1 : 1, sz = Math.max(3, Math.round(R * 0.09));
-    g.fillStyle = col(ring === 3 ? glow : c, 0.55 + 0.15 * ring);
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2 + t * dir * (1.4 - ring * 0.2);
-      g.fillRect(Math.round(x + Math.cos(a) * rr - sz / 2), Math.round(y + Math.sin(a) * rr - sz / 2), sz, sz);
+  // a soft halo first
+  g.fillStyle = col(c, 0.14 * open); g.beginPath(); g.arc(x, y, R * 1.28, 0, Math.PI * 2); g.fill();
+  const x0 = Math.round(x / P) * P, y0 = Math.round(y / P) * P;
+  for (let py = -R - P; py <= R + P; py += P) for (let px = -R - P; px <= R + P; px += P) {
+    const d = Math.hypot(px, py), a = Math.atan2(py, px);
+    // jagged rim: the edge wobbles a little around the circle and over time
+    const edge = R * (0.93 + 0.07 * Math.sin(a * 7 + t * 1.3) * Math.sin(a * 3 - t));
+    if (d > edge) continue;
+    const q = d / R, b = band(q);
+    let shade: RGB;
+    if (d > edge - P * 1.2) shade = dark; // outline
+    else if (q < 0.12) shade = q < 0.06 ? WHITE : glow; // bright eye in the middle
+    else {
+      const v = Math.sin(arms[b] * a + twist[b] * q * Math.PI + spin[b] * t * 2.2);
+      shade = v > 0.55 ? (b === 2 ? glow : c) : v > -0.1 ? (b === 0 ? deep : c) : b === 2 ? deep : dark;
+      // seams between the bands (they read as separate rings)
+      if (Math.abs(q - 0.66) < 0.035 || Math.abs(q - 0.36) < 0.035) shade = dark;
     }
+    g.fillStyle = col(shade, 1);
+    g.fillRect(x0 + px - P / 2, y0 + py - P / 2, P, P);
   }
-  g.fillStyle = col(glow, 0.8 + 0.2 * Math.sin(t * 6));
-  const cz = Math.max(4, Math.round(R * 0.16));
-  g.fillRect(Math.round(x - cz / 2), Math.round(y - cz / 2), cz, cz);
   g.restore();
 }
 export { drawPortal };
@@ -101,24 +116,24 @@ function drawPlayer(g: CanvasRenderingContext2D, x: number, y: number, r: number
 /* ================================================================== 1 · Purple Seer Gauntlet */
 function createSeerGauntlet(W: number, H: number): Challenge {
   const INFO = CH_INFO.seer;
-  const DUR = 45;
+  const DUR = 60;
   const T = 40; // wall thickness
   const hostile = createHostile();
   const tile = brickTile([92, 46, 150], [26, 12, 40], [200, 150, 255]);
   let pat: CanvasPattern | null = null;
-  type S = { x: number; y: number; vx: number; vy: number; r: number; paint: ReturnType<typeof createSeerPainter>; cd: number; born: number; blink: number };
+  type S = { x: number; y: number; vx: number; vy: number; r: number; paint: ReturnType<typeof createSeerPainter>; cd: number; born: number; blink: number; roll: number };
   let seers: S[] = [];
   let time = 0, hearts = 3, graceUntil = 0, flash = 0, splitAt = 5, wonAt = 0;
   const p = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: 7 };
   const box = () => ({ x0: T, y0: T, x1: W - T, y1: H - T });
   const mkSeer = (x: number, y: number, a: number): S => {
     const sp = 220 + seers.length * 14;
-    return { x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: Math.round(clamp(Math.min(W, H) * 0.042, 26, 40)), paint: createSeerPainter(), cd: 0, born: time, blink: rand(2, 5) };
+    return { x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: Math.round(clamp(Math.min(W, H) * 0.075, 44, 70)), paint: createSeerPainter(), cd: 0, born: time, blink: rand(2, 5), roll: rand(0, 6) };
   };
   const api: Challenge = {
     kind: 'seer', state: 'intro',
     start() { api.state = 'play'; },
-    resize(w, h) { W = w; H = h; hostile.setSize(w, h); },
+    resize(w, h) { W = w; H = h; hostile.setSize(w, h); hostile.setBounds({ x0: T, y0: T, x1: w - T, y1: h - T }); },
     jump() {},
     step(dt, px, py) {
       let ev: ChEvent = null;
@@ -150,6 +165,7 @@ function createSeerGauntlet(W: number, H: number): Challenge {
       }
       for (const s of seers) {
         s.x += s.vx * dt; s.y += s.vy * dt; s.cd -= dt;
+        s.roll += (Math.hypot(s.vx, s.vy) * dt) / s.r; // a ball rolls one radian per radius travelled
         let hitWall = false;
         if (s.x - s.r < b.x0) { s.x = b.x0 + s.r; s.vx = Math.abs(s.vx); hitWall = true; }
         if (s.x + s.r > b.x1) { s.x = b.x1 - s.r; s.vx = -Math.abs(s.vx); hitWall = true; }
@@ -158,7 +174,8 @@ function createSeerGauntlet(W: number, H: number): Challenge {
         if (hitWall && s.cd <= 0) {
           s.cd = 0.25;
           const n = 10 + Math.min(4, Math.floor(time / 12));
-          hostile.ring(s.x, s.y, n, 150 + time * 1.6, Math.random() * Math.PI, { r: 5, c: VIOLET, life: 6 });
+          // no time limit: the shots live until they reach a wall
+          hostile.ring(s.x, s.y, n, 140 + time * 1.2, Math.random() * Math.PI, { r: 5, c: VIOLET, life: 1e9 });
         }
       }
       // Seers bounce off each other (equal mass, elastic)
@@ -190,9 +207,11 @@ function createSeerGauntlet(W: number, H: number): Challenge {
       for (let y = T; y < H - T; y += 32) g.fillRect(T, y, W - 2 * T, 2);
       hostile.draw(g, t);
       for (const s of seers) {
-        const look = Math.atan2(p.y - s.y, p.x - s.x);
-        const bl = (time % s.blink) < 0.14 ? 1 : 0;
-        s.paint.paint(bl, Math.cos(look), Math.sin(look), 0, 0);
+        // a rolling ball: the eye travels round the sphere in the direction of motion and turns
+        // away (lid shut = the back of the ball) for half of every turn
+        const dir = Math.atan2(s.vy, s.vx), front = Math.cos(s.roll), side = Math.sin(s.roll);
+        const bl = front < -0.15 ? 1 : (time % s.blink) < 0.14 ? 1 : Math.max(0, -front * 1.2);
+        s.paint.paint(bl, Math.cos(dir) * side * 1.6, Math.sin(dir) * side * 1.6, 0, 0);
         const z = s.r * 2;
         g.imageSmoothingEnabled = false;
         // new Seers pop in with a little scale-up
@@ -217,6 +236,7 @@ function createSeerGauntlet(W: number, H: number): Challenge {
     },
   };
   hostile.setSize(W, H);
+  hostile.setBounds({ x0: T, y0: T, x1: W - T, y1: H - T });
   return api;
 }
 

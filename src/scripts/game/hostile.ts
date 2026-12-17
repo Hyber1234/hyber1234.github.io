@@ -36,9 +36,12 @@ export function createHostile() {
   let flashes: Flash[] = [];
   let px = -1, py = -1;
   let W = 1, H = 1;
+  let bounds: { x0: number; y0: number; x1: number; y1: number } | null = null;
 
   const api = {
     setSize(w: number, h: number) { W = w; H = h; },
+    /** shots leaving this box vanish (an arena's walls); null = the screen with a margin */
+    setBounds(b: { x0: number; y0: number; x1: number; y1: number } | null) { bounds = b; },
     clear() { shots = []; lasers = []; bombs = []; flashes = []; },
     /** remove the threats around a point (after a hit: a moment to breathe) */
     clearNear(x: number, y: number, r: number) {
@@ -92,7 +95,7 @@ export function createHostile() {
         if (s.curl) { const a = Math.atan2(s.vy, s.vx) + s.curl * dt, sp = Math.hypot(s.vx, s.vy); s.vx = Math.cos(a) * sp; s.vy = Math.sin(a) * sp; }
         s.vx += s.ax * dt; s.vy += s.ay * dt;
         s.x += s.vx * dt; s.y += s.vy * dt;
-        if (s.life <= 0 || s.x < -80 || s.y < -80 || s.x > W + 80 || s.y > H + 80) { shots.splice(i, 1); continue; }
+        if (s.life <= 0 || (bounds ? s.x < bounds.x0 || s.y < bounds.y0 || s.x > bounds.x1 || s.y > bounds.y1 : s.x < -80 || s.y < -80 || s.x > W + 80 || s.y > H + 80)) { shots.splice(i, 1); continue; }
         const R = s.r + hitR;
         if ((s.x - x) ** 2 + (s.y - y) ** 2 < R * R) { hit = true; shots.splice(i, 1); }
       }
