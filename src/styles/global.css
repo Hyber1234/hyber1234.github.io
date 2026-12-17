@@ -1201,26 +1201,31 @@ html.native-cursor .cursor { display: none; }
 .cursor.is-game .cursor__dot { scale: 1.4; }
 
 /* ---------- Mini-game: fullscreen survival mode ---------- */
-/* the card game's buttons are pixel art like the game: notched corners, Press Start 2P */
+/* the card game's buttons are pixel art like the game: notched corners, Press Start 2P.
+   The frame (::after) and face (::before) are their own layers, so the button can glow. */
 .playground__full, .playground__mute {
+  --frame: rgb(255 255 255 / 0.28); --face: rgb(10 10 10 / 0.85);
   position: relative;
   display: grid; place-items: center; height: 38px; padding: 0;
-  border: 0; border-radius: 0;
-  background: rgb(255 255 255 / 0.28); color: rgb(255 255 255 / 0.7);
-  cursor: pointer; transition: color 0.2s, background-color 0.2s;
-  /* a 2px pixel frame with stepped corners: the frame is the background, the face an inset layer */
-  clip-path: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
+  border: 0; border-radius: 0; background: transparent; color: rgb(255 255 255 / 0.7);
+  cursor: pointer; transition: color 0.2s, filter 0.25s;
   isolation: isolate;
 }
-.playground__full::before, .playground__mute::before { content: ''; position: absolute; inset: 2px; z-index: -1; background: rgb(10 10 10 / 0.85); }
+.playground__full::after, .playground__mute::after {
+  content: ''; position: absolute; inset: 0; z-index: -2; background: var(--frame); transition: background-color 0.2s;
+  clip-path: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
+}
+.playground__full::before, .playground__mute::before { content: ''; position: absolute; inset: 2px; z-index: -1; background: var(--face); transition: background-color 0.2s; }
 .playground__full { padding: 0 14px; font: 11px/1 'Press Start 2P', var(--font-mono); letter-spacing: 1px; }
-.playground__full:hover, .playground__mute:hover { color: #fff; background: rgb(255 255 255 / 0.75); }
+.playground__mute:hover { color: #fff; --frame: rgb(255 255 255 / 0.75); }
+/* PLAY lights up cyan */
+.playground__full:hover, .playground__full:focus-visible { color: #50ecff; --frame: #50ecff; --face: rgb(4 28 33 / 0.92); text-shadow: 0 0 8px rgb(80 236 255 / 0.8); filter: drop-shadow(0 0 6px rgb(80 236 255 / 0.65)) drop-shadow(0 0 14px rgb(80 236 255 / 0.35)); }
 .playground__mute .px-btn { width: 24px; height: 24px; } /* 2 px per pixel: crisp */
 .playground__mute .px-btn .px-a { fill: currentColor; }
 /* sound on: white speaker with waves; off: a red speaker with an X on a red frame, unmistakable */
 .playground__mute { color: #fff; }
-.playground__mute.is-muted { color: #ff5a64; background: rgb(255 90 100 / 0.55); }
-.playground__mute.is-muted:hover { color: #fff; background: rgb(255 90 100 / 0.9); }
+.playground__mute.is-muted { color: #ff5a64; --frame: rgb(255 90 100 / 0.55); }
+.playground__mute.is-muted:hover { color: #fff; --frame: rgb(255 90 100 / 0.9); }
 html.survival-open, html.survival-open body { overflow: hidden; overscroll-behavior: none; }
 
 .survival {
@@ -1554,13 +1559,24 @@ html.view-open :is(.lab-card__drift, .lab-card__drifty), html.home-holding :is(.
 .lab__close { position: absolute; z-index: 3; top: calc(var(--pad) + 16px); right: calc(var(--pad) + 16px); width: 48px; height: 48px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
   color: #fff; background: rgb(255 255 255 / 0.08); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: background 0.2s, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .lab__close:hover { background: rgb(255 255 255 / 0.16); transform: scale(1.06); }
-.lab__sections, .lab__zoom { position: absolute; z-index: 3; bottom: calc(var(--pad) + 8px); display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 999px;
+.lab__secbar, .lab__zoom { position: absolute; z-index: 3; bottom: calc(var(--pad) + 8px); display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 999px;
   background: rgb(20 22 26 / 0.72); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 10px 30px rgb(0 0 0 / 0.35); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-.lab__sections { left: 50%; translate: -50% 0; max-width: calc(100vw - 2 * var(--pad) - 220px); overflow-x: auto; scrollbar-width: none; }
-.lab__sections:empty { display: none; }
-.lab__sections button, .lab__zoom button { flex: none; height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: rgb(255 255 255 / 0.75); font: 500 14px var(--font-ui); cursor: pointer; white-space: nowrap; transition: background 0.2s, color 0.2s; }
-.lab__sections button:hover, .lab__zoom button:hover { background: rgb(255 255 255 / 0.1); color: #fff; }
-.lab__sections button.is-on { background: #fff; color: #0a0a0a; }
+.lab__secbar { left: 50%; translate: -50% 0; max-width: calc(100vw - 2 * var(--pad) - 220px); }
+.lab__secbar[hidden] { display: none; }
+/* up to five names show; the edges fade where more are hidden */
+.lab__secview { position: relative; overflow: hidden; max-width: 100%; transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.lab__secview.has-left { -webkit-mask-image: linear-gradient(90deg, transparent, #000 34px); mask-image: linear-gradient(90deg, transparent, #000 34px); }
+.lab__secview.has-right { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent); }
+.lab__secview.has-left.has-right { -webkit-mask-image: linear-gradient(90deg, transparent, #000 34px, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(90deg, transparent, #000 34px, #000 calc(100% - 34px), transparent); }
+.lab__sections { position: relative; display: flex; gap: 4px; width: max-content; transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.lab__sechl { position: absolute; top: 0; bottom: 0; left: 0; right: 100%; border-radius: 999px; background: #fff; opacity: 0; pointer-events: none; }
+.lab__sections button { position: relative; z-index: 1; }
+.lab__secarrow { display: none !important; }
+.lab__secbar.is-many .lab__secarrow { display: grid !important; width: 34px; padding: 0; place-items: center; }
+.lab__secarrow:disabled { opacity: 0.3; cursor: default; }
+.lab__sections button, .lab__secarrow, .lab__zoom button { flex: none; height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: rgb(255 255 255 / 0.75); font: 500 14px var(--font-ui); cursor: pointer; white-space: nowrap; transition: background 0.2s, color 0.2s; }
+.lab__sections button:hover, .lab__secarrow:hover:not(:disabled), .lab__zoom button:hover { background: rgb(255 255 255 / 0.1); color: #fff; }
+.lab__sections button.is-on { color: #0a0a0a; background: transparent; transition: color 0.25s 0.1s; }
 .lab__zoom { right: calc(var(--pad) + 8px); }
 .lab__zoom button { width: 34px; padding: 0; display: grid; place-items: center; }
 .lab__pct { min-width: 46px; text-align: center; font: 500 12px var(--font-mono); color: rgb(255 255 255 / 0.7); }
@@ -1569,7 +1585,7 @@ html.view-lab .cms-edit-chip { display: none; }
 @media (max-width: 639px) {
   .lab__logo { width: 36px; height: 35px; }
   .lab__close { width: 42px; height: 42px; top: calc(var(--pad) + 8px); right: calc(var(--pad) + 8px); }
-  .lab__sections { left: var(--pad); translate: none; max-width: calc(100vw - 2 * var(--pad) - 150px); }
+  .lab__secbar { left: var(--pad); translate: none; max-width: calc(100vw - 2 * var(--pad) - 150px); }
   .lab__zoom .lab__pct { display: none; }
 }
 

@@ -220,9 +220,16 @@ const cardHover = pp.hover;
       </div>
       <a href="/" class="lab__logo lab__chrome" aria-label="Home" set:html={logo} />
       <button class="lab__close lab__chrome" type="button" aria-label="Close Lab"><Icon name="x" size={20} /></button>
-      <nav class="lab__sections lab__chrome" aria-label="Sections">
-        {lab.items.filter((i) => i.kind === 'frame').sort((a, b) => a.y - b.y || a.x - b.x).map((f) => <button type="button" data-frame={f.id}>{f.name || 'Section'}</button>)}
-      </nav>
+      <div class="lab__secbar lab__chrome">
+        <button type="button" class="lab__secarrow" data-dir="-1" aria-label="Earlier sections"><Icon name="chevron-left" set="lucide" size={16} /></button>
+        <div class="lab__secview">
+          <nav class="lab__sections" aria-label="Sections">
+            <span class="lab__sechl" aria-hidden="true"></span>
+            {lab.items.filter((i) => i.kind === 'frame').sort((a, b) => a.y - b.y || a.x - b.x).map((f) => <button type="button" data-frame={f.id}>{f.name || 'Section'}</button>)}
+          </nav>
+        </div>
+        <button type="button" class="lab__secarrow" data-dir="1" aria-label="Later sections"><Icon name="chevron-right" set="lucide" size={16} /></button>
+      </div>
       <div class="lab__zoom lab__chrome">
         <button type="button" data-zoom="-1" aria-label="Zoom out"><Icon name="minus" set="lucide" size={16} /></button>
         <span class="lab__pct">100%</span>

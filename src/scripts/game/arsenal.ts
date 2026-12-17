@@ -757,14 +757,17 @@ export function createArsenal(host: Host) {
     // XP orbs: little pixel diamonds (green → cyan → purple as they get bigger)
     for (const o of orbs) {
       const c: RGB = o.n >= 9 ? [190, 110, 255] : o.n >= 2.5 ? CYAN : [70, 240, 140];
-      const p = o.n >= 9 ? 3 : o.n >= 2.5 ? 2.5 : 2;
-      const pulse = 0.75 + 0.25 * Math.sin(o.age * 8 + o.x);
-      g.fillStyle = col(c, pulse);
+      // about twice the old size, with a dark rim so they read on any background
+      const p = o.n >= 9 ? 7 : o.n >= 2.5 ? 6 : 5;
+      const pulse = 0.8 + 0.2 * Math.sin(o.age * 8 + o.x);
       const x = Math.round(o.x), y = Math.round(o.y);
-      g.fillRect(x - p, y - 1, p * 2, 2);
-      g.fillRect(x - 1, y - p, 2, p * 2);
-      g.fillStyle = col(WHITE, 0.8 * pulse);
-      g.fillRect(x - 1, y - 1, 1, 1);
+      g.fillStyle = 'rgba(0,0,0,0.55)';
+      g.fillRect(x - p - 1, y - 3, p * 2 + 2, 6); g.fillRect(x - 3, y - p - 1, 6, p * 2 + 2);
+      g.fillStyle = col(c, pulse);
+      g.fillRect(x - p, y - 2, p * 2, 4); g.fillRect(x - 2, y - p, 4, p * 2);
+      g.fillRect(x - 3, y - 3, 6, 6);
+      g.fillStyle = col(WHITE, 0.85 * pulse);
+      g.fillRect(x - 2, y - 2, 2, 2);
     }
     // mines
     for (const m of mines) {

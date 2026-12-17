@@ -234,7 +234,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   /** the challenge in progress; while set the main game is frozen (gt does not move) */
   type PMode = { phase: 'in' | 'intro' | 'play' | 'end' | 'out' | 'back'; t: number; kind: ChKind; ch: Challenge | null; won: boolean; px: number; py: number; ax: number; ay: number; endAt: number };
   let pmode: PMode | null = null;
-  let retX = 0, retY = 0; // after a challenge the cursor glides from where it was back to the pointer
+  let retX = 0, retY = 0; // the cursor's offset from the mouse after a menu / challenge (melts as you move)
+  /** where the player was when a menu dimmed the screen: the game resumes from exactly there, however
+      the choice was made (mouse or keyboard) — the cursor no longer jumps to the clicked card */
+  let heldAnchor: { x: number; y: number } | null = null;
+  const holdAnchor = () => { if (!heldAnchor && running && !over) heldAnchor = { x: anchorX, y: anchorY }; };
   type BoonId = 'prism' | 'ricochet' | 'mirror' | 'comet' | 'phoenix' | 'meteor' | 'deadeye' | 'plumb' | 'focus';
   let boons: BoonId[] = [];
   let boonOpen = false, boonCards: BoonId[] = [];
@@ -1365,6 +1369,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     else { deal(); renderCards(); el.cards.querySelector<HTMLButtonElement>('.survival__card')?.focus({ preventScroll: true }); }
   };
   function openLevelUp() {
+    holdAnchor();
     choosing = true;
     cancelAnimationFrame(raf);
     raf = 0;
@@ -2123,6 +2128,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el.boonsub.textContent = `${CH_INFO[kind].name} CLEARED · CHOOSE ONE`;
     el.booncards.innerHTML = boonCards.map(boonCard).join('');
     el.boons.style.setProperty('--cc', hexOf(CH_INFO[kind].color));
+    holdAnchor();
     boonOpen = true;
     cancelAnimationFrame(raf); raf = 0;
     el.boons.hidden = false;
@@ -2146,7 +2152,6 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
   const stepBoons = (dt: number) => {
     const s = dt / 1000;
-    if (retX || retY) { const f = Math.pow(0.5, dt / 200); retX *= f; retY *= f; if (Math.abs(retX) + Math.abs(retY) < 0.5) retX = retY = 0; }
     if (!boons.length && !bolts.length) return;
     const has = (b: BoonId) => boons.includes(b);
     const quiet = !!abyss; // the abyss allows no weapons
@@ -3200,7 +3205,15 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // after game over keep animating only until the last effects have faded
     if (running || lowDrawn || topDrawn || rings.length || zoom !== 1) raf = requestAnimationFrame(tick);
   };
-  const startLoop = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+  const startLoop = () => {
+    if (heldAnchor && !pmode) {
+      const h = heldAnchor;
+      heldAnchor = null;
+      retX = retY = 0; updateAnchor();
+      retX = h.x - anchorX; retY = h.y - anchorY; updateAnchor();
+    }
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+  };
 
   /* ======================================================= lifecycle */
   const clearRun = () => {
@@ -3218,6 +3231,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     hostile.clear();
     laters = [];
     endPortalMode(true);
+    heldAnchor = null;
     portal = null; nextPortalAt = 0; boons = []; bolts = []; bfx = freshFx(); retX = retY = 0;
     boonOpen = false; if (el.boons) el.boons.hidden = true; updateBoonBar();
     if (el.abyss) el.abyss.hidden = true;
@@ -3336,6 +3350,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
 
   const pause = () => {
     if (!open || paused || over) return;
+    holdAnchor();
     paused = true;
     pu?.holds.clear();
     cancelAnimationFrame(raf);
@@ -3615,6 +3630,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     }, { capture: true });
     window.addEventListener('pointermove', (e) => {
       if (!open) return;
+      // the offset left by a menu melts away as the mouse moves (standing still keeps it exact)
+      if ((retX || retY) && running && !paused && !choosing && !boonOpen && !pmode && clientX >= 0) {
+        const m = Math.hypot(e.clientX - clientX, e.clientY - clientY), mag = Math.hypot(retX, retY);
+        const k = Math.max(0, mag - m * 0.45) / (mag || 1);
+        retX *= k; retY *= k; if (Math.abs(retX) + Math.abs(retY) < 0.5) retX = retY = 0;
+      }
       // after the reveal the carried-down offset melts away as you move (never a jump)
       if (abyss && running && gt - abyss.start >= ABYSS_INTRO && clientX >= 0) {
         const m = Math.hypot(e.clientX - clientX, e.clientY - clientY), k = Math.exp(-m / 1400);
@@ -3751,7 +3772,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       minions: () => (abyss ? abyss.minions.map((m) => ({ kind: m.kind, side: m.side, scale: +m.scale.toFixed(2), x: Math.round(m.x), y: Math.round(m.y) })) : []),
       hurtState: () => ({ lives, graceLeft: Math.max(0, hurtUntil - gt) }),
       bossAtk: () => ({ ...bossAtk }),
-      hand: (ids: UpgradeId[]) => { picks.push('level'); if (!choosing) { choosing = true; cancelAnimationFrame(raf); raf = 0; el.levelup.hidden = false; root.classList.add('is-choosing'); } cards = ids.map((id) => ({ kind: 'upgrade' as const, id, next: lv(levels, id) + 1 })); renderCards(); },
+      hand: (ids: UpgradeId[]) => { picks.push('level'); if (!choosing) { holdAnchor(); choosing = true; cancelAnimationFrame(raf); raf = 0; el.levelup.hidden = false; root.classList.add('is-choosing'); } cards = ids.map((id) => ({ kind: 'upgrade' as const, id, next: lv(levels, id) + 1 })); renderCards(); },
       boss: () => { if (!boss) spawnBoss(); },
       killBoss: () => { if (boss) endBoss(true); },
       portal: (kind?: ChKind) => { if (plvl < RULES.LATE_LEVEL) plvl = RULES.LATE_LEVEL; nextPortalAt = gt; if (kind) lastPortalKind = CH_KINDS.find((k) => k !== kind && k !== kind) ?? null; spawnPortal(); if (kind && portal) portal.kind = kind; },
@@ -3769,7 +3790,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       hole: () => blackHole(width / 2, height / 2),
       score: (n: number) => { score += n; },
       spawn: (n = 10) => { for (let i = 0; i < n; i++) spawnOne(); },
-      state: () => ({ gt, score, lives, plvl, logos: logos.length, boss: boss ? { hp: boss.hp, max: boss.max } : null, pu: pu ? { kind: pu.kind, fill: pu.fill } : null, paused, over }),
+      state: () => ({ gt, score, lives, plvl, logos: logos.length, boss: boss ? { hp: boss.hp, max: boss.max } : null, pu: pu ? { kind: pu.kind, fill: pu.fill } : null, paused, over, anchor: { x: Math.round(anchorX), y: Math.round(anchorY) } }),
     };
   }
 }

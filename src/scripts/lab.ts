@@ -169,23 +169,80 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
 
   /* ---------- sections ---------- */
   const frames = () => items.filter((i) => i.kind === 'frame').sort((a, b) => a.y - b.y || a.x - b.x);
+  /* The section strip shows up to five names; the arrows (and ← / → keys) step through the rest.
+     The highlight slides to the chosen section and stretches on the way: its leading edge runs
+     ahead, the trailing edge catches up. */
+  const secbar = panel.querySelector<HTMLElement>('.lab__secbar');
+  const secview = panel.querySelector<HTMLElement>('.lab__secview');
+  const SEC_VISIBLE = 5;
+  let secFirst = 0, secOn = -1;
+  const secButtons = () => (sections ? [...sections.querySelectorAll<HTMLButtonElement>('button[data-frame]')] : []);
+  const layoutSections = (animate = true) => {
+    if (!sections || !secview || !secbar) return;
+    const bs = secButtons();
+    secbar.hidden = !bs.length;
+    if (!bs.length) return;
+    const many = bs.length > SEC_VISIBLE;
+    secbar.classList.toggle('is-many', many);
+    secFirst = Math.max(0, Math.min(secFirst, bs.length - SEC_VISIBLE));
+    const first = bs[secFirst], last = bs[Math.min(bs.length, secFirst + SEC_VISIBLE) - 1];
+    const off = first.offsetLeft - bs[0].offsetLeft;
+    secview.style.width = `${last.offsetLeft + last.offsetWidth - first.offsetLeft + 10}px`;
+    sections.style.transition = animate ? '' : 'none';
+    sections.style.transform = `translateX(${-off}px)`;
+    secview.classList.toggle('has-left', many && secFirst > 0);
+    secview.classList.toggle('has-right', many && secFirst + SEC_VISIBLE < bs.length);
+    secbar.querySelector<HTMLButtonElement>('[data-dir="-1"]')!.disabled = !(many && secFirst > 0);
+    secbar.querySelector<HTMLButtonElement>('[data-dir="1"]')!.disabled = !(many && secFirst + SEC_VISIBLE < bs.length);
+  };
+  const highlight = (i: number) => {
+    const hl = sections?.querySelector<HTMLElement>('.lab__sechl');
+    const bs = secButtons();
+    if (!hl || !sections) return;
+    bs.forEach((x, k) => x.classList.toggle('is-on', k === i));
+    if (i < 0 || !bs[i]) { hl.style.opacity = '0'; secOn = -1; return; }
+    const b = bs[i], L = b.offsetLeft, R = sections.scrollWidth - (b.offsetLeft + b.offsetWidth);
+    const dir = secOn < 0 ? 0 : Math.sign(i - secOn);
+    // the edge in the direction of travel moves fast, the other one lags behind: a stretch
+    hl.style.transition = dir === 0 ? 'none' : dir > 0
+      ? 'left 0.42s cubic-bezier(0.5, 0, 0.2, 1) 0.06s, right 0.3s cubic-bezier(0.3, 0, 0.2, 1), opacity 0.2s'
+      : 'left 0.3s cubic-bezier(0.3, 0, 0.2, 1), right 0.42s cubic-bezier(0.5, 0, 0.2, 1) 0.06s, opacity 0.2s';
+    hl.style.left = `${L}px`; hl.style.right = `${R}px`; hl.style.opacity = '1';
+    secOn = i;
+    // keep the chosen one in view
+    if (i < secFirst) secFirst = i; else if (i >= secFirst + SEC_VISIBLE) secFirst = i - SEC_VISIBLE + 1;
+    layoutSections();
+  };
+  const goSection = (i: number) => {
+    const bs = secButtons(), b = bs[i];
+    const f = b && items.find((x) => x.id === b.dataset.frame);
+    if (!f) return;
+    highlight(i);
+    fit({ x: f.x, y: f.y - 36, w: f.w, h: f.h + 36 });
+  };
   const buildSections = () => {
     if (!sections) return;
-    sections.innerHTML = frames().map((f) => `<button type="button" data-frame="${f.id}"></button>`).join('');
-    sections.querySelectorAll<HTMLButtonElement>('button').forEach((b, i) => { b.textContent = frames()[i].name || 'Section'; });
+    sections.innerHTML = '<span class="lab__sechl" aria-hidden="true"></span>' + frames().map((f) => `<button type="button" data-frame="${f.id}"></button>`).join('');
+    secButtons().forEach((b, i) => { b.textContent = frames()[i].name || 'Section'; });
+    secOn = -1;
+    requestAnimationFrame(() => layoutSections(false));
   };
   sections?.addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button[data-frame]');
-    const f = b && items.find((i) => i.id === b.dataset.frame);
-    if (!f) return;
-    sections.querySelectorAll('button').forEach((x) => x.classList.toggle('is-on', x === b));
-    fit({ x: f.x, y: f.y - 36, w: f.w, h: f.h + 36 });
+    if (b) goSection(secButtons().indexOf(b));
   });
+  secbar?.addEventListener('click', (e) => {
+    const a = (e.target as Element).closest<HTMLButtonElement>('.lab__secarrow');
+    if (!a) return;
+    secFirst += Number(a.dataset.dir);
+    layoutSections();
+  });
+  document.fonts?.ready.then(() => layoutSections(false));
   panel.querySelector('.lab__zoom')?.addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button[data-zoom]');
     if (!b) return;
     const d = Number(b.dataset.zoom);
-    if (!d) { sections?.querySelectorAll('.is-on').forEach((x) => x.classList.remove('is-on')); fit(); return; }
+    if (!d) { highlight(-1); fit(); return; }
     const r = viewport.getBoundingClientRect();
     const cx = r.width / 2, cy = r.height / 2;
     const z = Math.min(ZMAX, Math.max(ZMIN, view.z * (d > 0 ? 1.5 : 1 / 1.5))), k = z / view.z;
@@ -293,6 +350,12 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     if (e.key === '+' || e.key === '=') zoomAt(1.25, r.width / 2, r.height / 2);
     else if (e.key === '-') zoomAt(0.8, r.width / 2, r.height / 2);
     else if (e.key === '0') fit();
+    // ← / → step through the sections (Shift+← / → still pans)
+    else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.shiftKey && secButtons().length) {
+      e.preventDefault();
+      const n = secButtons().length;
+      goSection(secOn < 0 ? (e.key === 'ArrowRight' ? 0 : n - 1) : Math.max(0, Math.min(n - 1, secOn + (e.key === 'ArrowRight' ? 1 : -1))));
+    }
     else if (e.key.startsWith('Arrow')) { const s = e.shiftKey ? 200 : 60; if (e.key === 'ArrowLeft') view.x += s; if (e.key === 'ArrowRight') view.x -= s; if (e.key === 'ArrowUp') view.y += s; if (e.key === 'ArrowDown') view.y -= s; apply(); }
   });
   panel.querySelector('.lab__close')?.addEventListener('click', () => onClose());
@@ -361,6 +424,7 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     panel.removeAttribute('inert');
     panel.setAttribute('aria-hidden', 'false');
     panel.classList.add('is-open');
+    layoutSections(false);
     fit(undefined, false);
     const flip = mode === 'flip' && card && cardWorld && !reduce;
     if (flip) {
