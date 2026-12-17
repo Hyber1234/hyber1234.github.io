@@ -3926,6 +3926,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       shields: () => logos.filter((l) => l.shMax > 0).map((l) => +(l.sh / l.shMax).toFixed(2)),
       hostile: () => hostile.count(),
       music: () => music.playing,
+      musicProbe: () => music.probe(),
       shoot: (x: number, y: number, a: number, sp: number, o: Parameters<typeof hostile.shot>[4]) => hostile.shot(x, y, a, sp, o),
       zap: (o: Parameters<typeof hostile.laser>[0]) => hostile.laser(o),
       abyss: () => (abyss ? { t: Math.round(gt - abyss.fightAt), fighting: gt >= abyss.fightAt, off: [Math.round(abyss.offX), Math.round(abyss.offY)], anchor: [Math.round(anchorX), Math.round(anchorY)] } : null),

@@ -90,7 +90,7 @@ export function createMusic() {
     const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return true;
   };
-  const vol = () => 0.085 * level * ducked;
+  const vol = () => 0.24 * level * ducked;
 
   // one tone: an oscillator with a short 8-bit style envelope
   const tone = (out: AudioNode, at: number, dur: number, f: number, wave: PeriodicWave | OscillatorType, v: number, slide = 0) => {
@@ -176,6 +176,13 @@ export function createMusic() {
     duck(k: number) { ducked = k; if (c && bus && song) bus.gain.setTargetAtTime(vol(), c.currentTime, 0.15); },
     setLevel(k: number) { level = k; if (c && bus && song) bus.gain.setTargetAtTime(vol(), c.currentTime, 0.15); },
     get playing() { return song ? (song === BOSS ? 'boss' : 'main') : null; },
+    /** dev: how loud the music bus is right now (RMS) and the context state */
+    probe() {
+      if (!c || !bus) return { state: 'none', rms: 0 };
+      const an = c.createAnalyser(); an.fftSize = 2048; bus.connect(an);
+      const d = new Float32Array(an.fftSize); let sum = 0, n = 0, peak = 0;
+      return new Promise((res) => { const iv = setInterval(() => { an.getFloatTimeDomainData(d); let r = 0; for (const v of d) { r += v * v; peak = Math.max(peak, Math.abs(v)); } sum += r / d.length; n++; if (n >= 30) { clearInterval(iv); bus!.disconnect(an); res({ state: c!.state, gain: bus!.gain.value, rms: Math.sqrt(sum / n), peak }); } }, 50); });
+    },
   };
   return api;
 }
