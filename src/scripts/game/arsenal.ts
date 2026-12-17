@@ -8,6 +8,7 @@
  * swept collision checks, so fast bullets never skip a target at any frame rate.
  */
 import type Matter from 'matter-js';
+import { comboColor, COMBO_MAX } from './combo';
 import type { Stats } from './upgrades';
 
 type RGB = [number, number, number];
@@ -127,9 +128,8 @@ export function createArsenal(host: Host) {
     return Math.atan2(py - y, px - x);
   };
   const syn = (id: keyof Stats['syn']) => s.syn[id] ?? 0;
-  /** Rage Engine: damage / fire-rate multiplier from the combo */
+  /** Combo: the damage multiplier (every point of combo adds `per`) */
   const rageMul = () => (s.rage ? 1 + s.rage.per * Math.min(host.rage(), s.rage.max) : 1);
-  const rageFull = () => !!s.rage && host.rage() >= s.rage.max;
   /** cooldown speed right now: Slipstream while moving fast */
   const pace = () => (s.slipstream && host.speed() > 450 ? 1 + s.slipstream : 1);
   const rollHit = (tg: Target, dmg: number, x: number, y: number, dirx: number, diry: number, push: number, canCrit = true) => {
@@ -161,7 +161,6 @@ export function createArsenal(host: Host) {
       pierce: s.pierce, bounces: s.bounces, hits: [], explosive: host.frenzy() || Math.random() < s.explosiveChance,
       giant: false, split: s.split, color: WHITE, seek: s.seeker > 0, ...o,
     });
-    if (rageFull() && !bullets[bullets.length - 1].explosive) bullets[bullets.length - 1].explosive = true;
   };
   const fireBlaster = () => {
     const a0 = host.anchor();
@@ -743,15 +742,15 @@ export function createArsenal(host: Host) {
         g.fillStyle = col(WHITE); sq(g, a0.x, a0.y, 6);
       }
     }
-    // Rage Engine: the combo meter round the cursor
+    // Combo: a ring round the cursor in the combo's colour, filling towards 50
     if (s.rage) {
       const st = Math.min(host.rage(), s.rage.max), k = st / s.rage.max;
       if (st > 0) {
-        g.strokeStyle = col(k >= 1 ? [255, 64, 48] : [255, 150, 40], 0.9); g.lineWidth = k >= 1 ? 4 : 3;
+        const c = comboColor(st, now);
+        g.strokeStyle = col(c, 0.25); g.lineWidth = 3;
+        g.beginPath(); g.arc(a0.x, a0.y, 36, 0, Math.PI * 2); g.stroke();
+        g.strokeStyle = col(c, 0.95); g.lineWidth = st >= COMBO_MAX ? 5 : 3;
         g.beginPath(); g.arc(a0.x, a0.y, 36, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); g.stroke();
-        g.font = '8px "Press Start 2P", monospace'; g.textAlign = 'center';
-        g.fillStyle = k >= 1 ? '#ff4030' : '#ffb04a';
-        g.fillText(k >= 1 ? 'RAGE!' : `x${st}`, a0.x, a0.y - 44);
       }
     }
     // XP orbs: little pixel diamonds (green → cyan → purple as they get bigger)
@@ -893,7 +892,7 @@ export function createArsenal(host: Host) {
     step(dt: number) {
       now += dt;
       const adren = s.adrenaline ? 1 + Math.min(s.adrenaline * 5, s.adrenaline * (host.logoCount() / 10)) : 1;
-      const interval = (s.fireInterval * (host.frenzy() ? 0.5 : 1)) / (pace() * adren * rageMul());
+      const interval = (s.fireInterval * (host.frenzy() ? 0.5 : 1)) / (pace() * adren);
       if (now >= t.fire && !host.disarmed()) { if (fireBlaster()) t.fire = now + interval; else t.fire = now + 0.1; }
       stepTimers();
       stepBullets(dt);

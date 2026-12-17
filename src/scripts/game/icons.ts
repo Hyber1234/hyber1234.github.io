@@ -192,7 +192,8 @@ const I: Record<string, string[]> = {
   treasure: ['............', '..dddddddd..', '.dyyyyyyyyd.', '.dyobbbboyd.', '.dyyyyyyyyd.', '.dyobywbboyd', '.dyobbbbboyd', '.dyyyyyyyyd.', '..dddddddd..', '...y.....y..', '..y.y...y.y.', '...y.....y..'],
   // ultimates
   horizon: ['....mmmm....', '..mm....mm..', '.m..pppp..m.', 'm..pkkkkp..m', 'm.pkkkkkkp.m', 'm.pkkkkkkp.m', 'm.pkkkkkkp.m', 'm.pkkkkkkp.m', 'm..pkkkkp..m', '.m..pppp..m.', '..mm....mm..', '....mmmm....'],
-  rage: ['.....r......', '....rro.....', '...rroo..r..', '..rrooo.rr..', '..rooyyoor..', '.rrooyyyoor.', '.rooyywyyor.', '.rooywwwyor.', '.rooywwwyor.', '..rooyyyor..', '...rroooor..', '.....rrrr...'],
+  // Combo: a pixel ×, three rising hit marks behind it (white → gold → magenta)
+  rage: ['.........mm.', '........mm..', '......yy....', '.....yy..cc.', 'ww..ww..cc..', '.ww.ww......', '..www.......', '..www.......', '.ww.ww......', 'ww...ww.....', 'w.....w.....', '............'],
   sentinel: ['............', '....mmmm....', '...mwwwwm...', '...mwmmwm...', '...mwwwwm...', '....mmmm....', '.....mm.....', '.....mm.....', '...dddddd...', '..dggggggd..', '.dddddddddd.', '............'],
   // items
   'item-whetstone': ['............', '...........w', '..........wg', '.........wg.', '........wg..', '..ddddddgd..', '.dggggggd...', 'dgggggggd...', 'dgggggggd...', '.dddddddd...', '............', '............'],

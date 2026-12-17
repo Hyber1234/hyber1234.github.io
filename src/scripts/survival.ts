@@ -38,6 +38,7 @@ import { createTurretPainter, createOrbiterPainter, tierOf, TIER, type Tier } fr
 import { createWatcherPainter, createSeerPainter, createBurner, WATCHER_N, SEER_N, WATCH_ROT, WATCH_STILL } from './game/eyes';
 import { iconSvg } from './game/icons';
 import { pixelateLogo } from './game/pixel-logo';
+import { comboColor, comboTier, comboCss, COMBO_MAX } from './game/combo';
 import { createChallenge, drawPortal, CH_INFO, CH_KINDS, type ChKind, type Challenge } from './game/portals';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
@@ -255,6 +256,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
   const freshFx = (): BoonFx => ({ prismTokens: 12, mirrorAt: 0, phoenixAt: 0, meteorAt: 0, stillMs: 0, deadeyeAt: 0, plumbAt: 0, focusAt: 0, trailAt: 0, trailHitAt: 0, seers: [], trail: [], meteors: [], beams: [], plumb: null, pulses: [] });
   let bfx = freshFx();
+  let bossIntroAt = -1e9;
   type BossAtk = { at: number; n: number };
   let bossAtk: BossAtk = { at: 0, n: 0 };
   type Abyss = {
@@ -516,8 +518,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     shatter(l.body.position.x, l.body.position.y, l.base, l.body.velocity);
     if (!scored) return;
     kills++;
-    // Rage Engine combo: every kill within the window adds a stack
-    if (stats.rage) { combo = (gt < comboUntil ? combo : 0) + 1; comboUntil = gt + stats.rage.keep * 1000; }
+    // Combo: every kill within the window adds a point (up to 50); missing the window loses it all
+    if (stats.rage) { combo = Math.min(stats.rage.max, (gt < comboUntil ? combo : 0) + 1); comboUntil = gt + stats.rage.keep * 1000; }
     // Reaper: every Nth kill sends a death wave over the whole screen
     if (stats.reaper && ++reaperCount >= stats.reaper.every) { reaperCount = 0; reaperWave(); }
     const now = performance.now();
@@ -893,6 +895,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       }
     }
     el.boss.hidden = false;
+    // the bar arrives in two beats: the frame opens from the middle, then the health pours in from
+    // the centre outwards (restart the CSS animation for every boss)
+    bossIntroAt = gt;
+    el.boss.classList.remove('is-intro'); void el.boss.offsetWidth; el.boss.classList.add('is-intro');
     el.boss.classList.toggle('is-super', sup);
     el.bossLabel.textContent = sup ? `SUPER BOSS ${bossCount}` : `BOSS ${bossCount}`;
   };
@@ -1782,6 +1788,41 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el.track.classList.toggle('is-imminent', inCycle === 4 && !boss);
     el.track.classList.toggle('is-active', !!boss?.super);
   };
+  /* Combo counter (top right, under the buttons) and the cursor share the combo's colour; the
+     higher the combo the livelier it gets: calm → glow + a few sparks → rainbow → MAX */
+  let comboShown = -1, comboTierShown = -1, sparkAcc = 0, lastSparkT = 0;
+  const html = document.documentElement;
+  const updateCombo = () => {
+    const n = stats.rage && gt < comboUntil ? combo : 0;
+    if (!n) {
+      if (comboShown !== 0) { comboShown = 0; el.combo.hidden = true; html.classList.remove('combo-on', 'combo-rainbow'); html.style.removeProperty('--combo-c'); }
+      return;
+    }
+    const t = performance.now() / 1000, c = comboCss(comboColor(n, t)), tier = comboTier(n);
+    el.combo.style.setProperty('--cc', c);
+    html.style.setProperty('--combo-c', c);
+    if (n !== comboShown) {
+      el.comboN.textContent = `x${n}`;
+      el.combo.querySelector('.survival__combo-label')!.textContent = n >= COMBO_MAX ? 'MAX COMBO' : 'COMBO';
+      if (comboShown >= 0 && n > comboShown) { el.comboN.classList.remove('is-bump'); void el.comboN.offsetWidth; el.comboN.classList.add('is-bump'); }
+      comboShown = n; el.combo.hidden = false; html.classList.add('combo-on');
+    }
+    if (tier !== comboTierShown) { comboTierShown = tier; el.combo.dataset.tier = String(tier); html.classList.toggle('combo-rainbow', tier >= 4); }
+    // the time left to keep it
+    el.comboBar.style.transform = `scaleX(${clamp((comboUntil - gt) / ((stats.rage?.keep ?? 2) * 1000), 0, 1).toFixed(3)})`;
+    // sparks: a few from tier 1, more as it climbs (never a shower)
+    const dt = Math.min(0.1, t - lastSparkT); lastSparkT = t;
+    sparkAcc += dt * [0, 1.5, 3, 4.5, 6, 8][tier];
+    while (sparkAcc >= 1) {
+      sparkAcc--;
+      const sp = document.createElement('i');
+      sp.className = 'survival__spark';
+      const a = Math.random() * Math.PI * 2, d = 18 + Math.random() * 26;
+      sp.style.setProperty('--dx', `${Math.cos(a) * d}px`); sp.style.setProperty('--dy', `${Math.sin(a) * d}px`);
+      el.combo.append(sp);
+      window.setTimeout(() => sp.remove(), 700);
+    }
+  };
   const updateHud = () => {
     if (abyss) {
       const ms = Math.max(0, gt - abyss.fightAt);
@@ -1804,8 +1845,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const n = logos.length;
     setText('count', el.count, `${n}/${overflowLimit()}`);
     el.countWrap.classList.toggle('is-warn', n > overflowLimit() * 0.85);
+    updateCombo();
     if (boss) {
-      const f = clamp(boss.hp / boss.max, 0, 1);
+      const intro = clamp((gt - bossIntroAt - 380) / 650, 0, 1), ei = 1 - (1 - intro) ** 3;
+      const f = clamp(boss.hp / boss.max, 0, 1) * ei;
       const fs = f.toFixed(3);
       if (hudCache.bossF !== fs) { hudCache.bossF = fs; el.bossFill.style.transform = `scaleX(${fs})`; }
       const left = Math.max(0, (boss.end - gt) / 1000);
@@ -3260,7 +3303,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     inv = []; itemQueue = []; synKnown = {}; recent.clear(); ultDrought = 0;
     hurtUntil = 0; lateAnnounced = false; nextEyeAt = 0; bossAtk = { at: 0, n: 0 };
     turret = null; eyelings = []; nextEyelingAt = 0;
-    combo = 0; comboUntil = 0; reaperCount = 0; regenAt = 0; speedPx = 0; lastSpX = lastSpY = -1; shocks = []; poisonTick = 0;
+    combo = 0; comboUntil = 0; comboShown = -1; comboTierShown = -1; document.documentElement.classList.remove('combo-on', 'combo-rainbow'); reaperCount = 0; regenAt = 0; speedPx = 0; lastSpX = lastSpY = -1; shocks = []; poisonTick = 0;
     chests = []; nextChestAt = RULES.CHEST_FIRST; inPUWas = false; root.classList.remove('is-disarmed');
     shieldReadyAt = 0; secondWindUsed = false; bangReadyAt = 0; nextWardenAt = 0;
     refreshStats();
@@ -3403,6 +3446,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const closeGame = () => {
     if (!open) return;
     open = false;
+    document.documentElement.classList.remove('combo-on', 'combo-rainbow');
     running = false;
     paused = false;
     over = false;
@@ -3468,6 +3512,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
           <div class="survival__boss-row"><span class="survival__boss-name"><span class="survival__skull">${pixelIcon(PIXEL_SKULL, 14)}</span><span class="survival__boss-label">BOSS</span></span><span class="survival__boss-hp"></span><span class="survival__boss-time">30.0s</span></div>
           <div class="survival__boss-bar"><span class="survival__boss-fill"></span></div>
         </div>
+        <div class="survival__combo" hidden aria-live="off"><span class="survival__combo-label">COMBO</span><span class="survival__combo-n">x0</span><span class="survival__combo-bar"><i></i></span></div>
         <div class="survival__right">
           <span class="survival__count"><span class="survival__count-label">LOGOS</span> <span class="survival__count-n">0/50</span></span>
           <button class="survival__btn survival__mute" type="button" aria-label="Mute game sounds">${muteIcons}</button>
@@ -3555,6 +3600,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       ch: q('.survival__ch'), chhud: q('.survival__chhud'), chname: q('.survival__chname'), chmain: q('.survival__chmain'), chsub: q('.survival__chsub'),
       chintro: q('.survival__chintro'), chtitle: q('.survival__chtitle'), chgoal: q('.survival__chgoal'), chdesc: q('.survival__chdesc'), chgo: q('.survival__chgo'), veil: q('.survival__veil'),
       boons: q('.survival__boons'), boonsub: q('.survival__boonsub'), booncards: q('.survival__booncards'), boonbar: q('.survival__boonbar'),
+      combo: q('.survival__combo'), comboN: q('.survival__combo-n'), comboBar: q('.survival__combo-bar i'),
       bossName: q('.survival__boss-name'), bossHp: q('.survival__boss-hp'), bossTime: q('.survival__boss-time'),
       bossFill: q('.survival__boss-fill'), bossLabel: q('.survival__boss-label'), track: q('.survival__track'), countWrap: q('.survival__count'), count: q('.survival__count-n'),
       overflow: q('.survival__overflow'), overflowTime: q('.survival__overflow-time'), overflowCount: q('.survival__overflow-count'),
@@ -3747,6 +3793,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       syn: () => ({ ...synKnown }),
       ult: () => ultOf(levels),
       combo: () => combo,
+      setCombo: (n: number) => { combo = n; comboUntil = gt + 60000; },
       chestHold: () => chests.map((c) => +c.hold.toFixed(0)),
       queue: () => ({ picks: picks.slice(), items: itemQueue.map((i) => i.id), cards: cards.map((c) => c.id), mode: picks[0] ?? null }),
       stats: () => stats,

@@ -112,7 +112,7 @@ export const UPGRADES: Upgrade[] = [
   { id: 'treasure', name: 'Treasure Hunter', rarity: 'rare', kind: 'mod', max: 2, desc: () => 'Chests come 25% sooner and hold rarer items' },
   // ---------------------------------------------------------------- ultimates (pick one per run, then upgrade it)
   { id: 'horizon', name: 'Event Horizon', rarity: 'ultimate', kind: 'ultimate', max: 5, desc: (l) => (l === 1 ? 'A black hole follows your cursor, pulling logos in and crushing them (60 dmg/s)' : '+15% radius, +30% damage, stronger pull') },
-  { id: 'rage', name: 'Rage Engine', rarity: 'ultimate', kind: 'ultimate', max: 5, desc: (l) => (l === 1 ? 'Kills build a combo (2s to keep it): each stack +3% damage and fire rate, up to 20. At full combo, every bullet explodes' : '+5 max stacks, +0.5% per stack, +0.3s to keep it') },
+  { id: 'rage', name: 'Combo', rarity: 'ultimate', kind: 'ultimate', max: 5, desc: (l) => (l === 1 ? 'Every kill adds to your combo (up to 50): each point +3% damage. Go 2.5s without a kill and the whole combo is lost' : '+1.5% damage per combo point, +0.5s to keep it') },
   { id: 'sentinel', name: 'Sentinel', rarity: 'ultimate', kind: 'ultimate', max: 5, desc: (l) => (l === 1 ? 'Hold the cursor still: a cannon charges (1s) and burns the strongest enemy with a beam (220 dmg/s)' : '+30% beam damage, faster charge, wider beam') },
 ];
 export const BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u])) as Record<UpgradeId, Upgrade>;
@@ -415,7 +415,8 @@ export function computeStats(L: Levels, inv: ItemInst[] = []): Stats {
     rod: hasItem(inv, 'rod') ? { every: Math.min(...inv.filter((x) => x.id === 'rod').map((x) => sumItem([x], 'rod'))) * (sy('conductor') ? 0.7 : 1) } : null,
     ult,
     horizon: ult === 'horizon' ? { r: 85 * (1 + 0.15 * (u - 1)), dps: 60 * (1 + 0.3 * (u - 1)) * dmgMul, pull: 1 + 0.25 * (u - 1) } : null,
-    rage: ult === 'rage' ? { max: 20 + 5 * (u - 1), per: 0.03 + 0.005 * (u - 1), keep: 2 + 0.3 * (u - 1) } : null,
+    // Combo: up to 50 points, each worth `per` extra damage (×2.5 at level 1 full combo, ×4 at level 5)
+    rage: ult === 'rage' ? { max: 50, per: 0.03 + 0.015 * (u - 1), keep: 2.5 + 0.5 * (u - 1) } : null,
     sentinel: ult === 'sentinel' ? { charge: Math.max(0.4, 1 - 0.12 * (u - 1)), dps: 220 * (1 + 0.3 * (u - 1)) * dmgMul, width: 10 + 4 * (u - 1) } : null,
     syn,
   };
