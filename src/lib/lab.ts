@@ -30,7 +30,10 @@ export function renderLabItem(i: LabItem, o: { thumbs?: boolean } = {}): string 
     ? { x: Math.min(i.x, i.x + i.w), y: Math.min(i.y, i.y + i.h), w: Math.abs(i.w), h: Math.abs(i.h) }
     : { x: i.x, y: i.y, w: i.w, h: i.h };
   // text grows with its content (its stored height is just the last measured one)
-  const st = [`left:${box.x}px`, `top:${box.y}px`, `width:${box.w}px`, ...(i.kind === 'text' ? [] : [`height:${box.h}px`])];
+  const sz = i.kind === 'text' ? i.sizing || 'auto-h' : '';
+  const st = [`left:${box.x}px`, `top:${box.y}px`,
+    ...(sz === 'auto-w' ? [] : [`width:${box.w}px`]),
+    ...(i.kind === 'text' && sz !== 'fixed' ? [] : [`height:${box.h}px`])];
   if (i.opacity != null && i.opacity < 1) st.push(`opacity:${i.opacity}`);
   const r = i.radius ? `border-radius:${i.radius}px;` : '';
   let inner = '';
@@ -54,7 +57,14 @@ export function renderLabItem(i: LabItem, o: { thumbs?: boolean } = {}): string 
       break;
     case 'text':
       st.push(`font-family:${FONTS[i.font || 'ui']}`, `font-size:${i.size ?? 24}px`, `font-weight:${i.weight ?? 400}`, `color:${i.color || '#f2f2f0'}`, `text-align:${i.align || 'left'}`);
-      inner = esc(i.text || '').replace(/\n/g, '<br>');
+      if (i.italic) st.push('font-style:italic');
+      if (i.tracking != null) st.push(`letter-spacing:${i.tracking / 100}em`);
+      if (i.leading != null) st.push(`line-height:${i.leading / 100}`);
+      if (i.textCase) st.push(`text-transform:${({ upper: 'uppercase', lower: 'lowercase', title: 'capitalize' } as const)[i.textCase]}`);
+      if (i.deco) st.push(`text-decoration:${i.deco === 'strike' ? 'line-through' : 'underline'}`);
+      if (sz === 'auto-w') st.push('white-space:pre', 'width:max-content');
+      if (sz === 'fixed') st.push('display:flex', 'flex-direction:column', `justify-content:${({ top: 'flex-start', middle: 'center', bottom: 'flex-end' } as const)[i.valign || 'top']}`);
+      inner = sz === 'fixed' ? `<span>${esc(i.text || '').replace(/\n/g, '<br>')}</span>` : esc(i.text || '').replace(/\n/g, '<br>');
       break;
     case 'rect': case 'ellipse':
       st.push(`background:${i.fill || 'transparent'}`, `border-radius:${i.kind === 'ellipse' ? '50%' : `${i.radius ?? 0}px`}`);

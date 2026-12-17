@@ -3,6 +3,7 @@ import { getKnobs, reportCpu } from './perf';
 import { fxOff } from './fx';
 import Matter from 'matter-js';
 import { initSurvival } from './survival';
+import { pixelateLogo } from './game/pixel-logo';
 import { playHit, playBoom, playChargeFull, startChargeHum, playDeath, playNuke } from './audio';
 
 const { Engine, Bodies, Body, Composite, Mouse, MouseConstraint, Events, Query } = Matter;
@@ -55,6 +56,8 @@ export function initPlayground(box: HTMLElement) {
     trail: { pts: { x: number; y: number }[]; alpha: number };
   };
   const svgMarkup = els[0].innerHTML;
+  // the card game draws its logos in pixels too (like survival mode); new logos use it once ready
+  let logoMarkup = svgMarkup;
   // Logo size and count follow the box's area, so a small phone box isn't swamped.
   // Reference: the desktop box (~415×260) holds 15 logos of 34–58px.
   const REF_AREA = 415 * 260;
@@ -81,7 +84,7 @@ export function initPlayground(box: HTMLElement) {
     if (!el) {
       el = document.createElement('span');
       el.className = 'playground__logo';
-      el.innerHTML = svgMarkup;
+      el.innerHTML = logoMarkup;
       box.append(el);
     }
     const w = base, h = Math.round(base * LOGO_RATIO);
@@ -799,7 +802,14 @@ export function initPlayground(box: HTMLElement) {
   }).observe(box);
 
   render();
-  box.classList.add('is-ready');
+  // show the logos once they're pixelated (they fade in either way after a short wait)
+  let shown = false;
+  const show = () => { if (!shown) { shown = true; box.classList.add('is-ready'); } };
+  pixelateLogo(svgMarkup).then((px) => {
+    if (px) { logoMarkup = px; box.querySelectorAll<HTMLElement>('.playground__logo').forEach((e) => { e.innerHTML = px; }); }
+    show();
+  });
+  setTimeout(show, 1500);
   initSurvival(box, svgMarkup);
 
   // dev-only helper for testing: window.__playground.spawnGolden()

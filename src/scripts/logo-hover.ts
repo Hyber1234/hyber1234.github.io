@@ -29,8 +29,11 @@ const SPEED = {
 
 type Mode = 'idle' | 'toFace' | 'hold' | 'close' | 'open' | 'toLogo';
 
-export async function initLogoHover(link: HTMLElement, src = '/intro.mp4') {
-  const frames = await extractFrames(src).catch(() => null);
+/** the sprite frames are extracted once and shared by every logo that animates (header, Lab) */
+let framesP: Promise<HTMLCanvasElement[] | null> | null = null;
+
+export async function initLogoHover(link: HTMLElement, src = '/intro.mp4', o: { navigate?: boolean } = {}) {
+  const frames = await (framesP ??= extractFrames(src).catch(() => null));
   if (!frames || !frames.length) return;
   const t0 = CLIP.BLINK - 1 / CLIP.FPS; // first sampled time
   const frameAt = (t: number) => frames[Math.max(0, Math.min(frames.length - 1, Math.round((t - t0) * CLIP.FPS)))];
@@ -145,8 +148,9 @@ export async function initLogoHover(link: HTMLElement, src = '/intro.mp4') {
   };
   link.addEventListener('pointerleave', back);
   link.addEventListener('click', (e) => {
-    // the logo already links to this page — a click morphs it back instead of reloading
-    e.preventDefault();
+    // the header logo already links to this page — a click morphs it back instead of reloading;
+    // elsewhere (the Lab's logo) the click still goes home
+    if (!o.navigate) e.preventDefault();
     if (mode === 'idle') return;
     back();
   });

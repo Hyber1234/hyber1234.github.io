@@ -37,6 +37,7 @@ import { createEldritch, GW as ELD_W, GH as ELD_H } from './game/eldritch';
 import { createTurretPainter, createOrbiterPainter, tierOf, TIER, type Tier } from './game/turrets';
 import { createWatcherPainter, createSeerPainter, createBurner, WATCHER_N, SEER_N, WATCH_ROT, WATCH_STILL } from './game/eyes';
 import { iconSvg } from './game/icons';
+import { pixelateLogo } from './game/pixel-logo';
 import { createChallenge, drawPortal, CH_INFO, CH_KINDS, type ChKind, type Challenge } from './game/portals';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
@@ -117,58 +118,6 @@ const pixelIcon = (rows: string[], size: number) => {
 };
 const PIXEL_HEART = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'];
 const PIXEL_SKULL = ['..XXXX..', '.XXXXXX.', 'XXXXXXXX', 'X..XX..X', 'X..XX..X', 'XXXXXXXX', '.XXX.XX.', '.XXXXXX.', '.X.XX.X.'];
-
-/** the logo re-drawn as a pixel grid (one SVG of crisp squares, still coloured by `currentColor`) */
-const PIXEL_LOGO_N = 26;
-function pixelateLogo(svgMarkup: string): Promise<string | null> {
-  return new Promise((resolve) => {
-    try {
-      const N = PIXEL_LOGO_N, S = 8; // rasterise big, then sample each cell's coverage
-      let svg = svgMarkup.replace(/currentColor/g, '#000');
-      if (!/xmlns=/.test(svg)) svg = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-      svg = svg.replace(/<svg([^>]*)>/, (m, a) => `<svg${a.replace(/\s(width|height)="[^"]*"/g, '')} width="${N * S}" height="${N * S}">`);
-      const img = new Image();
-      img.onload = () => {
-        const c = document.createElement('canvas');
-        c.width = c.height = N * S;
-        const g = c.getContext('2d', { willReadFrequently: true })!;
-        g.drawImage(img, 0, 0, N * S, N * S);
-        const d = g.getImageData(0, 0, N * S, N * S).data;
-        // the logo's eye = the holes in its crossbar (background not connected to the outside);
-        // they're tiny at this grid, so any cell they touch stays open and the eye always reads
-        const M = N * S, outside = new Uint8Array(M * M), stack: number[] = [];
-        const empty = (i: number) => d[i * 4 + 3] < 128;
-        for (let k = 0; k < M; k++) for (const i of [k, (M - 1) * M + k, k * M, k * M + M - 1]) if (empty(i) && !outside[i]) { outside[i] = 1; stack.push(i); }
-        while (stack.length) {
-          const i = stack.pop()!, x = i % M, y = (i / M) | 0;
-          for (const j of [x > 0 ? i - 1 : -1, x < M - 1 ? i + 1 : -1, y > 0 ? i - M : -1, y < M - 1 ? i + M : -1]) if (j >= 0 && !outside[j] && empty(j)) { outside[j] = 1; stack.push(j); }
-        }
-        const hole = (x: number, y: number) => {
-          let n = 0;
-          for (let yy = 0; yy < S; yy++) for (let xx = 0; xx < S; xx++) { const i = (y * S + yy) * M + x * S + xx; if (empty(i) && !outside[i]) n++; }
-          return n / (S * S) > 0.1;
-        };
-        let path = '';
-        for (let y = 0; y < N; y++) {
-          let run = -1;
-          for (let x = 0; x <= N; x++) {
-            let on = false;
-            if (x < N) {
-              let cov = 0;
-              for (let yy = 0; yy < S; yy += 2) for (let xx = 0; xx < S; xx += 2) cov += d[((y * S + yy) * N * S + x * S + xx) * 4 + 3];
-              on = cov / ((S / 2) * (S / 2)) > 50 && !hole(x, y);
-            }
-            if (on && run < 0) run = x;
-            if (!on && run >= 0) { path += `M${run} ${y}h${x - run}v1h${run - x}z`; run = -1; }
-          }
-        }
-        resolve(path ? `<svg viewBox="0 0 ${N} ${N}" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>` : null);
-      };
-      img.onerror = () => resolve(null);
-      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    } catch { resolve(null); }
-  });
-}
 
 export function initSurvival(card: HTMLElement, svgMarkup: string) {
   // in the survival game every logo is drawn in pixels, like the rest of the game
@@ -1957,7 +1906,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     meteor: { kind: 'lava', name: 'Meteor Leap', power: 4, desc: 'Flick the cursor hard: a meteor slams down where the flick ends (1.4 s recharge).' },
     deadeye: { kind: 'maze', name: 'Deadeye', power: 5, desc: 'Hold still: every 0.85 s a piercing beam fires through the toughest enemy nearby and everything behind it.' },
     plumb: { kind: 'maze', name: 'Plumb Lines', power: 4, desc: 'Every 6 s a brick beam crosses the screen along your row and column. Line enemies up.' },
-    focus: { kind: 'maze', name: 'Focus Core', power: 4, desc: 'Enemies within reach of your cursor are slowed and steadily ground down.' },
+    focus: { kind: 'maze', name: 'Focus Core', power: 4, desc: 'Enemies within reach of your cursor are steadily ground down.' },
   };
   const BOON_POOL: Record<ChKind, BoonId[]> = { seer: ['prism', 'ricochet', 'mirror'], lava: ['comet', 'phoenix', 'meteor'], maze: ['deadeye', 'plumb', 'focus'] };
   const hexOf = (c: RGB) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
@@ -2290,8 +2239,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       bfx.focusAt = gt + 200;
       for (const L of foes()) {
         if (Math.hypot(L.body.position.x - anchorX, L.body.position.y - anchorY) > 120 * U + L.w * 0.45) continue;
-        if (!L.boss) { L.slowUntil = gt + 300; L.slow = 0.45; }
-        boonHit(L, 14);
+        boonHit(L, 20);
       }
     }
     bfx.beams = bfx.beams.filter((b) => gt - b.born < 300);

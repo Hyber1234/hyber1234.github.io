@@ -87,7 +87,8 @@ runIntro(() => {
   // header logo hover animation: build its frames once the page is up
   const logo = document.querySelector<HTMLElement>('.header__logo');
   if (logo) {
-    const go = () => initLogoHover(logo);
+    const labLogo = document.querySelector<HTMLElement>('.lab__logo');
+    const go = () => { initLogoHover(logo); if (labLogo) initLogoHover(labLogo, undefined, { navigate: true }); };
     if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 3000 });
     else setTimeout(go, 1500);
   }

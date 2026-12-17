@@ -135,13 +135,11 @@ const cardHover = pp.hover;
             <span class="playground__score" aria-live="polite">000</span>
             {home.survival && <span class="playground__record" data-game-record hidden></span>}
             <button class="playground__mute" type="button" aria-label="Mute game sounds" aria-pressed="false">
-              <span class="playground__mute-on"><Icon name="speaker-high" size={16} /></span>
-              <span class="playground__mute-off"><Icon name="speaker-slash" size={16} /></span>
+              <span class="playground__mute-on"><PixelIcon name="speaker" class="px-btn" /></span>
+              <span class="playground__mute-off"><PixelIcon name="speaker-off" class="px-btn" /></span>
             </button>
             {home.survival && (
-              <button class="playground__full" type="button" aria-label="Play survival mode in fullscreen">
-                <Icon name="corners-out" size={16} />
-              </button>
+              <button class="playground__full" type="button" aria-label="Play survival mode in fullscreen">PLAY</button>
             )}
             <template class="survival-icons">
               <span data-icon="pause"><Icon name="pause" size={16} /></span>

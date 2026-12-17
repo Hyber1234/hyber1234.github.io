@@ -187,8 +187,8 @@ html.revealing :is(
 .header__logo { position: relative; }
 /* hover animation sprite sits exactly over the SVG logo and replaces it while playing */
 .header__logo-anim { position: absolute; pointer-events: none; opacity: 0; }
-.header__logo.is-animating .header__logo-anim { opacity: 1; }
-.header__logo.is-animating svg { opacity: 0; }
+:is(.header__logo, .lab__logo).is-animating .header__logo-anim { opacity: 1; }
+:is(.header__logo, .lab__logo).is-animating svg { opacity: 0; }
 .header__deco { display: flex; align-items: center; gap: 10px; }
 
 /* ---------- Header nav: Work / About + heart ---------- */
@@ -392,24 +392,8 @@ html.revealed .hero .split-word { overflow: visible; clip-path: none; }
   user-select: none;
   text-shadow: 0 0 6px rgb(255 255 255 / 0.35);
 }
-.playground__mute {
-  position: absolute;
-  top: 8px;
-  right: 44px;
-  z-index: 3;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 1px solid #ffffff40; /* visible outline (the global strokes are off) */
-  border-radius: 10px;
-  background: rgb(10 10 10 / 0.6);
-  color: var(--muted);
-  cursor: pointer;
-  transition: color 0.2s, border-color 0.2s;
-}
-.playground__mute:hover { color: var(--text); border-color: #ffffff80; }
+.playground__mute { right: 8px; width: 30px; } /* the pixel look is set with the PLAY button below */
+.playground:has(.playground__full) .playground__mute { right: 68px; }
 .playground__mute > span { grid-area: 1 / 1; display: grid; }
 .playground__mute .playground__mute-off,
 .playground__mute.is-muted .playground__mute-on { display: none; }
@@ -1185,7 +1169,9 @@ html.revealed .pcard.is-rolled .pcard__title .split-char { transform: translateY
 .pcard .split-word { clip-path: inset(-0.12em -0.4em 0 -0.4em); }
 
 /* ---------- Custom cursor (mouse / trackpad): a gradient dot that stretches with speed ---------- */
-html.has-cursor, html.has-cursor * { cursor: none !important; }
+html.has-cursor:not(.native-cursor), html.has-cursor:not(.native-cursor) * { cursor: none !important; }
+/* Lab edit mode: the system cursor with its real states (resize arrows, text beam, crosshair) */
+html.native-cursor .cursor { display: none; }
 .cursor {
   position: fixed; left: 0; top: 0; z-index: 10000;
   width: 36px; height: 36px; margin: -18px 0 0 -18px;
@@ -1213,14 +1199,22 @@ html.has-cursor, html.has-cursor * { cursor: none !important; }
 .cursor.is-game .cursor__dot { scale: 1.4; }
 
 /* ---------- Mini-game: fullscreen survival mode ---------- */
-.playground__full {
-  position: absolute; top: 8px; right: 8px; z-index: 3;
-  display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
-  border: 1px solid #ffffff40; border-radius: 10px;
-  background: rgb(10 10 10 / 0.6); color: var(--muted);
-  cursor: pointer; transition: color 0.2s, border-color 0.2s;
+/* the card game's buttons are pixel art like the game: notched corners, Press Start 2P */
+.playground__full, .playground__mute {
+  position: absolute; top: 8px; z-index: 3;
+  display: grid; place-items: center; height: 30px; padding: 0;
+  border: 0; border-radius: 0;
+  background: rgb(255 255 255 / 0.28); color: rgb(255 255 255 / 0.7);
+  cursor: pointer; transition: color 0.2s, background-color 0.2s;
+  /* a 2px pixel frame with stepped corners: the frame is the background, the face an inset layer */
+  clip-path: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
+  isolation: isolate;
 }
-.playground__full:hover { color: var(--text); border-color: #ffffff80; }
+.playground__full::before, .playground__mute::before { content: ''; position: absolute; inset: 2px; z-index: -1; background: rgb(10 10 10 / 0.85); }
+.playground__full { right: 8px; padding: 0 10px; font: 8px/1 'Press Start 2P', var(--font-mono); letter-spacing: 1px; }
+.playground__full:hover, .playground__mute:hover { color: #fff; background: rgb(255 255 255 / 0.75); }
+.playground__mute .px-btn { width: 14px; height: 14px; }
+.playground__mute .px-btn .px-a { fill: currentColor; }
 html.survival-open, html.survival-open body { overflow: hidden; overscroll-behavior: none; }
 
 .survival {
@@ -1907,3 +1901,27 @@ a.labx-edit { text-decoration: none; }
 .survival__boon { padding: 4px 6px; font-size: 7px; line-height: 1; color: #fff; background: color-mix(in srgb, var(--bc) 30%, rgb(0 0 0 / 0.6)); border: 2px solid var(--bc); }
 .survival__boons .survival__boontitle { color: var(--cc); text-shadow: 0 0 16px var(--cc); }
 .survival__booncard .survival__boonicon { font-size: 34px; line-height: 1; color: var(--rc); text-shadow: 0 0 14px var(--rc); }
+.survival__mute .px-btn { width: 14px; height: 14px; }
+
+/* ---------- Lab editor: Figma-style resizing, guides, text panel ---------- */
+.lab.is-editing:is([data-tool="frame"], [data-tool="rect"], [data-tool="ellipse"], [data-tool="line"], [data-tool="arrow"]) :is(.lab__viewport, .lab-it) { cursor: crosshair; }
+.lab.is-editing[data-tool="text"] :is(.lab__viewport, .lab-it) { cursor: text; }
+.labx-sel.is-thin { box-shadow: 0 0 0 1px rgb(80 236 255 / 0.6); }
+.labx-sel.is-group { box-shadow: 0 0 0 1.5px #50ecff; }
+.labx-edge { position: absolute; pointer-events: auto; }
+.labx-edge[data-h="n"], .labx-edge[data-h="s"] { cursor: ns-resize; }
+.labx-edge[data-h="e"], .labx-edge[data-h="w"] { cursor: ew-resize; }
+.labx-h { z-index: 1; }
+.labx-h.is-side { width: 8px; height: 8px; margin: -4px 0 0 -4px; }
+.labx-guide { position: absolute; background: #ff3d7f; pointer-events: none; }
+.labx-guide.is-v { top: 0; width: 1px; } .labx-guide.is-h { left: 0; height: 1px; }
+.lab.is-editing[data-tool="scale"] .labx-h { background: #50ecff; }
+.labx-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }
+.labx-geo { display: grid; grid-template-columns: 1fr 1fr 28px; gap: 8px; align-items: end; }
+.labx-geo .labx-f:nth-child(1) { grid-column: 1; } .labx-geo .labx-f:nth-child(2) { grid-column: 2 / span 2; }
+.labx-geo .labx-f:nth-child(3) { grid-column: 1; grid-row: 2; } .labx-geo .labx-f:nth-child(4) { grid-column: 2; grid-row: 2; }
+.labx-lock { grid-column: 3; grid-row: 2; width: 28px; height: 34px; border: 0; border-radius: 8px; background: transparent; color: rgb(255 255 255 / 0.55); cursor: pointer; display: grid; place-items: center; }
+.labx-lock:hover { background: rgb(255 255 255 / 0.08); color: #fff; } .labx-lock.is-on { color: #50ecff; }
+.labx-seg.is-icons button { display: grid; place-items: center; }
+.labx-seg.is-icons button svg { width: 15px; height: 15px; }
+.labx-pair .labx-seg { min-width: 0; }

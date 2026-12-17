@@ -154,7 +154,13 @@ export interface LabItem {
   id: string; kind: LabKind; x: number; y: number; w: number; h: number;
   name?: string; // frames: the section name
   src?: string; thumb?: string; poster?: string; alt?: string; fit?: 'cover' | 'contain';
-  text?: string; size?: number; weight?: 400 | 500 | 600 | 700; font?: 'display' | 'ui' | 'mono'; color?: string; align?: 'left' | 'center' | 'right';
+  text?: string; size?: number; weight?: 400 | 500 | 600 | 700; font?: 'display' | 'ui' | 'mono'; color?: string; align?: 'left' | 'center' | 'right' | 'justify';
+  /** text, Figma-style: italic, letter spacing (% of the size), line height (% of the size; unset = auto),
+      case, decoration, vertical alignment in a fixed box, and how the box sizes itself */
+  italic?: boolean; tracking?: number; leading?: number; textCase?: 'upper' | 'lower' | 'title'; deco?: 'underline' | 'strike';
+  valign?: 'top' | 'middle' | 'bottom'; sizing?: 'auto-w' | 'auto-h' | 'fixed';
+  /** keep the width/height ratio while resizing (Figma's "constrain proportions") */
+  lockRatio?: boolean;
   fill?: string; stroke?: string; strokeW?: number; radius?: number; opacity?: number;
 }
 export interface Lab { updated: string; items: LabItem[] }

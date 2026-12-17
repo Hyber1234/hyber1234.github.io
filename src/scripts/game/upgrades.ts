@@ -66,7 +66,6 @@ export const UPGRADES: Upgrade[] = [
   { id: 'laser', name: 'Laser Beam', rarity: 'epic', kind: 'weapon', max: 4, desc: (l) => (l === 1 ? 'A beam through everything in a line every 3s, 80 damage' : '+25% damage, −0.4s cooldown') },
   { id: 'mines', name: 'Mines', rarity: 'rare', kind: 'weapon', max: 4, desc: (l) => (l === 1 ? 'Drops a mine every 3s: 90 damage in 100px' : '+20% damage and radius, −0.3s') },
   { id: 'saw', name: 'Saw Ring', rarity: 'rare', kind: 'weapon', max: 4, desc: (l) => (l === 1 ? 'A spinning blade circles you at 150px, 30 damage' : l <= 3 ? '+1 blade' : '+40% blade damage') },
-  { id: 'frost', name: 'Frost Nova', rarity: 'rare', kind: 'weapon', max: 3, desc: (l) => (l === 1 ? 'Every 6s, slows enemies within 160px by 40% for 2s' : '+20% radius, +0.5s slow') },
   { id: 'shield', name: 'Shield', rarity: 'rare', kind: 'mod', max: 3, desc: (l) => `Blocks one lost life, recharges in ${[90, 70, 50][l - 1]}s` },
   { id: 'buffer', name: 'Overflow Buffer', rarity: 'common', kind: 'mod', max: 3, desc: () => '+10 to the overflow limit, +1s countdown' },
   { id: 'secondwind', name: 'Second Wind', rarity: 'legendary', kind: 'legendary', max: 1, desc: () => 'Once per run, losing your last life instead heals 1 life and clears the screen' },
@@ -109,7 +108,6 @@ export const UPGRADES: Upgrade[] = [
   { id: 'study', name: 'Study Notes', rarity: 'common', kind: 'mod', max: 3, desc: () => '+15% chance an XP orb is worth double' },
   { id: 'vitality', name: 'Vitality', rarity: 'rare', kind: 'mod', max: 2, desc: () => '+1 max life and heal 1' },
   { id: 'regen', name: 'Regeneration', rarity: 'epic', kind: 'mod', max: 2, desc: (l) => `Regain a lost life every ${l === 1 ? 120 : 85}s` },
-  { id: 'timewarp', name: 'Time Warp', rarity: 'rare', kind: 'mod', max: 3, desc: () => 'Every logo moves 8% slower' },
   { id: 'reaper', name: 'Reaper', rarity: 'epic', kind: 'mod', max: 3, desc: (l) => `Every ${[30, 24, 18][l - 1]} kills, a death wave hits everything for 150 damage` },
   { id: 'treasure', name: 'Treasure Hunter', rarity: 'rare', kind: 'mod', max: 2, desc: () => 'Chests come 25% sooner and hold rarer items' },
   // ---------------------------------------------------------------- ultimates (pick one per run, then upgrade it)
@@ -389,8 +387,8 @@ export function computeStats(L: Levels, inv: ItemInst[] = []): Stats {
     shieldCd: g('shield') ? [90, 70, 50][g('shield') - 1] : 0,
     secondWind: !!g('secondwind'),
     orbit: g('orbit') ? (g('halo')
-      ? { n: 10, r: 110, speed: 4.8, dmg: 20 * (1 + 0.1 * (g('orbit') - 1)) * 1.5 * dmgMul, every: 0.3, chill: !!sy('orbital') }
-      : { n: g('orbit') + 1, r: 90, speed: 3, dmg: 20 * (1 + 0.1 * (g('orbit') - 1)) * dmgMul, every: 0.5, chill: !!sy('orbital') }) : null,
+      ? { n: 10, r: 110, speed: 4.8, dmg: 20 * (1 + 0.1 * (g('orbit') - 1)) * 1.5 * dmgMul, every: 0.3, chill: false }
+      : { n: g('orbit') + 1, r: 90, speed: 3, dmg: 20 * (1 + 0.1 * (g('orbit') - 1)) * dmgMul, every: 0.5, chill: false }) : null,
     homing: g('homing') ? {
       n: 1 + (g('homing') >= 3 ? 1 : 0) + (g('homing') >= 5 ? 1 : 0) + (sy('hunter') ? 1 : 0),
       every: (2.5 - 0.2 * [0, 1, 1, 2, 2][g('homing') - 1]) * cdMul,
@@ -412,7 +410,7 @@ export function computeStats(L: Levels, inv: ItemInst[] = []): Stats {
       size: sy('rang') ? 1.35 : 1,
     } : null,
     scatter: g('scatter') ? { n: 4 + 2 * g('scatter'), every: (1.8 - 0.15 * (g('scatter') - 1)) * cdMul, dmg: 22 * dmgMul } : null,
-    aura: g('aura') ? { every: 0.5, r: 100 * (1 + 0.15 * (g('aura') - 1)), dmg: 12 * (1 + 0.2 * (g('aura') - 1)) * dmgMul, poison: !!sy('toxic'), slow: sy('toxic') ? 0.15 + 0.05 * sy('toxic') : 0 } : null,
+    aura: g('aura') ? { every: 0.5, r: 100 * (1 + 0.15 * (g('aura') - 1)), dmg: 12 * (1 + 0.2 * (g('aura') - 1)) * dmgMul, poison: !!sy('toxic'), slow: 0 } : null,
     meteor: g('meteor') ? { n: 1 + g('meteor') + sy('meteorstorm'), every: 4 * cdMul, dmg: 110 * (1 + 0.15 * (g('meteor') - 1)) * dmgMul, r: 90 * (sy('meteorstorm') ? 1.25 : 1) } : null,
     rod: hasItem(inv, 'rod') ? { every: Math.min(...inv.filter((x) => x.id === 'rod').map((x) => sumItem([x], 'rod'))) * (sy('conductor') ? 0.7 : 1) } : null,
     ult,

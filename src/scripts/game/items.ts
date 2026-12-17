@@ -36,7 +36,6 @@ export const ITEMS: Item[] = [
   { id: 'lodestone', name: 'Lodestone', v: [25, 45, 70, 100], desc: (v) => `+${p(v)} XP pickup radius` },
   { id: 'tome', name: 'Old Tome', v: [8, 14, 22, 32], desc: (v) => `+${p(v)} XP` },
   { id: 'powder', name: 'Gunpowder', v: [10, 18, 28, 40], desc: (v) => `Explosions +${p(v)} radius and damage` },
-  { id: 'charm', name: 'Frost Charm', v: [4, 7, 11, 16], desc: (v) => `Enemies move ${p(v)} slower` },
   { id: 'crown', name: 'Crown', v: [10, 18, 28, 40], desc: (v) => `+${p(v)} score and damage to bosses` },
   { id: 'rod', name: 'Lightning Rod', v: [6, 4.5, 3.5, 2.5], desc: (v) => `A free lightning chain every ${v}s` },
   { id: 'locket', name: 'Heart Locket', v: [0, 1, 1, 2], desc: (v) => (v ? `+${v} max ${v > 1 ? 'lives' : 'life'}, heals 1 when found` : 'Heals 1 life when found') },

@@ -26,8 +26,22 @@ import icCopy from 'lucide-static/icons/copy.svg?raw';
 import icFront from 'lucide-static/icons/bring-to-front.svg?raw';
 import icBack from 'lucide-static/icons/send-to-back.svg?raw';
 import icPencil from 'lucide-static/icons/pencil.svg?raw';
+import icScale from 'lucide-static/icons/scaling.svg?raw';
+import icBold from 'lucide-static/icons/bold.svg?raw';
+import icItalic from 'lucide-static/icons/italic.svg?raw';
+import icUnder from 'lucide-static/icons/underline.svg?raw';
+import icStrike from 'lucide-static/icons/strikethrough.svg?raw';
+import icAL from 'lucide-static/icons/align-left.svg?raw';
+import icAC from 'lucide-static/icons/align-center.svg?raw';
+import icAR from 'lucide-static/icons/align-right.svg?raw';
+import icAJ from 'lucide-static/icons/align-justify.svg?raw';
+import icVT from 'lucide-static/icons/align-vertical-justify-start.svg?raw';
+import icVM from 'lucide-static/icons/align-vertical-justify-center.svg?raw';
+import icVB from 'lucide-static/icons/align-vertical-justify-end.svg?raw';
+import icLink from 'lucide-static/icons/link-2.svg?raw';
+import icUnlink from 'lucide-static/icons/link-2-off.svg?raw';
 
-type Tool = 'select' | 'frame' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'text';
+type Tool = 'select' | 'scale' | 'frame' | 'rect' | 'ellipse' | 'line' | 'arrow' | 'text';
 type Box = { x: number; y: number; w: number; h: number };
 const ic = (svg: string, s = 18) => svg.replace(/width="24"/, `width="${s}"`).replace(/height="24"/, `height="${s}"`).replace(/class="[^"]*"/, '');
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -104,7 +118,7 @@ export async function initLabEditor(api: LabApi) {
   const bar = document.createElement('div');
   bar.className = 'labx-bar';
   const tools: [Tool, string, string, string][] = [
-    ['select', icPointer, 'Select', 'V'], ['frame', icFrame, 'Section (frame)', 'F'], ['rect', icRect, 'Rectangle', 'R'], ['ellipse', icEllipse, 'Ellipse', 'O'],
+    ['select', icPointer, 'Select', 'V'], ['scale', icScale, 'Scale: resizing also scales text size, strokes and corners', 'K'], ['frame', icFrame, 'Section (frame)', 'F'], ['rect', icRect, 'Rectangle', 'R'], ['ellipse', icEllipse, 'Ellipse', 'O'],
     ['line', icLine, 'Line', 'L'], ['arrow', icArrow, 'Arrow', 'A'], ['text', icText, 'Text', 'T'],
   ];
   bar.innerHTML = `<div class="labx-group">${tools.map(([t, i, l, k]) => `<button type="button" data-tool="${t}" title="${l} (${k})" aria-label="${l}">${ic(i)}</button>`).join('')}
@@ -127,6 +141,7 @@ export async function initLabEditor(api: LabApi) {
   const status = (t: string, kind: 'ok' | 'err' | 'busy' = 'ok') => { statusEl.textContent = t; statusEl.dataset.kind = kind; };
   const updateBar = () => {
     bar.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.classList.toggle('is-on', b.dataset.tool === tool));
+    panel.dataset.tool = tool;
     bar.querySelector<HTMLButtonElement>('[data-act="undo"]')!.disabled = !past.length;
     bar.querySelector<HTMLButtonElement>('[data-act="redo"]')!.disabled = !future.length;
     bar.querySelector<HTMLButtonElement>('[data-act="publish"]')!.disabled = published && !pending.size;
@@ -139,6 +154,8 @@ export async function initLabEditor(api: LabApi) {
   const setEditing = (on: boolean) => {
     editing = on; api.editing = on;
     panel.classList.toggle('is-editing', on);
+    // editing is for the owner only: the normal system cursor, with its resize / text / crosshair states
+    document.documentElement.classList.toggle('native-cursor', on);
     if (!on) { sel.clear(); tool = 'select'; stopText(); }
     overlay(); props(); updateBar();
   };
@@ -174,34 +191,53 @@ export async function initLabEditor(api: LabApi) {
   const measureTexts = () => {
     for (const i of items) if (i.kind === 'text') {
       const el = world.querySelector<HTMLElement>(`[data-id="${i.id}"]`);
-      if (el) i.h = Math.max(10, Math.round(el.offsetHeight));
+      if (!el) continue;
+      const sz = i.sizing || 'auto-h';
+      if (sz === 'auto-w') i.w = Math.max(4, Math.round(el.offsetWidth));
+      if (sz !== 'fixed') i.h = Math.max(10, Math.round(el.offsetHeight));
     }
   };
 
   /* ---------- selection overlay (screen space, so handles stay one size) ---------- */
+  /** smart guides shown while moving / resizing (world coordinates) */
+  let guides: { x: number[]; y: number[] } = { x: [], y: [] };
+  /** the box that resize handles act on: the item, or the union of a multi-selection */
+  const selBox = (list: LabItem[]): Box => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const i of list) { const b = boxOf(i); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  };
   const overlay = () => {
     if (!editing) { ov.innerHTML = ''; return; }
     const parts: string[] = [];
     const list = [...sel].map(byId).filter(Boolean) as LabItem[];
+    const single = list.length === 1 ? list[0] : null;
     for (const i of list) {
       if (isLine(i)) {
         const a = toScreen(i.x, i.y), b = toScreen(i.x + i.w, i.y + i.h);
         parts.push(`<svg class="labx-lsel"><line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/></svg>`);
-        if (list.length === 1) parts.push(`<span class="labx-h" data-h="p1" style="left:${a.x}px;top:${a.y}px"></span><span class="labx-h" data-h="p2" style="left:${b.x}px;top:${b.y}px"></span>`);
+        if (single) parts.push(`<span class="labx-h" data-h="p1" style="left:${a.x}px;top:${a.y}px"></span><span class="labx-h" data-h="p2" style="left:${b.x}px;top:${b.y}px"></span>`);
         continue;
       }
       const a = toScreen(i.x, i.y);
-      parts.push(`<div class="labx-sel" style="left:${a.x}px;top:${a.y}px;width:${i.w * view.z}px;height:${i.h * view.z}px"></div>`);
-      if (list.length === 1) {
-        const hs = i.kind === 'text' ? ['w', 'e'] : ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
-        for (const h of hs) {
-          const x = a.x + (h.includes('w') ? 0 : h.includes('e') ? i.w * view.z : (i.w * view.z) / 2);
-          const y = a.y + (h.includes('n') ? 0 : h.includes('s') ? i.h * view.z : (i.h * view.z) / 2);
-          parts.push(`<span class="labx-h" data-h="${h}" style="left:${x}px;top:${y}px"></span>`);
-        }
-        parts.push(`<span class="labx-size" style="left:${a.x + (i.w * view.z) / 2}px;top:${a.y + i.h * view.z + 10}px">${Math.round(i.w)} × ${Math.round(i.h)}</span>`);
-      }
+      parts.push(`<div class="labx-sel${single ? '' : ' is-thin'}" style="left:${a.x}px;top:${a.y}px;width:${i.w * view.z}px;height:${i.h * view.z}px"></div>`);
     }
+    if (list.length && !(single && isLine(single))) {
+      // Figma-style: drag any edge or corner of the selection (one item or many)
+      const B = selBox(list), a = toScreen(B.x, B.y), W = B.w * view.z, H = B.h * view.z;
+      if (!single) parts.push(`<div class="labx-sel is-group" style="left:${a.x}px;top:${a.y}px;width:${W}px;height:${H}px"></div>`);
+      parts.push(`<span class="labx-edge" data-h="n" style="left:${a.x}px;top:${a.y - 4}px;width:${W}px;height:8px"></span><span class="labx-edge" data-h="s" style="left:${a.x}px;top:${a.y + H - 4}px;width:${W}px;height:8px"></span><span class="labx-edge" data-h="w" style="left:${a.x - 4}px;top:${a.y}px;width:8px;height:${H}px"></span><span class="labx-edge" data-h="e" style="left:${a.x + W - 4}px;top:${a.y}px;width:8px;height:${H}px"></span>`);
+      for (const h of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
+        const x = a.x + (h.includes('w') ? 0 : h.includes('e') ? W : W / 2);
+        const y = a.y + (h.includes('n') ? 0 : h.includes('s') ? H : H / 2);
+        parts.push(`<span class="labx-h${h.length === 1 ? ' is-side' : ''}" data-h="${h}" style="left:${x}px;top:${y}px"></span>`);
+      }
+      parts.push(`<span class="labx-size" style="left:${a.x + W / 2}px;top:${a.y + H + 10}px">${Math.round(B.w)} × ${Math.round(B.h)}${tool === 'scale' ? ' · scale' : ''}</span>`);
+    }
+    // smart guides
+    const r = viewport.getBoundingClientRect();
+    for (const gx of guides.x) { const p2 = toScreen(gx, 0); parts.push(`<i class="labx-guide is-v" style="left:${p2.x}px;height:${r.height}px"></i>`); }
+    for (const gy of guides.y) { const p2 = toScreen(0, gy); parts.push(`<i class="labx-guide is-h" style="top:${p2.y}px;width:${r.width}px"></i>`); }
     if (marquee) parts.push(`<div class="labx-marquee" style="left:${marquee.x}px;top:${marquee.y}px;width:${marquee.w}px;height:${marquee.h}px"></div>`);
     if (draw) parts.push(draw);
     ov.innerHTML = parts.join('');
@@ -213,6 +249,11 @@ export async function initLabEditor(api: LabApi) {
   const swatches = (key: string, cur?: string) => `<div class="labx-sw">${SWATCHES.map((c) => `<button type="button" data-set="${key}" data-v="${c}" class="${(cur || 'transparent').toLowerCase() === c ? 'is-on' : ''}" style="--c:${c}" title="${c}"></button>`).join('')}<label class="labx-custom" title="Custom colour"><input type="color" data-set="${key}" value="${/^#[0-9a-f]{6}$/i.test(cur || '') ? cur : '#50ecff'}"></label></div>`;
   const num = (key: string, label: string, v: number | undefined, min: number, max: number, step = 1) => `<label class="labx-f"><span>${label}</span><input type="number" data-set="${key}" value="${v ?? ''}" min="${min}" max="${max}" step="${step}"></label>`;
   const seg = (key: string, label: string, cur: string, opts: [string, string][]) => `<div class="labx-f"><span>${label}</span><div class="labx-seg">${opts.map(([v, l]) => `<button type="button" data-set="${key}" data-v="${v}" class="${cur === v ? 'is-on' : ''}">${l}</button>`).join('')}</div></div>`;
+  /** icon segment: [value, icon, title] */
+  const iseg = (key: string, cur: string, opts: [string, string, string][]) => `<div class="labx-seg is-icons">${opts.map(([v, i, t]) => `<button type="button" data-set="${key}" data-v="${v}" class="${cur === v ? 'is-on' : ''}" title="${t}" aria-label="${t}">${ic(i, 15)}</button>`).join('')}</div>`;
+  const tog = (key: string, on: boolean, i: string, t: string) => `<button type="button" data-set="${key}" data-v="${on ? '' : '1'}" class="${on ? 'is-on' : ''}" title="${t}" aria-label="${t}" aria-pressed="${on}">${ic(i, 15)}</button>`;
+  const pair = (a: string, b: string) => `<div class="labx-pair">${a}${b}</div>`;
+  const keepsRatio = (i: LabItem) => i.lockRatio ?? (i.kind === 'image' || i.kind === 'video');
   const props = () => {
     const list = [...sel].map(byId).filter(Boolean) as LabItem[];
     if (!editing || !list.length) { propsEl.hidden = true; return; }
@@ -222,10 +263,23 @@ export async function initLabEditor(api: LabApi) {
     const kinds: Record<LabKind, string> = { frame: 'Section', image: 'Image', video: 'Video', text: 'Text', rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line', arrow: 'Arrow' };
     let h = `<b class="labx-title">${one ? kinds[i.kind] : `${list.length} items`}</b>`;
     if (one) {
+      // position and size (Figma's design panel); the link keeps the proportions
+      h += `<div class="labx-geo">${num('x', 'X', Math.round(i.x), -1e6, 1e6)}${num('y', 'Y', Math.round(i.y), -1e6, 1e6)}${num('w', 'W', Math.round(i.w), isLine(i) ? -1e6 : 1, 1e6)}${num('h', 'H', Math.round(i.h), isLine(i) ? -1e6 : 1, 1e6)}${isLine(i) ? '' : `<button type="button" class="labx-lock${keepsRatio(i) ? ' is-on' : ''}" data-set="lockRatio" data-v="${keepsRatio(i) ? '' : '1'}" title="Constrain proportions (Shift while resizing flips it)" aria-label="Constrain proportions">${ic(keepsRatio(i) ? icLink : icUnlink, 15)}</button>`}</div>`;
       if (i.kind === 'frame') h += `<label class="labx-f"><span>Name</span><input type="text" data-set="name" value="${esc(i.name || '')}"></label><div class="labx-f"><span>Fill</span>${swatches('fill', i.fill)}</div>${num('radius', 'Corner radius', i.radius ?? 28, 0, 200)}`;
       if (i.kind === 'rect' || i.kind === 'ellipse') h += `<div class="labx-f"><span>Fill</span>${swatches('fill', i.fill)}</div><div class="labx-f"><span>Stroke</span>${swatches('stroke', i.stroke)}</div>${num('strokeW', 'Stroke width', i.strokeW ?? 1, 0, 40)}${i.kind === 'rect' ? num('radius', 'Corner radius', i.radius ?? 0, 0, 400) : ''}`;
       if (isLine(i)) h += `<div class="labx-f"><span>Colour</span>${swatches('stroke', i.stroke)}</div>${num('strokeW', 'Width', i.strokeW ?? 2, 1, 40)}${seg('kind', 'End', i.kind, [['line', 'Plain'], ['arrow', 'Arrow']])}`;
-      if (i.kind === 'text') h += `<label class="labx-f"><span>Text</span><textarea data-set="text" rows="3">${esc(i.text || '')}</textarea></label>${seg('font', 'Font', i.font || 'ui', [['display', 'Display'], ['ui', 'Body'], ['mono', 'Mono']])}${num('size', 'Size', i.size ?? 24, 8, 400)}${seg('weight', 'Weight', String(i.weight ?? 400), [['400', 'Regular'], ['600', 'Semibold'], ['700', 'Bold']])}${seg('align', 'Align', i.align || 'left', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']])}<div class="labx-f"><span>Colour</span>${swatches('color', i.color || '#f2f2f0')}</div>`;
+      if (i.kind === 'text') {
+        const sz = i.sizing || 'auto-h';
+        h += `<label class="labx-f"><span>Text</span><textarea data-set="text" rows="3">${esc(i.text || '')}</textarea></label>`
+          + seg('font', 'Font', i.font || 'ui', [['display', 'Display'], ['ui', 'Body'], ['mono', 'Mono']])
+          + seg('weight', 'Weight', String(i.weight ?? 400), [['400', 'Regular'], ['500', 'Medium'], ['600', 'Semi'], ['700', 'Bold']])
+          + pair(num('size', 'Size', i.size ?? 24, 1, 1000), `<label class="labx-f"><span>Line height</span><input type="number" data-set="leading" value="${i.leading ?? ''}" placeholder="Auto" min="50" max="400" step="5" title="% of the font size"></label>`)
+          + pair(`<label class="labx-f"><span>Letter spacing</span><input type="number" data-set="tracking" value="${i.tracking ?? ''}" placeholder="0" min="-50" max="200" step="0.5" title="% of the font size"></label>`, `<div class="labx-f"><span>Case</span><div class="labx-seg">${([['', '—', 'As typed'], ['upper', 'AA', 'UPPERCASE'], ['lower', 'aa', 'lowercase'], ['title', 'Aa', 'Title Case']] as const).map(([v, l, t]) => `<button type="button" data-set="textCase" data-v="${v}" class="${(i.textCase || '') === v ? 'is-on' : ''}" title="${t}">${l}</button>`).join('')}</div></div>`)
+          + `<div class="labx-f"><span>Style</span><div class="labx-seg is-icons">${tog('weight', (i.weight ?? 400) >= 700, icBold, 'Bold (Ctrl+B)').replace('data-v=""', 'data-v="400"').replace('data-v="1"', 'data-v="700"')}${tog('italic', !!i.italic, icItalic, 'Italic (Ctrl+I)')}${tog('deco', i.deco === 'underline', icUnder, 'Underline (Ctrl+U)').replace('data-v="1"', 'data-v="underline"')}${tog('deco', i.deco === 'strike', icStrike, 'Strikethrough (Ctrl+Shift+X)').replace('data-v="1"', 'data-v="strike"')}</div></div>`
+          + `<div class="labx-f"><span>Alignment</span>${pair(iseg('align', i.align || 'left', [['left', icAL, 'Align left'], ['center', icAC, 'Align centre'], ['right', icAR, 'Align right'], ['justify', icAJ, 'Justify']]), iseg('valign', i.valign || 'top', [['top', icVT, 'Top'], ['middle', icVM, 'Middle'], ['bottom', icVB, 'Bottom']]))}</div>`
+          + seg('sizing', 'Resizing', sz, [['auto-w', 'Auto width'], ['auto-h', 'Auto height'], ['fixed', 'Fixed size']])
+          + `<div class="labx-f"><span>Colour</span>${swatches('color', i.color || '#f2f2f0')}</div>`;
+      }
       if (i.kind === 'image' || i.kind === 'video') h += `<label class="labx-f"><span>Alt text</span><input type="text" data-set="alt" value="${esc(i.alt || '')}" placeholder="Describe it for screen readers"></label>${seg('fit', 'Fit', i.fit || 'cover', [['cover', 'Fill'], ['contain', 'Whole']])}${num('radius', 'Corner radius', i.radius ?? 0, 0, 400)}<button type="button" class="labx-btn" data-act="natural">Original proportions</button>`;
       if (i.kind !== 'frame') h += `<label class="labx-f"><span>Opacity</span><input type="range" data-set="opacity" min="0.05" max="1" step="0.05" value="${i.opacity ?? 1}"></label>`;
     }
@@ -238,7 +292,17 @@ export async function initLabEditor(api: LabApi) {
     if (!live) snap();
     for (const i of list) {
       const t = i as unknown as Record<string, unknown>;
-      if (['radius', 'strokeW', 'size', 'opacity', 'weight'].includes(key)) t[key] = raw === '' ? undefined : Number(raw);
+      if (['radius', 'strokeW', 'size', 'opacity', 'weight', 'tracking', 'leading'].includes(key)) t[key] = raw === '' || !Number.isFinite(Number(raw)) ? undefined : Number(raw);
+      else if (key === 'x' || key === 'y') { const v = Number(raw); if (Number.isFinite(v)) t[key] = v; }
+      else if (key === 'w' || key === 'h') {
+        const v = Number(raw);
+        if (!Number.isFinite(v) || (!isLine(i) && v < 1)) continue;
+        const ar = i.w / (i.h || 1);
+        if (key === 'w') { if (!isLine(i) && keepsRatio(i)) i.h = Math.round(v / ar); i.w = v; if (i.kind === 'text' && i.sizing === 'auto-w') i.sizing = 'auto-h'; }
+        else { if (!isLine(i) && keepsRatio(i)) i.w = Math.round(v * ar); i.h = v; if (i.kind === 'text') i.sizing = 'fixed'; }
+      }
+      else if (key === 'italic' || key === 'lockRatio') t[key] = raw ? true : key === 'lockRatio' ? false : undefined;
+      else if (key === 'textCase' || key === 'deco') t[key] = raw || undefined;
       else if (key === 'kind') i.kind = raw as LabKind;
       else t[key] = raw;
     }
@@ -258,7 +322,10 @@ export async function initLabEditor(api: LabApi) {
     if (!typing) { snap(); typing = true; } // one undo step per field edit
     setProp(t.dataset.set, t.value, true);
   });
-  propsEl.addEventListener('change', () => { typing = false; props(); });
+  // refresh the panel after a field is done — but not while focus has moved on to another field in
+  // it (rebuilding would swap that field out from under the cursor)
+  propsEl.addEventListener('change', () => { typing = false; setTimeout(() => { if (!(document.activeElement instanceof HTMLElement && propsEl.contains(document.activeElement) && document.activeElement.matches('input:not([type="color"]), textarea'))) props(); }, 0); });
+  propsEl.addEventListener('focusout', (e) => { if (!propsEl.contains(e.relatedTarget as Node)) setTimeout(() => { if (!propsEl.contains(document.activeElement)) props(); }, 0); });
   propsEl.addEventListener('focusout', () => { typing = false; });
 
   /* ---------- actions ---------- */
@@ -319,10 +386,23 @@ export async function initLabEditor(api: LabApi) {
   type Drag =
     | { k: 'pan'; lx: number; ly: number }
     | { k: 'move'; start: { x: number; y: number }; orig: Map<string, { x: number; y: number }>; moved: boolean }
-    | { k: 'resize'; h: string; id: string; start: { x: number; y: number }; orig: LabItem }
+    | { k: 'resize'; h: string; ids: string[]; start: { x: number; y: number }; orig: Map<string, LabItem>; box: Box }
     | { k: 'draw'; start: { x: number; y: number } }
     | { k: 'marquee'; sx: number; sy: number; add: boolean; before: Set<string> };
   let drag: Drag | null = null;
+  /** edges and centres of everything not being dragged: the smart-guide lines */
+  const guideLines = (skip: Set<string>) => {
+    const x: number[] = [], y: number[] = [];
+    for (const i of items) { if (skip.has(i.id)) continue; const b = boxOf(i); x.push(b.x, b.x + b.w / 2, b.x + b.w); y.push(b.y, b.y + b.h / 2, b.y + b.h); }
+    return { x, y };
+  };
+  /** the nearest guide within 6 screen px of any of `vals` */
+  const snapAxis = (vals: number[], lines: number[]) => {
+    const tol = 6 / view.z;
+    let best: { d: number; at: number } | null = null;
+    for (const v of vals) for (const l of lines) { const d = l - v; if (Math.abs(d) <= tol && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, at: l }; }
+    return best;
+  };
   const rel = (e: PointerEvent | MouseEvent) => { const r = viewport.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 
   const onDown = (e: PointerEvent) => {
@@ -335,8 +415,13 @@ export async function initLabEditor(api: LabApi) {
     const pt = rel(e);
     const w = api.toWorld(e.clientX, e.clientY);
     if (e.button === 1 || spaceDown) { drag = { k: 'pan', lx: e.clientX, ly: e.clientY }; panel.classList.add('is-panning'); return; }
-    const handle = (e.target as Element).closest<HTMLElement>('.labx-h');
-    if (handle && sel.size === 1) { const id = [...sel][0]; snap(); drag = { k: 'resize', h: handle.dataset.h!, id, start: w, orig: clone(byId(id)!) }; return; }
+    const handle = (e.target as Element).closest<HTMLElement>('.labx-h, .labx-edge');
+    if (handle && sel.size) {
+      const list = [...sel].map(byId).filter(Boolean) as LabItem[];
+      snap();
+      drag = { k: 'resize', h: handle.dataset.h!, ids: list.map((i) => i.id), start: w, orig: new Map(list.map((i) => [i.id, clone(i)])), box: selBox(list) };
+      return;
+    }
     if (tool !== 'select') {
       if (tool === 'text') {
         snap();
@@ -372,6 +457,16 @@ export async function initLabEditor(api: LabApi) {
       if (!drag.moved && Math.hypot(dx * view.z, dy * view.z) < 3) return;
       if (!drag.moved) { snap(); drag.moved = true; }
       if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0; }
+      // smart guides: edges and centres snap to other items' (hold Ctrl / Cmd to move freely)
+      guides = { x: [], y: [] };
+      if (!(e.ctrlKey || e.metaKey)) {
+        const orig = drag.orig, ids = new Set(orig.keys());
+        const B = selBox([...ids].map((id) => ({ ...byId(id)!, ...orig.get(id)! } as LabItem)));
+        const g = guideLines(ids);
+        const sx = snapAxis([B.x + dx, B.x + B.w / 2 + dx, B.x + B.w + dx], g.x), sy = snapAxis([B.y + dy, B.y + B.h / 2 + dy, B.y + B.h + dy], g.y);
+        if (sx && !(e.shiftKey && dx === 0)) { dx += sx.d; guides.x = [sx.at]; }
+        if (sy && !(e.shiftKey && dy === 0)) { dy += sy.d; guides.y = [sy.at]; }
+      }
       for (const [id, o] of drag.orig) {
         const i = byId(id)!; i.x = Math.round(o.x + dx); i.y = Math.round(o.y + dy);
         const el = world.querySelector<HTMLElement>(`[data-id="${id}"]`);
@@ -381,29 +476,83 @@ export async function initLabEditor(api: LabApi) {
       return;
     }
     if (drag.k === 'resize') {
-      const i = byId(drag.id)!, o = drag.orig, h = drag.h;
-      const dx = w.x - drag.start.x, dy = w.y - drag.start.y;
+      const h = drag.h, dx = w.x - drag.start.x, dy = w.y - drag.start.y;
+      // a single line: move either end (Shift: 45° steps)
       if (h === 'p1' || h === 'p2') {
+        const i = byId(drag.ids[0])!, o = drag.orig.get(i.id)!;
         let ex = (h === 'p1' ? o.x : o.x + o.w) + dx, ey = (h === 'p1' ? o.y : o.y + o.h) + dy;
         const fx = h === 'p1' ? o.x + o.w : o.x, fy = h === 'p1' ? o.y + o.h : o.y;
         if (e.shiftKey) { const a = Math.round(Math.atan2(ey - fy, ex - fx) / (Math.PI / 4)) * (Math.PI / 4), len = Math.hypot(ex - fx, ey - fy); ex = fx + Math.cos(a) * len; ey = fy + Math.sin(a) * len; }
         if (h === 'p1') { i.x = Math.round(ex); i.y = Math.round(ey); i.w = Math.round(fx - ex); i.h = Math.round(fy - ey); }
         else { i.w = Math.round(ex - o.x); i.h = Math.round(ey - o.y); }
-      } else {
-        let x0 = o.x, y0 = o.y, x1 = o.x + o.w, y1 = o.y + o.h;
-        if (h.includes('w')) x0 += dx; if (h.includes('e')) x1 += dx;
-        if (h.includes('n')) y0 += dy; if (h.includes('s')) y1 += dy;
-        // media keep their proportions on corner handles (Shift frees them); shapes the other way round
-        const keep = (i.kind === 'image' || i.kind === 'video') !== e.shiftKey && h.length === 2;
-        if (keep) {
-          const ar = o.w / o.h, nw = Math.abs(x1 - x0), nh = Math.abs(y1 - y0);
-          if (nw / ar > nh) { const t = nw / ar; if (h.includes('n')) y0 = y1 - t; else y1 = y0 + t; } else { const t = nh * ar; if (h.includes('w')) x0 = x1 - t; else x1 = x0 + t; }
-        }
-        i.x = Math.round(Math.min(x0, x1)); i.y = Math.round(Math.min(y0, y1)); i.w = Math.max(4, Math.round(Math.abs(x1 - x0)));
-        if (i.kind !== 'text') i.h = Math.max(4, Math.round(Math.abs(y1 - y0)));
+        const el = world.querySelector<HTMLElement>(`[data-id="${i.id}"]`);
+        if (el) el.outerHTML = renderLabItem(i);
+        overlay();
+        return;
       }
-      const el = world.querySelector<HTMLElement>(`[data-id="${i.id}"]`);
-      if (el) { el.outerHTML = renderLabItem(i); if (i.kind === 'text') measureTexts(); }
+      /* Figma's resize: Shift keeps the proportions (or frees locked ones), Alt / Option resizes
+         from the centre, Ctrl / Cmd ignores the smart guides. The Scale tool (K) always keeps the
+         proportions and scales text size, strokes and corner radii with the box. */
+      const B = drag.box, list = drag.ids.map((id) => byId(id)!).filter(Boolean);
+      const one = list.length === 1 ? drag.orig.get(list[0].id)! : null;
+      const scaling = tool === 'scale';
+      const keep = scaling || ((one ? keepsRatio(one) : false) !== e.shiftKey);
+      const fromCentre = e.altKey;
+      const cx = B.x + B.w / 2, cy = B.y + B.h / 2;
+      let x0 = B.x, y0 = B.y, x1 = B.x + B.w, y1 = B.y + B.h;
+      if (h.includes('w')) x0 += dx; if (h.includes('e')) x1 += dx;
+      if (h.includes('n')) y0 += dy; if (h.includes('s')) y1 += dy;
+      guides = { x: [], y: [] };
+      if (!(e.ctrlKey || e.metaKey) && !keep) {
+        const g = guideLines(new Set(drag.ids));
+        if (h.includes('w')) { const m = snapAxis([x0], g.x); if (m) { x0 += m.d; guides.x.push(m.at); } }
+        if (h.includes('e')) { const m = snapAxis([x1], g.x); if (m) { x1 += m.d; guides.x.push(m.at); } }
+        if (h.includes('n')) { const m = snapAxis([y0], g.y); if (m) { y0 += m.d; guides.y.push(m.at); } }
+        if (h.includes('s')) { const m = snapAxis([y1], g.y); if (m) { y1 += m.d; guides.y.push(m.at); } }
+      }
+      if (fromCentre) {
+        if (h.includes('w')) x1 = 2 * cx - x0; if (h.includes('e')) x0 = 2 * cx - x1;
+        if (h.includes('n')) y1 = 2 * cy - y0; if (h.includes('s')) y0 = 2 * cy - y1;
+      }
+      if (keep && B.w > 0 && B.h > 0) {
+        const ar = B.w / B.h;
+        let nw = Math.abs(x1 - x0), nh = Math.abs(y1 - y0);
+        if (h.length === 2) { if (nw / ar > nh) nh = nw / ar; else nw = nh * ar; }
+        else if (h === 'e' || h === 'w') nh = nw / ar; else nw = nh * ar;
+        // corners grow away from the opposite corner; sides (and Alt) grow around the centre line
+        if (h.length === 2 && !fromCentre) {
+          if (h.includes('w')) x0 = x1 - nw; else x1 = x0 + nw;
+          if (h.includes('n')) y0 = y1 - nh; else y1 = y0 + nh;
+        } else {
+          if (h === 'e' || h === 'w' || fromCentre) { y0 = cy - nh / 2; y1 = cy + nh / 2; }
+          if (h === 'n' || h === 's' || fromCentre) { x0 = cx - nw / 2; x1 = cx + nw / 2; }
+          if (!fromCentre && (h === 'e' || h === 'w')) { if (h === 'w') x0 = x1 - nw; else x1 = x0 + nw; }
+          if (!fromCentre && (h === 'n' || h === 's')) { if (h === 'n') y0 = y1 - nh; else y1 = y0 + nh; }
+        }
+      }
+      const N = { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.max(1, Math.abs(x1 - x0)), h: Math.max(1, Math.abs(y1 - y0)) };
+      const sx = B.w ? N.w / B.w : 1, sy = B.h ? N.h / B.h : 1, su = Math.sqrt(sx * sy);
+      for (const i of list) {
+        const o = drag.orig.get(i.id)!;
+        i.x = Math.round(N.x + (o.x - B.x) * sx); i.y = Math.round(N.y + (o.y - B.y) * sy);
+        if (isLine(i)) { i.w = Math.round(o.w * sx); i.h = Math.round(o.h * sy); }
+        else { i.w = Math.max(1, Math.round(o.w * sx)); i.h = Math.max(1, Math.round(o.h * sy)); }
+        if (scaling) {
+          if (o.size != null || i.kind === 'text') i.size = Math.max(1, Math.round((o.size ?? 24) * su * 10) / 10);
+          if (o.strokeW != null) i.strokeW = Math.max(0.5, Math.round(o.strokeW * su * 10) / 10);
+          if (o.radius != null) i.radius = Math.round(o.radius * su);
+        }
+        if (i.kind === 'text' && !scaling) {
+          // text boxes: a side handle fixes the width (the height follows the text); pulling the top
+          // or bottom fixes the box (Figma's Auto width → Auto height → Fixed size)
+          const sz = o.sizing || 'auto-h';
+          if (h === 'e' || h === 'w') { if (sz === 'auto-w') i.sizing = 'auto-h'; }
+          else if (list.length === 1) i.sizing = 'fixed';
+        }
+        const el = world.querySelector<HTMLElement>(`[data-id="${i.id}"]`);
+        if (el) el.outerHTML = renderLabItem(i);
+      }
+      if (list.some((i) => i.kind === 'text')) measureTexts();
       overlay();
       return;
     }
@@ -442,8 +591,13 @@ export async function initLabEditor(api: LabApi) {
     drag = null;
     panel.classList.remove('is-panning');
     if (!d) return;
-    if (d.k === 'move') { if (d.moved) commit(); else if (!e.shiftKey && d.orig.size) { const t = hit(api.toWorld(e.clientX, e.clientY)); if (t) { sel = new Set([t.id]); overlay(); props(); } } }
-    else if (d.k === 'resize') commit();
+    if (d.k === 'move') {
+      guides = { x: [], y: [] };
+      if (d.moved) commit();
+      else if (!e.shiftKey && d.orig.size) { const t = hit(api.toWorld(e.clientX, e.clientY)); if (t) sel = new Set([t.id]); overlay(); props(); }
+      else overlay();
+    }
+    else if (d.k === 'resize') { guides = { x: [], y: [] }; commit(); }
     else if (d.k === 'marquee') { marquee = null; overlay(); props(); }
     else if (d.k === 'draw') {
       draw = '';
@@ -503,7 +657,23 @@ export async function initLabEditor(api: LabApi) {
       for (const id of sel) { const i = byId(id)!; i.x += dx; i.y += dy; }
       commit(); return;
     }
-    const keys: Record<string, Tool> = { v: 'select', f: 'frame', r: 'rect', o: 'ellipse', l: 'line', a: 'arrow', t: 'text' };
+    // text formatting like Figma: Ctrl+B / I / U, Ctrl+Shift+X strikethrough, Ctrl+Shift+> / < size
+    const texts = [...sel].map(byId).filter((i) => i?.kind === 'text') as LabItem[];
+    if (mod && texts.length) {
+      const k = e.key.toLowerCase();
+      const all = (f: (i: LabItem) => boolean) => texts.every(f);
+      if (k === 'b' && !e.shiftKey) { e.preventDefault(); setProp('weight', all((i) => (i.weight ?? 400) >= 700) ? '400' : '700'); return; }
+      if (k === 'i' && !e.shiftKey) { e.preventDefault(); setProp('italic', all((i) => !!i.italic) ? '' : '1'); return; }
+      if (k === 'u' && !e.shiftKey) { e.preventDefault(); setProp('deco', all((i) => i.deco === 'underline') ? '' : 'underline'); return; }
+      if (k === 'x' && e.shiftKey) { e.preventDefault(); setProp('deco', all((i) => i.deco === 'strike') ? '' : 'strike'); return; }
+      if (e.shiftKey && (e.key === '>' || e.key === '.' || e.key === '<' || e.key === ',')) {
+        e.preventDefault(); snap();
+        const up = e.key === '>' || e.key === '.';
+        for (const i of texts) i.size = Math.max(1, (i.size ?? 24) + (up ? 1 : -1));
+        commit(); return;
+      }
+    }
+    const keys: Record<string, Tool> = { v: 'select', k: 'scale', f: 'frame', r: 'rect', o: 'ellipse', l: 'line', a: 'arrow', t: 'text' };
     if (!mod && keys[e.key.toLowerCase()]) { tool = keys[e.key.toLowerCase()]; updateBar(); }
   }, true);
   window.addEventListener('keyup', (e) => { if (e.key === ' ') { spaceDown = false; panel.classList.remove('is-space'); } });
