@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-17T22:03:29.864Z",
+  "updated": "2026-12-17T22:05:38.102Z",
   "items": [
     {
       "id": "xcno6yb",
@@ -16,8 +16,8 @@
     {
       "id": "aqzh29j",
       "kind": "frame",
-      "x": -2455,
-      "y": -1149,
+      "x": -2275,
+      "y": -1038,
       "w": 508,
       "h": 877,
       "name": "Main Logo",
@@ -27,8 +27,8 @@
     {
       "id": "jw8ihe0",
       "kind": "video",
-      "x": -2356,
-      "y": -631,
+      "x": -2176,
+      "y": -520,
       "w": 275,
       "h": 275,
       "src": "/media/lab/logo-v9-b-smooth-jw8ihe0.mp4",
@@ -38,8 +38,8 @@
     {
       "id": "pkwm1ue",
       "kind": "text",
-      "x": -2355,
-      "y": -673,
+      "x": -2175,
+      "y": -562,
       "w": 360,
       "h": 32,
       "text": "Logo Animation",
@@ -52,8 +52,8 @@
     {
       "id": "ahbps2z",
       "kind": "image",
-      "x": -2355,
-      "y": -1037,
+      "x": -2175,
+      "y": -926,
       "w": 271,
       "h": 271,
       "src": "/media/lab/image-ahbps2z.webp",
@@ -64,8 +64,8 @@
     {
       "id": "wx6herk",
       "kind": "text",
-      "x": -2359,
-      "y": -1077,
+      "x": -2179,
+      "y": -966,
       "w": 289,
       "h": 32,
       "text": "Profile Picture ",
@@ -106,27 +106,29 @@
       "x": 2,
       "y": 393,
       "w": 1366,
-      "h": 92,
+      "h": 124,
       "text": "Welcome to the lab! Whatever doesn't make make the final portfolio or isn't worthy of a dedicated project ends up here, have a look around and have fun :)",
       "size": 40,
       "weight": 400,
       "font": "ui",
       "color": "#a3f4ff",
-      "align": "left"
+      "align": "left",
+      "leading": 155
     },
     {
       "id": "s2ga73k",
       "kind": "text",
       "x": -492,
       "y": -1224,
-      "w": 360,
-      "h": 32,
+      "w": 661,
+      "h": 67,
       "text": "Text",
       "size": 28,
       "weight": 600,
       "font": "ui",
       "color": "#f2f2f0",
-      "align": "left"
+      "align": "left",
+      "sizing": "fixed"
     }
   ]
 }
