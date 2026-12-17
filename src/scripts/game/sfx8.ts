@@ -60,6 +60,7 @@ const BANK: Record<string, [Patch, number]> = {
   laserFire: [{ wave_type: SAW, p_base_freq: 0.52, p_freq_ramp: -0.26, p_env_sustain: 0.09, p_env_punch: 0.45, p_env_decay: 0.3, p_hpf_freq: 0.08 }, 0.14],
   laserHum: [{ wave_type: SQUARE, p_base_freq: 0.19, p_env_sustain: 0.55, p_env_decay: 0, p_duty: 0.5, p_vib_strength: 0.55, p_vib_speed: 0.8, p_lpf_freq: 0.55, p_lpf_resonance: 0.3 }, 0.06],
   laserWarn: [{ wave_type: SQUARE, p_base_freq: 0.42, p_freq_ramp: 0.2, p_env_sustain: 0.12, p_env_decay: 0.1, p_duty: 0.125, p_repeat_speed: 0.7 }, 0.05],
+  thud: [{ wave_type: NOISE, p_base_freq: 0.12, p_freq_ramp: -0.2, p_env_sustain: 0.06, p_env_punch: 0.5, p_env_decay: 0.2, p_lpf_freq: 0.45 }, 0.14],
   jump: [{ wave_type: SQUARE, p_base_freq: 0.3, p_freq_ramp: 0.24, p_env_sustain: 0.15, p_env_decay: 0.2, p_duty: 0.3 }, 0.1],
 };
 
@@ -162,3 +163,44 @@ export const playLaserFire = (dur: number) => {
   src.connect(g).connect(out.out); src.start(t); src.stop(t + d + 0.02);
   gameOut(d);
 };
+
+const stepGate = limit(90);
+/** a megaboss foot lands */
+export const playStep = () => { if (stepGate()) play('thud', { vary: 0.1 }); };
+
+/**
+ * A megaboss's evil laugh: "MWA-HA-HA-HA-HA". Each syllable is an 8-bit voice (a square wave with
+ * vibrato through two vowel formants for "ah", a breathy noise "h" before it), pitched lower and
+ * lower, the first one long and rising.
+ */
+export function playEvilLaugh() {
+  const out = gameOut(0);
+  if (!out) return;
+  const { c } = out, t0 = c.currentTime + 0.02;
+  const noise = c.createBuffer(1, c.sampleRate * 0.1, c.sampleRate), nd = noise.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  const bus = c.createGain(); bus.gain.value = 0.55; bus.connect(out.out);
+  const syl = (at: number, f0: number, f1: number, dur: number, vol: number) => {
+    // the "h": a short breathy burst
+    const n = c.createBufferSource(); n.buffer = noise;
+    const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 1500; nf.Q.value = 0.8;
+    const ng = c.createGain(); ng.gain.setValueAtTime(0, at); ng.gain.linearRampToValueAtTime(vol * 0.5, at + 0.01); ng.gain.linearRampToValueAtTime(0, at + 0.05);
+    n.connect(nf).connect(ng).connect(bus); n.start(at); n.stop(at + 0.06);
+    // the "ah": a buzzing voice through two formants, with a wobble
+    const o = c.createOscillator(); o.type = 'square';
+    o.frequency.setValueAtTime(f0, at + 0.03); o.frequency.linearRampToValueAtTime(f1, at + dur);
+    const vib = c.createOscillator(), vg = c.createGain(); vib.frequency.value = 7; vg.gain.value = f0 * 0.03; vib.connect(vg).connect(o.frequency);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, at + 0.03); g.gain.linearRampToValueAtTime(vol, at + 0.06); g.gain.setValueAtTime(vol, at + dur * 0.6); g.gain.linearRampToValueAtTime(0, at + dur);
+    for (const [fq, q, v] of [[750, 6, 1], [1150, 8, 0.6]] as [number, number, number][]) {
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = fq; bp.Q.value = q;
+      const bg = c.createGain(); bg.gain.value = v * 2.2;
+      o.connect(bp).connect(bg).connect(g);
+    }
+    g.connect(bus);
+    o.start(at + 0.03); o.stop(at + dur + 0.02); vib.start(at + 0.03); vib.stop(at + dur + 0.02);
+  };
+  syl(t0, 120, 150, 0.42, 0.9); // MWA
+  for (let k = 0; k < 5; k++) syl(t0 + 0.5 + k * 0.17, 175 - k * 12, 160 - k * 14, 0.15, 0.8 - k * 0.08); // HA HA HA HA HA
+  gameOut(1.5);
+}

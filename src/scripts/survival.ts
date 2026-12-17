@@ -24,11 +24,12 @@ import {
   playBossSpawn, playBossDown, playBossHit, playLifeLost, playLifeGain,
   playPowerSpawn, playPowerFail, playAlarm, playGameOver,
   playShoot, playZap, playPickup, playLevelUp, playPick, playCardHover,
-  playPortalOpen, playPortalEnter, playVictory, playChallengeFail, playJump, playPortalCrack,
+  playPortalOpen, playPortalEnter, playVictory, playChallengeFail, playJump, playPortalCrack, playStep, playEvilLaugh,
 } from './game/sfx8';
 import { getKnobs } from './perf';
 import { createMusic } from './game/music';
 import { pixelize } from './game/pixelize';
+import { createSnake, createSpider, type Mega } from './game/megabosses';
 import { setCursorResist } from './cursor';
 import { gameRecord, personalBest } from './record';
 import { createArsenal, type Target as ArsTarget } from './game/arsenal';
@@ -122,6 +123,10 @@ const pixelIcon = (rows: string[], size: number) => {
 };
 const PIXEL_HEART = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'];
 const PIXEL_SKULL = ['..XXXX..', '.XXXXXX.', 'XXXXXXXX', 'X..XX..X', 'X..XX..X', 'XXXXXXXX', '.XXX.XX.', '.XXXXXX.', '.X.XX.X.'];
+/* megaboss marks for the health bar: a shield, a coiled snake of eyes, a spider */
+const PIXEL_SHIELD = ['XXXXXXXXX', 'X.......X', 'X.XXXXX.X', 'X.X...X.X', 'X.X.X.X.X', 'X.X...X.X', '.X.XXX.X.', '..X...X..', '...XXX...'];
+const PIXEL_SNAKE = ['....XXX..', '...X.X.X.', '...XXXXX.', '.....XX..', '..XXX....', '.X...X...', '.X...X...', '..XXX.XX.', '.......XX'];
+const PIXEL_SPIDER = ['X.......X', '.X..X..X.', '..X.X.X..', 'X..XXX..X', '.XXX.XXX.', 'X..XXX..X', '..X.X.X..', '.X.....X.', 'X.......X'];
 
 export function initSurvival(card: HTMLElement, svgMarkup: string) {
   // in the survival game every logo is drawn in pixels, like the rest of the game
@@ -167,6 +172,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     tur: TurretState | null;
     /** a released eye circling the player */
     orb: OrbState | null;
+    /** a megaboss's hittable part (snake segment, spider eye): not a physics body, hits go to the boss */
+    stub?: boolean;
   };
   type TurretState = {
     count: number; hp: number; max: number; tier: Tier; paint: ReturnType<typeof createTurretPainter>;
@@ -181,7 +188,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     /** killed: the same pixel fire as the abyss swap climbs it, but nothing is underneath */
     dying: number; burner: ReturnType<typeof createBurner> | null;
   };
-  type Boss = { logo: Logo; hp: number; max: number; end: number; index: number; lastFlash: number; lastTick: number; super: boolean };
+  type BossKind = 'logo' | 'snake' | 'spider';
+  type Boss = { logo: Logo; hp: number; max: number; end: number; index: number; lastFlash: number; lastTick: number; super: boolean; kind: BossKind; mega: Mega | null; stubs: Logo[] };
   type PU = {
     kind: 'spin' | 'life'; x: number; y: number; R: number; start: number; end: number; dur: number;
     fill: number; holds: Map<number, { x: number; y: number }>; resolved: boolean;
@@ -199,6 +207,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   let logos: Logo[] = [];
   const byBody = new Map<number, Logo>();
   let boss: Boss | null = null;
+  // megabosses: which kind came last (never twice in a row), a forced kind (dev), dying ones still animating
+  let lastMega: BossKind | null = null, forceMega: BossKind | null = null, megaFx: Mega[] = [];
+  /** everything of the boss that can be hit: the logo, or a megaboss's parts */
+  const bossAll = (): Logo[] => (!boss ? [] : boss.mega ? boss.stubs : [boss.logo]);
   const music = createMusic();
   let bossCount = 0, nextBossAt = RULES.BOSS_EVERY;
   let pu: PU | null = null;
@@ -587,7 +599,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
   const reaperWave = () => {
     if (!stats.reaper) return;
-    const all = boss ? [...logos, boss.logo] : logos.slice();
+    const all = boss ? [...logos, ...bossAll()] : logos.slice();
     for (const L of all) hitHP(L, stats.reaper.dmg);
     rings.push({ x: anchorX, y: anchorY, age: 0, radius: Math.hypot(width, height), color: [176, 102, 255], dur: 0.7, flash: 0, width: 3, top: false });
     flash('is-heal');
@@ -868,6 +880,18 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     void root.offsetWidth;
     root.classList.add(cls);
   };
+  /** a big centred title card (megabosses): a small line over a large name */
+  const banner = (sub: string, title: string, cls = '') => {
+    const host = root.querySelector<HTMLElement>('.survival__megabanner');
+    if (!host) return;
+    host.innerHTML = '';
+    const b = document.createElement('div');
+    b.className = `survival__bannercard ${cls}`;
+    b.innerHTML = `<span class="survival__bannersub"></span><span class="survival__bannertitle"></span>`;
+    (b.firstChild as HTMLElement).textContent = sub; (b.lastChild as HTMLElement).textContent = title;
+    host.append(b);
+    b.addEventListener('animationend', (e) => { if (e.target === b) b.remove(); });
+  };
   const toast = (text: string, cls = '') => {
     const t = document.createElement('div');
     t.className = `survival__toast ${cls}`;
@@ -883,22 +907,41 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     bossCount++;
     // every 5th boss is a super boss: dark red, shielded by 5 cyan minions, 60 s on the clock
     const sup = bossCount % 5 === 0;
+    // which megaboss: random, never the same one twice in a row
+    let kind: BossKind = 'logo';
+    if (sup) { const pool = (['logo', 'snake', 'spider'] as BossKind[]).filter((k) => k !== lastMega); kind = forceMega ?? pool[Math.floor(Math.random() * pool.length)]; lastMega = kind; forceMega = null; }
     const base = Math.round(Math.min(clamp(Math.min(width, height) * 0.26, 110, 240) * (sup ? 2 : 1), Math.min(width, height) * 0.6));
     const x = width / 2 + (Math.random() - 0.5) * width * 0.3;
     const y = height / 2 + (Math.random() - 0.5) * height * 0.2;
     const l = makeLogo(base, x, y, { boss: true });
-    if (sup) l.el.classList.add('is-super');
+    if (sup && kind === 'logo') l.el.classList.add('is-super');
     const max = Math.round((28 + (bossCount - 1) * 10) * 1.5 * (sup ? 2.5 : 1) * (1 + 0.08 * (plvl - 1)));
-    boss = { logo: l, hp: max, max, end: gt + (sup ? 60000 : RULES.BOSS_TIME), index: bossCount, lastFlash: 0, lastTick: -1, super: sup };
+    boss = { logo: l, hp: max, max, end: gt + (kind !== 'logo' ? 80000 : sup ? 60000 : RULES.BOSS_TIME), index: bossCount, lastFlash: 0, lastTick: -1, super: sup, kind, mega: null, stubs: [] };
+    if (kind !== 'logo') {
+      // the snake and spider are drawn; the logo stays as their invisible, unmovable core
+      l.el.style.display = 'none';
+      Body.setStatic(l.body, true);
+      l.body.isSensor = true;
+      l.body.collisionFilter = { group: 0, category: 0, mask: 0 };
+      const b = boss;
+      const host = {
+        size: () => ({ w: width, h: height }), anchor: () => ({ x: anchorX, y: anchorY }), hostile, owner: b,
+        hurt: (why: string) => hurt(why), burst: (x: number, y: number, r: number, c: RGB, n: number) => burst(x, y, r, c, n),
+        shake: () => shake(), pop: (sz: number) => playDeath(sz), step: () => playStep(),
+      };
+      b.mega = kind === 'snake' ? createSnake(host) : createSpider(host);
+      for (const o of logos.slice()) kill(o, false, false); // the arena is cleared for it: a megaboss fights alone
+    }
     // eyes that were still opening would become a new turret mid-fight: they fizzle instead
     for (const e of eyelings) if (!e.flyAt) burst(e.x, e.y, 40, RED, 10);
     eyelings = eyelings.filter((e) => e.flyAt);
     nextBossAt = bossThreshold(bossCount + 1);
     playBossSpawn();
     music.play(sup ? 'mega' : 'boss');
-    toast(sup ? 'SUPER BOSS · KILL THE MINIONS' : `BOSS ${bossCount} INCOMING`, 'is-boss');
-    burst(x, y, base * 1.4, RED, 40);
-    if (sup) {
+    if (sup) { banner(kind === 'logo' ? 'MEGABOSS · KILL THE MINIONS' : 'MEGABOSS', kind === 'snake' ? 'THE SNAKE' : kind === 'spider' ? 'THE SPIDER' : 'THE SHIELDED ONE', 'is-mega'); after(250, () => playEvilLaugh()); }
+    else toast(`BOSS ${bossCount} INCOMING`, 'is-boss');
+    if (kind === 'logo') burst(x, y, base * 1.4, RED, 40);
+    if (sup && kind === 'logo') {
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
         const d = base * 0.95;
@@ -912,7 +955,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     bossIntroAt = gt;
     el.boss.classList.remove('is-intro'); void el.boss.offsetWidth; el.boss.classList.add('is-intro');
     el.boss.classList.toggle('is-super', sup);
-    el.bossLabel.textContent = sup ? `SUPER BOSS ${bossCount}` : `BOSS ${bossCount}`;
+    // every megaboss gets its own mark and frame on the health bar
+    if (sup) el.boss.dataset.mega = kind; else delete el.boss.dataset.mega;
+    const skull = el.boss.querySelector('.survival__skull');
+    if (skull) skull.innerHTML = pixelIcon(!sup ? PIXEL_SKULL : kind === 'snake' ? PIXEL_SNAKE : kind === 'spider' ? PIXEL_SPIDER : PIXEL_SHIELD, sup ? 18 : 14);
+    el.bossLabel.textContent = kind === 'snake' ? 'MEGABOSS · SNAKE' : kind === 'spider' ? 'MEGABOSS · SPIDER' : sup ? 'MEGABOSS · SHIELDED' : `BOSS ${bossCount}`;
   };
   const minionsLeft = () => logos.reduce((n, l) => n + (l.minion ? 1 : 0), 0);
   const shielded = () => !!boss && boss.super && minionsLeft() > 0;
@@ -924,12 +971,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // everything it was still preparing dies with it: queued attacks, laser telegraphs, beams, bombs
     cancelLater(b); hostile.cancel(b); bossAtk = { at: 0, n: bossAtk.n };
     el.boss.hidden = true;
+    if (b.mega) { const c = b.mega.core(); Body.setPosition(b.logo.body, c); if (defeated) b.mega.die(); else { b.mega.die(); } megaFx.push(b.mega); }
     const { x, y } = b.logo.body.position;
     removeLogo(b.logo);
     nextBossAt = Math.max(nextBossAt, bossThreshold(bossCount + 1));
     if (defeated) {
-      burst(x, y, b.logo.base * 2.2, WHITE, 120);
-      burst(x, y, b.logo.base * 1.6, RED, 0);
+      if (!b.mega) { burst(x, y, b.logo.base * 2.2, WHITE, 120); burst(x, y, b.logo.base * 1.6, RED, 0); }
       shake();
       playBossDown();
       addScore(100 + b.index * 50, x, y, true);
@@ -1108,12 +1155,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const o = resistRef(clientX, clientY);
     const p = toStage(clientX + o.dx, clientY + o.dy);
     anchorX = clamp(p.x, 0, width); anchorY = clamp(p.y, 0, height);
+    const wl = megaWalls();
+    if (wl) anchorX = clamp(anchorX, wl + 10, width - wl - 10);
   };
   /** damage in HP (a basic logo starts with 100), plus a nudge along (dirx, diry) */
   const hitHP = (L: Logo, dmg: number, dirx = 0, diry = 0, push = 0) => {
     if (!byBody.has(L.body.id) && !L.boss) return;
     damage(L, dmg * HP * (L.boss || L.warden ? stats.bossMul : 1));
-    if (push) {
+    if (push && !L.stub && !L.body.isStatic) {
       const k = push * (L.boss ? 0.05 : L.warden ? 0.15 : isSpecial(L) ? 0.5 : 1);
       Body.setVelocity(L.body, { x: L.body.velocity.x + dirx * k, y: L.body.velocity.y + diry * k });
     }
@@ -1122,7 +1171,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const blastAt = (x: number, y: number, r: number, dmg: number, color: RGB, push: number, echo = false) => {
     // Aftershock: every explosion goes off again a moment later
     if (stats.aftershock && !echo && shocks.length < 40) shocks.push({ x, y, r: r * 0.85, dmg: dmg * stats.aftershock, color, at: gt + 350 });
-    const all = boss ? [...logos, boss.logo] : logos;
+    const all = boss ? [...logos, ...bossAll()] : logos;
     for (const L of all) {
       const dx = L.body.position.x - x, dy = L.body.position.y - y, d = Math.hypot(dx, dy) || 1;
       const R = r + L.w * 0.45;
@@ -1143,7 +1192,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // Event Horizon turns the click into a gravity well
     if (arsenal.well(x, y)) { playZap(); return; }
     const radius = stats.bangR * sizeScale();
-    const all = boss ? [...logos, boss.logo] : logos;
+    const all = boss ? [...logos, ...bossAll()] : logos;
     for (const L of all) {
       let dx = L.body.position.x - x, dy = L.body.position.y - y;
       if (Math.hypot(dx, dy) < 4) { const a = Math.random() * Math.PI * 2; dx = Math.cos(a) * 4; dy = Math.sin(a) * 4; }
@@ -1152,7 +1201,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       const fall = Math.pow(1 - d / radius, 1.2);
       const dd = Math.hypot(dx, dy) || 1;
       hitHP(L, stats.bangDmg * (0.4 + 0.6 * fall), dx / dd, dy / dd, 2 * fall); // was a 20-strength launch
-      Body.setAngularVelocity(L.body, L.body.angularVelocity + (Math.random() - 0.5) * 0.08 * fall);
+      if (!L.stub) Body.setAngularVelocity(L.body, L.body.angularVelocity + (Math.random() - 0.5) * 0.08 * fall);
     }
     debris(x, y, Math.round(34 * getKnobs().particles), WHITE, 2, 7, false);
     rings.push({ x, y, age: 0, radius: radius * 0.75, color: WHITE, dur: 0.55, flash: 70, width: 2, top: false });
@@ -1174,11 +1223,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const refreshTargets = () => {
     targetsNow = [];
     for (const l of logos) if (gt - l.born >= GRACE && !(l.tur && l.tur.dying) && !(l.eye && l.eye.dying)) targetsNow.push(l);
-    if (boss) targetsNow.push(boss.logo);
+    if (boss) targetsNow.push(...bossAll());
   };
   const arsenal = createArsenal({
     targets: () => targetsNow,
-    alive: (t) => byBody.has(t.body.id) || (!!boss && boss.logo === t),
+    alive: (t) => byBody.has(t.body.id) || (!!boss && (boss.logo === t || boss.stubs.includes(t as Logo))),
     anchor: () => ({ x: anchorX, y: anchorY }),
     size: () => ({ w: width, h: height }),
     hit: (t, dmg, o) => {
@@ -1231,7 +1280,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       }
     },
     shove: (x, y, r, dmg) => {
-      const all = boss ? [...logos, boss.logo] : logos;
+      const all = boss ? [...logos, ...bossAll()] : logos;
       for (const L of all) {
         const dx = L.body.position.x - x, dy = L.body.position.y - y, d = Math.hypot(dx, dy) || 1;
         if (d > r + L.w * 0.5) continue;
@@ -1744,7 +1793,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     sizeCanvas(fxTop, ctxTop);
     const g = ctxTop;
     if (topDrawn) g.clearRect(0, 0, width, height);
-    topDrawn = !!pu || running || !!abyss || holes.length > 0 || shielded() || rings.some((r) => r.top);
+    topDrawn = !!pu || running || !!abyss || holes.length > 0 || shielded() || rings.some((r) => r.top) || !!boss?.mega || megaFx.length > 0;
+    // the spider's walls go under everything
+    for (const m of megaFx) m.drawUnder(g, gt / 1000);
+    boss?.mega?.drawUnder(g, gt / 1000);
     // ages for all rings advance here (once per frame)
     for (let i = rings.length - 1; i >= 0; i--) {
       const r = rings[i];
@@ -1762,6 +1814,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       drawShields(g);
       drawEyes(g);
       drawTurrets(g);
+      for (const m of megaFx) m.draw(g, gt / 1000);
+      boss?.mega?.draw(g, gt / 1000);
       arsenal.draw(g);
       hostile.draw(g, gt / 1000);
       drawBoons(g);
@@ -1911,10 +1965,33 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (lives <= 0) gameOver();
   };
 
+  /** megaboss controllers: step, keep the core and the hittable parts where they are drawn, push the cursor */
+  let stubSeq = 0;
+  const stepMega = (dt: number) => {
+    for (let i = megaFx.length - 1; i >= 0; i--) { megaFx[i].step(dt, 0); if (megaFx[i].done()) megaFx.splice(i, 1); }
+    const b = boss;
+    if (!b || !b.mega) return;
+    const M = b.mega;
+    M.step(dt, Math.max(0, b.hp / b.max));
+    Body.setPosition(b.logo.body, M.core());
+    const parts = M.parts();
+    while (b.stubs.length > parts.length) b.stubs.pop();
+    while (b.stubs.length < parts.length) {
+      const body = { id: -1000 - ++stubSeq, position: { x: 0, y: 0 }, velocity: { x: 0, y: 0 }, angle: 0, anglePrev: 0, angularVelocity: 0, isStatic: true } as unknown as Matter.Body;
+      b.stubs.push({ ...b.logo, body, el: document.createElement('div'), stub: true, boss: true, poisonUntil: 0, poisonDps: 0 });
+    }
+    parts.forEach((p, i) => { const S = b.stubs[i]; S.body.position.x = p.x; S.body.position.y = p.y; S.w = S.h = p.r * 2; });
+    // the spider's walk scrolls the arena: it pushes the cursor (moving the mouse works against it)
+    const push = M.push();
+    if (push && !choosing && !boonOpen && !paused) { retY = clamp(retY + push * dt, -height, height); updateAnchor(); if ((anchorY <= 6 && push < 0) || (anchorY >= height - 6 && push > 0)) retY -= push * dt; }
+  };
+  /** the spider's walls, while they stand: the cursor can't go into them */
+  const megaWalls = () => { let w = boss?.mega ? boss.mega.walls() : 0; for (const m of megaFx) w = Math.max(w, m.walls()); return w; };
   /** bosses fight back: rings of shots, telegraphed bombs, sweeping lasers — more and faster as you go */
   const stepBossAttacks = () => {
     const b = boss;
     if (!b) { bossAtk.at = 0; return; }
+    if (b.mega) return; // the snake and spider run their own patterns
     if (!bossAtk.at) { bossAtk = { at: gt + 2200, n: 0 }; return; } // a breath after it appears
     if (gt < bossAtk.at) return;
     const tier = b.index + L50() / 10 + (b.super ? 2 : 0);
@@ -1978,7 +2055,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
 
   const BOON_POOL: Record<ChKind, BoonId[]> = { seer: ['prism', 'ricochet', 'mirror'], lava: ['comet', 'phoenix', 'meteor'], maze: ['deadeye', 'plumb', 'focus'] };
   const hexOf = (c: RGB) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
-  const foes = () => (boss ? [...logos, boss.logo] : logos).filter((L) => !L.tur?.dying && !L.eye?.dying);
+  const foes = () => (boss ? [...logos, ...bossAll()] : logos).filter((L) => !L.tur?.dying && !L.eye?.dying);
   /** portal-power damage: scales with the level for normal enemies (in HP units), flat for bosses */
   /** portal-power damage scales with the level (bosses too, more gently) */
   const boonHit = (L: Logo, base: number, dirx = 0, diry = 0, push = 0) => hitHP(L, L.boss ? base * 1.5 * (1 + 0.25 * Math.max(0, toughNow() - 1)) : base * toughNow(), dirx, diry, push);
@@ -3177,7 +3254,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const stepEffects = () => {
     if (gt >= poisonTick) {
       poisonTick = gt + 250;
-      const all = boss ? [...logos, boss.logo] : logos;
+      const all = boss ? [...logos, ...bossAll()] : logos;
       for (const L of all) {
         if (!L.poisonUntil) continue;
         if (gt > L.poisonUntil) { L.poisonUntil = 0; L.poisonDps = 0; L.el.classList.remove('is-poisoned'); continue; }
@@ -3327,6 +3404,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       stepPortal(dt);
       stepBoons(dt);
       stepBossAttacks();
+      stepMega(dt / 1000);
       stepEyes(dt);
       stepTurrets(dt);
       stepOrbiters(dt);
@@ -3639,6 +3717,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         <span class="survival__overflow-count"></span>
       </div>
       <div class="survival__toasts" aria-live="polite"></div>
+      <div class="survival__megabanner" aria-live="assertive"></div>
       <div class="survival__owned" aria-label="Your upgrades"></div>
       <div class="survival__inv" role="img" aria-label="Items: none"></div>
       <div class="survival__syns" aria-label="Active synergies"></div>
@@ -3936,6 +4015,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       shields: () => logos.filter((l) => l.shMax > 0).map((l) => +(l.sh / l.shMax).toFixed(2)),
       hostile: () => hostile.count(),
       music: () => music.playing,
+      megaboss: (k: BossKind) => { forceMega = k; if (boss) endBoss(true, true); while ((bossCount + 1) % 5) bossCount++; spawnBoss(); },
+      mega: () => (boss?.mega ? { kind: boss.kind, hp: boss.hp, max: boss.max, parts: boss.mega.parts().length, core: boss.mega.core(), walls: boss.mega.walls() } : null),
       musicProbe: () => music.probe(),
       shoot: (x: number, y: number, a: number, sp: number, o: Parameters<typeof hostile.shot>[4]) => hostile.shot(x, y, a, sp, o),
       zap: (o: Parameters<typeof hostile.laser>[0]) => hostile.laser(o),

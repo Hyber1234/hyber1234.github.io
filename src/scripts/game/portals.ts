@@ -31,7 +31,7 @@ export const CH_INFO: Record<ChKind, { name: string; color: RGB; glow: RGB; intr
 
 /* ------------------------------------------------------------------ bricks */
 /** a repeating pixel-brick tile (4 px pixels, 32 × 16 px bricks, offset rows) */
-function brickTile(base: RGB, mortar: RGB, hi: RGB) {
+export function brickTile(base: RGB, mortar: RGB, hi: RGB) {
   const P = 4, BW = 8, BH = 4; // brick size in pixels
   const cv = document.createElement('canvas');
   cv.width = BW * 2 * P; cv.height = BH * 2 * P;

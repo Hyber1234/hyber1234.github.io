@@ -1357,6 +1357,20 @@ html.survival-open, html.survival-open body { overflow: hidden; overscroll-behav
 .survival__overflow-time { font-size: 56px; }
 .survival__overflow-count { font-size: 10px; color: #fff; }
 
+.survival__megabanner { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; pointer-events: none; }
+.survival__bannercard { display: grid; justify-items: center; gap: 14px; text-align: center; font-family: 'Press Start 2P', var(--font-mono); animation: sv-banner 3.2s steps(40) both; }
+.survival__bannersub { font-size: clamp(11px, 1vw, 15px); letter-spacing: 0.3em; color: #ff6eaa; text-shadow: 0 0 10px rgb(255 56 72 / 0.7); }
+.survival__bannertitle { font-size: clamp(34px, 5.2vw, 76px); line-height: 1; color: #fff; letter-spacing: 0.04em;
+  text-shadow: 4px 4px 0 #ff3848, 8px 8px 0 rgb(90 10 30 / 0.9), 0 0 30px rgb(255 56 72 / 0.55); }
+@keyframes sv-banner {
+  0% { opacity: 0; transform: scale(1.6); filter: blur(0); }
+  8% { opacity: 1; transform: scale(0.94); }
+  12% { transform: scale(1.04); }
+  16%, 82% { opacity: 1; transform: scale(1); }
+  86% { opacity: 0.3; } 88% { opacity: 1; } 90% { opacity: 0.2; }
+  100% { opacity: 0; transform: scale(1.08); }
+}
+@media (prefers-reduced-motion: reduce) { .survival__bannercard { animation: sv-banner-rm 3.2s both; } @keyframes sv-banner-rm { 0%, 85% { opacity: 1; } 100% { opacity: 0; } } }
 .survival__toasts {
   position: absolute; left: 50%; top: 24%; transform: translateX(-50%); z-index: 4;
   display: grid; justify-items: center; gap: 8px; pointer-events: none;
@@ -1441,6 +1455,43 @@ html.survival-open, html.survival-open body { overflow: hidden; overscroll-behav
 .survival__boss-name { display: inline-flex; align-items: center; gap: 6px; }
 .survival__skull { display: none; color: #ff3040; }
 .survival__boss.is-super .survival__skull { display: grid; }
+/* megaboss health bars: a bigger bar in a frame of its own, one per boss */
+.survival__boss[data-mega] .survival__boss-bar { position: relative; height: 14px; overflow: visible; border: 0; border-radius: 0; background: rgb(0 0 0 / 0.55); }
+.survival__boss[data-mega] .survival__boss-fill { position: relative; z-index: 1; }
+.survival__boss[data-mega] .survival__boss-bar::before, .survival__boss[data-mega] .survival__boss-bar::after { content: ''; position: absolute; pointer-events: none; }
+.survival__boss[data-mega] .survival__boss-name { font-size: 11px; }
+/* the shielded logo: a double cyan force-field frame with notched pixel corners that hums */
+.survival__boss[data-mega='logo'] .survival__boss-name, .survival__boss[data-mega='logo'] .survival__skull { color: #50ecff; }
+.survival__boss[data-mega='logo'] .survival__boss-bar::before { inset: -6px; z-index: 0; background: #50ecff;
+  clip-path: polygon(0 4px, 4px 4px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 4px), 0 calc(100% - 4px), 0 4px, 2px 4px, 2px calc(100% - 6px), 6px calc(100% - 6px), 6px calc(100% - 2px), calc(100% - 6px) calc(100% - 2px), calc(100% - 6px) calc(100% - 6px), calc(100% - 2px) calc(100% - 6px), calc(100% - 2px) 6px, calc(100% - 6px) 6px, calc(100% - 6px) 2px, 6px 2px, 6px 6px, 2px 6px, 2px 4px);
+  filter: drop-shadow(0 0 6px rgb(80 236 255 / 0.8)); animation: sv-mega-hum 1.2s steps(6) infinite; }
+.survival__boss[data-mega='logo'] .survival__boss-fill { background: linear-gradient(90deg, #6a0010, #c0102a 50%, #6a0010); }
+@keyframes sv-mega-hum { 50% { opacity: 0.55; } }
+/* the snake: a border of pink scales crawling along it */
+.survival__boss[data-mega='snake'] .survival__boss-name, .survival__boss[data-mega='snake'] .survival__skull { color: #ff6eaa; }
+.survival__boss[data-mega='snake'] .survival__boss-bar::before { inset: -6px; z-index: 0;
+  background: repeating-linear-gradient(90deg, #ff6eaa 0 6px, #7a1838 6px 8px, #ff3848 8px 14px, #7a1838 14px 16px);
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); padding: 4px;
+  background-size: 32px 100%; animation: sv-mega-crawl 0.8s steps(8) infinite; filter: drop-shadow(0 0 5px rgb(255 56 72 / 0.7)); }
+.survival__boss[data-mega='snake'] .survival__boss-bar::after { z-index: 2; left: -14px; top: 50%; width: 10px; height: 10px; translate: 0 -50%; background: #ff9628; box-shadow: 4px 0 0 #fff inset; }
+.survival__boss[data-mega='snake'] .survival__boss-fill { background: linear-gradient(90deg, #a01848, #ff4f8a 50%, #a01848); }
+@keyframes sv-mega-crawl { to { background-position: 32px 0; } }
+/* the spider: a brick frame with legs reaching out of both ends */
+.survival__boss[data-mega='spider'] .survival__boss-name, .survival__boss[data-mega='spider'] .survival__skull { color: #ff9628; }
+.survival__boss[data-mega='spider'] .survival__boss-bar::before { inset: -6px; z-index: 0;
+  background: repeating-linear-gradient(90deg, #5a463e 0 12px, #1d1614 12px 14px), #5a463e;
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); padding: 4px;
+  box-shadow: 0 0 0 2px #1d1614; }
+.survival__boss[data-mega='spider'] .survival__boss-bar::after { inset: -16px -26px; z-index: 0;
+  background:
+    linear-gradient(135deg, transparent 45%, #6b1a2c 45% 60%, transparent 60%) left top / 22px 16px no-repeat,
+    linear-gradient(45deg, transparent 45%, #6b1a2c 45% 60%, transparent 60%) left bottom / 22px 16px no-repeat,
+    linear-gradient(225deg, transparent 45%, #6b1a2c 45% 60%, transparent 60%) right top / 22px 16px no-repeat,
+    linear-gradient(315deg, transparent 45%, #6b1a2c 45% 60%, transparent 60%) right bottom / 22px 16px no-repeat;
+  image-rendering: pixelated; animation: sv-mega-legs 0.9s steps(2) infinite; }
+.survival__boss[data-mega='spider'] .survival__boss-fill { background: linear-gradient(90deg, #7a2a08, #ff8a28 50%, #7a2a08); }
+@keyframes sv-mega-legs { 50% { transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { .survival__boss[data-mega] .survival__boss-bar::before, .survival__boss[data-mega] .survival__boss-bar::after { animation: none; } }
 /* super-boss countdown: 5 pips at the bottom */
 .survival__track {
   position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5;

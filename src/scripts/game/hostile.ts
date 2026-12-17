@@ -17,7 +17,7 @@ export const ORANGE: RGB = [255, 150, 40];
 export const VIOLET: RGB = [176, 102, 255];
 export const WHITE: RGB = [255, 255, 255];
 
-type Shot = { x: number; y: number; vx: number; vy: number; r: number; c: RGB; life: number; ax: number; ay: number; curl: number; sk: BulletKind; ph: number };
+type Shot = { x: number; y: number; vx: number; vy: number; r: number; c: RGB; life: number; ax: number; ay: number; curl: number; sk: BulletKind; ph: number; wall?: [number, number] };
 /** a laser: `warn` seconds of thin telegraph, then `dur` seconds live. Sweeping lasers turn `spin` rad/s. */
 type Laser = {
   x: number; y: number; a: number; len: number; w: number; warn: number; dur: number; age: number; spin: number; c: RGB;
@@ -104,6 +104,8 @@ export function createHostile() {
         if (s.curl) { const a = Math.atan2(s.vy, s.vx) + s.curl * dt, sp = Math.hypot(s.vx, s.vy); s.vx = Math.cos(a) * sp; s.vy = Math.sin(a) * sp; }
         s.vx += s.ax * dt; s.vy += s.ay * dt;
         s.x += s.vx * dt; s.y += s.vy * dt;
+        // bouncing shots: reflect off two vertical walls
+        if (s.wall) { if (s.x < s.wall[0]) { s.x = s.wall[0]; s.vx = Math.abs(s.vx); } else if (s.x > s.wall[1]) { s.x = s.wall[1]; s.vx = -Math.abs(s.vx); } }
         if (s.life <= 0 || (bounds ? s.x < bounds.x0 || s.y < bounds.y0 || s.x > bounds.x1 || s.y > bounds.y1 : s.x < -80 || s.y < -80 || s.x > W + 80 || s.y > H + 80)) { shots.splice(i, 1); continue; }
         const R = s.r + hitR;
         if ((s.x - x) ** 2 + (s.y - y) ** 2 < R * R) { hit = true; shots.splice(i, 1); }
