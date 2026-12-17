@@ -1754,6 +1754,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       hostile.draw(g, gt / 1000);
       drawBoons(g);
       if (portal) drawMainPortal(g);
+      drawLens();
       // just hit: the cursor blinks while it can't be hurt
       if (gt < hurtUntil && Math.floor(gt / 90) % 2 === 0) { g.strokeStyle = '#ff3848'; g.lineWidth = 3; g.beginPath(); g.arc(anchorX, anchorY, 16, 0, Math.PI * 2); g.stroke(); }
       // click-explosion cooldown: a ring round the cursor that closes as it recharges
@@ -2007,8 +2008,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     toast(`${CH_INFO[kind].name} · STAND IN IT`, 'is-frenzy');
   };
   const stepPortal = (dt: number) => {
-    if (abyss) { portal = null; return; }
-    if (plvl < RULES.LATE_LEVEL) return;
+    if (plvl < RULES.LATE_LEVEL && !portal) return;
     if (!portal) {
       if (!nextPortalAt) nextPortalAt = gt + 35000 + Math.random() * 25000;
       if (gt < nextPortalAt) return;
@@ -2017,7 +2017,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       return;
     }
     const P = portal, age = gt - P.born;
-    if (!P.closing && (boss || age > 26000)) P.closing = gt;
+    // a portal always stays its full time (bosses, the abyss … nothing closes it early)
+    if (!P.closing && age > 26000) P.closing = gt;
     if (P.closing) { P.hold = 0; if (gt - P.closing > 700) { portal = null; nextPortalAt = gt + 80000 + Math.random() * 50000; } return; }
     // the beats: second crack, then the break-open
     if (P.beat === 0 && age >= CRACK2) { P.beat = 1; playBoom(0); }
@@ -2063,6 +2064,54 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       g.fillText(P.hold > 0 ? `${Math.ceil((2000 - P.hold) / 1000)}…` : info.name, P.x, P.y - R - 20);
     }
   };
+  /* ── the portal bends what's around it: backdrop-filtered circles (an SVG displacement pinch) sit
+     under the top canvas, so enemies, shots and the background warp while the portal stays crisp ── */
+  let lensEls: HTMLElement[] = [], lensDisp: Element[] = [], lensMap = '', lensOn = [false, false, false];
+  const lensMapUrl = () => {
+    if (lensMap) return lensMap;
+    const N = 96, cv = document.createElement('canvas'); cv.width = cv.height = N;
+    const c2 = cv.getContext('2d')!, im = c2.createImageData(N, N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const dx = (x + 0.5 - N / 2) / (N / 2), dy = (y + 0.5 - N / 2) / (N / 2), d = Math.hypot(dx, dy) || 1e-6;
+      // strongest just outside the rim, nothing at the very centre or the edge → a pinch with a slight swirl
+      const k = d >= 1 ? 0 : Math.sin(Math.PI * Math.min(1, d) ** 0.8) * (1 - d) * 1.6;
+      const ux = dx / d, uy = dy / d, sw = 0.35;
+      const px = -(ux + -uy * sw) * k, py = -(uy + ux * sw) * k;
+      const o = (y * N + x) * 4;
+      im.data[o] = clamp(128 + px * 127, 0, 255); im.data[o + 1] = clamp(128 + py * 127, 0, 255); im.data[o + 2] = 128; im.data[o + 3] = 255;
+    }
+    c2.putImageData(im, 0, 0);
+    return (lensMap = cv.toDataURL());
+  };
+  const lensSet = (i: number, x: number, y: number, r: number, scale: number) => {
+    const e = lensEls[i]; if (!e) return;
+    const on = scale > 0.5 && r > 4;
+    if (on !== lensOn[i]) { lensOn[i] = on; e.hidden = !on; }
+    if (!on) return;
+    e.style.transform = `translate(${(x - r).toFixed(1)}px,${(y - r).toFixed(1)}px)`;
+    const d = `${(r * 2).toFixed(0)}px`;
+    if (e.style.width !== d) { e.style.width = d; e.style.height = d; }
+    lensDisp[i].setAttribute('scale', scale.toFixed(1));
+  };
+  const drawLens = () => {
+    if (!lensEls.length) return;
+    const P = portal;
+    if (!P || reduceFx()) { for (let i = 0; i < 3; i++) lensSet(i, 0, 0, 0, 0); return; }
+    const R = portalR(), age = gt - P.born, t = gt / 1000;
+    // the cracks: a small pinch on each, kicking on its beat ("tum tum"), gone once it has broken open
+    P.cracks.forEach((pts, i) => {
+      const born = i === 0 ? CRACK1 : CRACK2;
+      if (age < born || age > OPEN || P.closing) { lensSet(i + 1, 0, 0, 0, 0); return; }
+      let cx = 0, cy = 0; for (const p of pts) { cx += p.x; cy += p.y; } cx /= pts.length; cy /= pts.length;
+      let span = 0; for (const p of pts) span = Math.max(span, Math.hypot(p.x - cx, p.y - cy));
+      const since = age - born, beat = Math.max(0, 1 - since / 320), fade = age < BREAK ? 1 : clamp(1 - (age - BREAK) / 500, 0, 1);
+      lensSet(i + 1, cx, cy, span + 34, (10 + 22 * beat + 4 * Math.sin(age / 90)) * fade);
+    });
+    // the open portal: a wider, softer pinch that breathes slowly
+    const k = clamp((age - BREAK) / (OPEN - BREAK), 0, 1), open = P.closing ? 1 - clamp((gt - P.closing) / 700, 0, 1) : 1 - (1 - k) ** 3;
+    lensSet(0, P.x, P.y, R * 2.7, open * (26 + 6 * Math.sin(t * 2.1)));
+  };
+  const reduceFx = () => document.documentElement.classList.contains('perf-frozen');
   const ease = (k: number) => { k = clamp(k, 0, 1); return k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2; };
   const setVeil = (v: number) => { el.veil.style.opacity = String(clamp(v, 0, 1)); };
   const chDims = () => ({ w: root.clientWidth, h: root.clientHeight });
@@ -3534,8 +3583,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     root.innerHTML = `
       <div class="survival__cam"><div class="survival__stage">
         <canvas class="survival__fx survival__fx--low" aria-hidden="true"></canvas>
+        <div class="survival__lens" data-l="0" hidden aria-hidden="true"></div><div class="survival__lens" data-l="1" hidden aria-hidden="true"></div><div class="survival__lens" data-l="2" hidden aria-hidden="true"></div>
         <canvas class="survival__fx survival__fx--top" aria-hidden="true"></canvas>
       </div></div>
+      <svg class="survival__defs" width="0" height="0" aria-hidden="true">${[0, 1, 2].map((i) => `<filter id="sv-pinch${i}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feImage result="m" preserveAspectRatio="none"/><feDisplacementMap in="SourceGraphic" in2="m" scale="0" xChannelSelector="R" yChannelSelector="G"/></filter>`).join('')}</svg>
       <canvas class="survival__ch" hidden aria-hidden="true"></canvas>
       <div class="survival__chhud" hidden aria-live="off"><span class="survival__chname"></span><span class="survival__chmain"></span><span class="survival__chsub"></span></div>
       <div class="survival__chintro" hidden role="status">
@@ -3633,6 +3684,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     stage = q('.survival__stage');
     fxLow = q('.survival__fx--low') as HTMLCanvasElement;
     fxTop = q('.survival__fx--top') as HTMLCanvasElement;
+    lensEls = [...root.querySelectorAll<HTMLElement>('.survival__lens')];
+    lensDisp = [...root.querySelectorAll('.survival__defs feDisplacementMap')];
+    root.querySelectorAll('.survival__defs feImage').forEach((im) => im.setAttribute('href', lensMapUrl()));
+    lensEls.forEach((e, i) => { e.style.setProperty('backdrop-filter', `url(#sv-pinch${i})`); e.style.setProperty('-webkit-backdrop-filter', `url(#sv-pinch${i})`); });
     ctxLow = fxLow.getContext('2d')!;
     ctxTop = fxTop.getContext('2d')!;
     el = {
