@@ -1127,6 +1127,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (disarmed() || abyss) return; // standing in a power-up (or in the abyss): no attacks
     if (gt < bangReadyAt) { rings.push({ x, y, age: 0, radius: 16, color: RED, dur: 0.25, flash: 0, width: 1, top: true }); return; }
     bangReadyAt = gt + stats.bangCd * 1000;
+    // Event Horizon turns the click into a gravity well
+    if (arsenal.well(x, y)) { playZap(); return; }
     const radius = stats.bangR * sizeScale();
     const all = boss ? [...logos, boss.logo] : logos;
     for (const L of all) {
@@ -1227,6 +1229,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     },
     bonusXP: (frac) => { const n = xpNeed(plvl) * frac; if (n > 0) { toast(`+${Math.round(n)} XP`, 'is-good'); gainXP(n / stats.xpMul); } },
     rage: () => (stats.rage && gt < comboUntil ? combo : 0),
+    tough: () => toughNow(),
+    nudge: (t, vx, vy) => { const L = t as Logo; if (L.boss) return; Body.setVelocity(L.body, { x: L.body.velocity.x + vx, y: L.body.velocity.y + vy }); },
     speed: () => speedPx,
     lostLives: () => Math.max(0, stats.maxLives - lives),
     logoCount: () => logos.length,
@@ -1876,6 +1880,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       playBossHit(); flash('is-heal'); toast(`SHIELD BLOCKED · ${reason}`, 'is-good');
       return;
     }
+    arsenal.hurt(); // Sentinel drops back to its first stage
     if (lives <= 1 && stats.secondWind && !secondWindUsed) {
       secondWindUsed = true; playLifeGain(); flash('is-heal'); toast('SECOND WIND!', 'is-frenzy');
       hostile.clear();

@@ -44,8 +44,12 @@ export interface Host {
   shove(x: number, y: number, r: number, dmg: number): void;
   /** a fraction of the current level's XP, straight away */
   bonusXP(frac: number): void;
-  /** Rage Engine combo stacks */
+  /** Combo points */
   rage(): number;
+  /** the level's toughness (1 at the start, much more late): ultimates scale with it */
+  tough(): number;
+  /** add velocity to a target */
+  nudge(t: Target, vx: number, vy: number): void;
   /** cursor speed, px/s */
   speed(): number;
   lostLives(): number;
@@ -67,6 +71,14 @@ type Mine = { x: number; y: number; arm: number; until: number; dmg: number; r: 
 type Orb = { x: number; y: number; vx: number; vy: number; n: number; age: number; pull?: boolean };
 type Nova = { x: number; y: number; r: number; age: number };
 
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+/** an arc drawn as pixel squares (keeps the game's pixel look) */
+function pixRing(g: CanvasRenderingContext2D, x: number, y: number, r: number, a0: number, span: number, c: [number, number, number], a: number, P = 4) {
+  if (span <= 0 || a <= 0) return;
+  g.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${Math.min(1, a).toFixed(3)})`;
+  const n = Math.max(6, Math.round((r * Math.abs(span)) / (P * 1.1)));
+  for (let k = 0; k <= n; k++) { const t = a0 + (span * k) / n; g.fillRect(Math.round((x + Math.cos(t) * r) / P) * P - P / 2, Math.round((y + Math.sin(t) * r) / P) * P - P / 2, P, P); }
+}
 const WHITE: RGB = [255, 255, 255];
 const ORANGE: RGB = [255, 150, 40];
 const YELLOW: RGB = [255, 216, 74];
@@ -93,6 +105,13 @@ export function createArsenal(host: Host) {
   const t = { fire: 0, homing: 0, chain: 0, drone: 0, spiral: 0, laser: 0, mines: 0, frost: 0, thunder: 0, boomerang: 0, scatter: 0, aura: 0, meteor: 0, repulse: 0, vacuum: 0, rod: 0, clock: 0, burn: 0, thorns: 0, horizon: 0, beam: 0 };
   let horizonX = -1, horizonY = -1, horizonA = 0;
   let stillFor = 0, sentCharge = 0, lastAx = 0, lastAy = 0, sentTarget: Target | null = null, auraFlash = 0;
+  /** Sentinel: 0 = charging, 1 thin laser → 2 thick → 3 kills explode → 4 pierces to the edge */
+  let sentStage = 0, sentPulse = -1, sentStageAt = 0, sentLine: { x2: number; y2: number } | null = null;
+  /** Event Horizon: gravity wells dropped by clicking */
+  type Well = { x: number; y: number; age: number; dur: number; r: number };
+  let wells: Well[] = [];
+  /** ultimates keep up with the late game: their damage grows with the level's toughness */
+  const ultScale = () => 1 + 0.7 * Math.max(0, host.tough() - 1);
   let trailLastX = -1, trailLastY = -1;
   let shots = 0, droneShots = 0, dbgHits = 0;
   let orbitA = 0, sawA = 0, droneA = 0;
@@ -562,11 +581,26 @@ export function createArsenal(host: Host) {
     horizonA += dt * 2.4;
     if (host.disarmed()) return;
     host.pull(horizonX, horizonY, h.r * 2.6, h.pull, dt);
+    // gravity wells: everything inside is dragged towards the black hole (and hurt on the way)
+    for (let i = wells.length - 1; i >= 0; i--) {
+      const w = wells[i];
+      w.age += dt;
+      if (w.age >= w.dur) { wells.splice(i, 1); host.spark(w.x, w.y, [176, 102, 255], 10); continue; }
+      for (const tg of host.targets()) {
+        const p = tg.body.position;
+        if (dist2(w.x, w.y, p.x, p.y) > (w.r + tg.w * 0.4) ** 2) continue;
+        const dx = horizonX - p.x, dy = horizonY - p.y, d = Math.hypot(dx, dy) || 1;
+        const f = (tg.boss ? 0.25 : 1) * 26 * h.pull * dt;
+        host.nudge(tg, (dx / d) * f, (dy / d) * f);
+      }
+    }
     if (now < t.horizon) return;
     t.horizon = now + 0.2;
+    const dps = h.dps * ultScale();
     for (const tg of host.targets()) {
       const R = h.r + tg.w * 0.4;
-      if (dist2(horizonX, horizonY, tg.body.position.x, tg.body.position.y) < R * R) rollHit(tg, h.dps * 0.2, horizonX, horizonY, 0, 0, 0);
+      if (dist2(horizonX, horizonY, tg.body.position.x, tg.body.position.y) < R * R) rollHit(tg, dps * 0.2, horizonX, horizonY, 0, 0, 0);
+      else for (const w of wells) if (dist2(w.x, w.y, tg.body.position.x, tg.body.position.y) < (w.r + tg.w * 0.4) ** 2) { rollHit(tg, dps * 0.2 * 0.35, w.x, w.y, 0, 0, 0, false); break; }
     }
   };
   const strongest = (x: number, y: number) => {
@@ -587,25 +621,41 @@ export function createArsenal(host: Host) {
     lastAx = a0.x; lastAy = a0.y;
     if (!st) return;
     // "still" = less than ~90 px/s of drift (hands are never perfectly still)
-    if (moved < Math.max(1.5, 90 * dt)) stillFor += dt; else { stillFor = 0; sentCharge = Math.max(0, sentCharge - dt * 6); }
-    if (host.disarmed()) { sentCharge = 0; sentTarget = null; return; }
+    // any real movement drops the laser back to the start (stand still to be rewarded)
+    if (moved < Math.max(1.5, 90 * dt)) stillFor += dt; else { stillFor = 0; sentCharge = 0; if (sentStage) sentReset(); }
+    if (host.disarmed()) { sentCharge = 0; sentTarget = null; sentLine = null; return; }
     if (stillFor > 0.12) sentCharge = Math.min(1, sentCharge + dt / st.charge);
-    if (sentCharge < 1) { sentTarget = null; return; }
+    if (sentCharge < 1) { sentTarget = null; sentLine = null; return; }
+    // stages: 1 the moment it's charged, then 2 / 3 / 4 the longer you hold still
+    const T = st.stageTimes, held = stillFor - st.charge;
+    const want = held >= T[2] ? 4 : held >= T[1] ? 3 : held >= T[0] ? 2 : 1;
+    if (want > sentStage) { sentStage = want; sentPulse = now; sentStageAt = now; if (want > 1) host.sound.zap(); }
     if (!sentTarget || !host.alive(sentTarget)) sentTarget = strongest(a0.x, a0.y);
-    if (!sentTarget || now < t.beam) return;
-    t.beam = now + 0.1;
+    if (!sentTarget) { sentLine = null; return; }
     const p = sentTarget.body.position, d = Math.hypot(p.x - a0.x, p.y - a0.y) || 1;
-    rollHit(sentTarget, st.dps * 0.1, p.x, p.y, (p.x - a0.x) / d, (p.y - a0.y) / d, 0.3);
-    // the beam scorches whatever else stands in the line (40 %)
     const dx = (p.x - a0.x) / d, dy = (p.y - a0.y) / d;
+    const { w: W } = host.size(), len = sentStage >= 4 ? Math.hypot(W, host.size().h) * 1.3 : d;
+    sentLine = { x2: a0.x + dx * len, y2: a0.y + dy * len };
+    if (now < t.beam) return;
+    t.beam = now + 0.1;
+    const mul = [0, 1, 2.2, 3.6, 5.2][sentStage] * ultScale(), width = sentWidth();
+    const hitOne = (tg: Target, dmg: number) => {
+      rollHit(tg, dmg, tg.body.position.x, tg.body.position.y, dx, dy, 0.3);
+      // stage 3+: kills burst into an explosion
+      if (sentStage >= 3 && !host.alive(tg)) host.blast(tg.body.position.x, tg.body.position.y, 70 + tg.w * 0.6, st.dps * 0.5 * ultScale(), [255, 150, 60], 3);
+    };
+    hitOne(sentTarget, st.dps * 0.1 * mul);
+    // the beam scorches whatever else is on the line; stage 4 pierces at full strength to the edge
     for (const tg of host.targets()) {
       if (tg === sentTarget) continue;
       const cx = tg.body.position.x - a0.x, cy = tg.body.position.y - a0.y, along = cx * dx + cy * dy;
-      if (along < 0 || along > d) continue;
-      if (Math.abs(cx * dy - cy * dx) > tg.w * 0.5 + st.width) continue;
-      rollHit(tg, st.dps * 0.04, tg.body.position.x, tg.body.position.y, dx, dy, 0.2, false);
+      if (along < 0 || along > len) continue;
+      if (Math.abs(cx * dy - cy * dx) > tg.w * 0.5 + width / 2) continue;
+      hitOne(tg, st.dps * 0.1 * mul * (sentStage >= 4 ? 1 : 0.4));
     }
   };
+  const sentWidth = () => [0, 5, 11, 17, 24][sentStage] * (s.sentinel?.width ?? 10) / 10;
+  const sentReset = () => { sentStage = 0; sentPulse = -1; sentTarget = null; sentLine = null; };
 
   const stepBeams = (dt: number) => {
     for (let i = beams.length - 1; i >= 0; i--) {
@@ -657,6 +707,8 @@ export function createArsenal(host: Host) {
       o.age += dt;
       const dx = a0.x - o.x, dy = a0.y - o.y, d = Math.hypot(dx, dy) || 1;
       if (d < 16) { host.collectXP(o.n + s.xpBonus); host.sound.pickup(); orbs.splice(i, 1); continue; }
+      // Event Horizon swallows XP too: orbs near the black hole are pulled in to you
+      if (s.horizon && horizonX >= 0 && !o.pull && dist2(o.x, o.y, horizonX, horizonY) < (s.horizon.r * 3.2) ** 2) o.pull = true;
       if (s.gravity || o.pull || d < mr) {
         const pull = (s.gravity || o.pull ? 1400 : 1900) * dt;
         o.vx += (dx / d) * pull; o.vy += (dy / d) * pull;
@@ -707,38 +759,61 @@ export function createArsenal(host: Host) {
       g.beginPath(); g.arc(a0.x, a0.y, s.aura.r, 0, Math.PI * 2); g.stroke();
       g.setLineDash([]);
     }
-    // Event Horizon: a black disc with a turning purple rim and debris spiralling in
+    // Event Horizon, in pixels: a black core, a turning accretion ring of squares, debris spiralling in
     if (s.horizon && horizonX >= 0) {
-      const R = s.horizon.r;
-      g.fillStyle = 'rgba(8,2,18,0.55)';
-      g.beginPath(); g.arc(horizonX, horizonY, R * 0.62, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = col([176, 102, 255], off ? 0.25 : 0.85);
-      g.lineWidth = 3;
-      g.beginPath(); g.arc(horizonX, horizonY, R * 0.62, horizonA, horizonA + Math.PI * 1.4); g.stroke();
-      g.strokeStyle = col([255, 95, 210], off ? 0.15 : 0.5);
-      g.beginPath(); g.arc(horizonX, horizonY, R, -horizonA * 0.7, -horizonA * 0.7 + Math.PI * 0.9); g.stroke();
-      for (let k = 0; k < 10; k++) {
-        const a = horizonA * 1.6 + k * 0.63, rr = R * (0.65 + ((k * 37 + now * 60) % 100) / 100 * 1.4);
-        g.fillStyle = col(k % 2 ? [176, 102, 255] : WHITE, off ? 0.2 : 0.7);
-        g.fillRect(Math.round(horizonX + Math.cos(a) * rr), Math.round(horizonY + Math.sin(a) * rr), 2, 2);
+      const R = s.horizon.r, P = 4, hx = Math.round(horizonX / P) * P, hy = Math.round(horizonY / P) * P;
+      const core = R * 0.62;
+      for (let y = -core; y <= core; y += P) for (let x = -core; x <= core; x += P) {
+        const d = Math.hypot(x, y);
+        if (d > core) continue;
+        g.fillStyle = d > core - P * 1.5 ? col([176, 102, 255], off ? 0.25 : 0.9) : `rgba(6,2,14,${off ? 0.35 : 0.85})`;
+        g.fillRect(hx + x - P / 2, hy + y - P / 2, P, P);
+      }
+      pixRing(g, hx, hy, core + 6, horizonA, Math.PI * 1.4, [255, 95, 210], off ? 0.2 : 0.8, P);
+      pixRing(g, hx, hy, R, -horizonA * 0.7, Math.PI * 0.9, [176, 102, 255], off ? 0.15 : 0.55, P);
+      for (let k = 0; k < 14; k++) {
+        const a = horizonA * 1.6 + k * 0.45, rr = R * (0.7 + ((k * 37 + now * 60) % 100) / 100 * 1.8);
+        g.fillStyle = col(k % 2 ? [176, 102, 255] : WHITE, off ? 0.2 : 0.75);
+        g.fillRect(Math.round((horizonX + Math.cos(a) * rr) / P) * P, Math.round((horizonY + Math.sin(a) * rr) / P) * P, P - 1, P - 1);
       }
     }
-    // Sentinel: a charge ring round the still cursor, then the beam
+    // gravity wells: a pixel vortex with its time running out as a shrinking ring
+    for (const w of wells) {
+      const k = 1 - w.age / w.dur, P = 4;
+      pixRing(g, w.x, w.y, w.r, now * 3, Math.PI * 2 * k, [176, 102, 255], 0.85, P);
+      pixRing(g, w.x, w.y, w.r * 0.62, -now * 4, Math.PI * 1.2, [255, 95, 210], 0.6, P);
+      pixRing(g, w.x, w.y, w.r * 0.3, now * 6, Math.PI * 1.5, WHITE, 0.7, P);
+      g.fillStyle = 'rgba(6,2,14,0.8)'; g.fillRect(Math.round(w.x) - 6, Math.round(w.y) - 6, 12, 12);
+      // a faint tether to the black hole it feeds
+      if (horizonX >= 0) { g.strokeStyle = col([176, 102, 255], 0.18); g.lineWidth = 2; g.setLineDash([4, 6]); g.beginPath(); g.moveTo(w.x, w.y); g.lineTo(horizonX, horizonY); g.stroke(); g.setLineDash([]); }
+    }
+    // Sentinel: a pixel progress ring round the cursor (to the next stage), a pulse on every upgrade,
+    // a little pixel shine in the stage's colour, then the beam
     if (s.sentinel) {
-      if (sentCharge > 0 && sentCharge < 1) {
-        g.strokeStyle = col(MAGENTA, 0.9); g.lineWidth = 3;
-        g.beginPath(); g.arc(a0.x, a0.y, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sentCharge); g.stroke();
+      const SC: RGB[] = [MAGENTA, MAGENTA, [255, 160, 220], [255, 150, 60], [120, 245, 255]];
+      const c = SC[sentStage];
+      const T = s.sentinel.stageTimes, held = stillFor - s.sentinel.charge;
+      const prog = sentStage === 0 ? sentCharge : sentStage >= 4 ? 1 : clamp01((held - (sentStage === 1 ? 0 : T[sentStage - 2])) / (T[sentStage - 1] - (sentStage === 1 ? 0 : T[sentStage - 2])));
+      if (sentCharge > 0 && !off) {
+        pixRing(g, a0.x, a0.y, 30, -Math.PI / 2, Math.PI * 2, [60, 60, 70], 0.6, 3);
+        pixRing(g, a0.x, a0.y, 30, -Math.PI / 2, Math.PI * 2 * prog, sentStage >= 4 ? c : SC[Math.min(4, sentStage + 1)], 0.95, 3);
       }
-      if (sentCharge >= 1 && sentTarget && host.alive(sentTarget) && !off) {
-        const p = sentTarget.body.position;
-        const w = s.sentinel.width * (0.85 + 0.15 * Math.sin(now * 40));
+      if (sentStage > 0 && !off) {
+        for (let k = 0; k < sentStage * 2; k++) { // shine: pixels orbiting the cursor
+          const a = now * (2 + sentStage) + (k / (sentStage * 2)) * Math.PI * 2, rr = 16 + 2 * Math.sin(now * 9 + k);
+          g.fillStyle = col(k % 2 ? WHITE : c, 0.9); g.fillRect(Math.round(a0.x + Math.cos(a) * rr) - 1, Math.round(a0.y + Math.sin(a) * rr) - 1, 3, 3);
+        }
+        if (sentPulse >= 0 && now - sentPulse < 0.5) { const q = (now - sentPulse) / 0.5; pixRing(g, a0.x, a0.y, 30 + 40 * q, 0, Math.PI * 2, c, 1 - q, 4); }
+      }
+      if (sentStage > 0 && sentLine && !off) {
+        const w = sentWidth() * (0.85 + 0.15 * Math.sin(now * 40));
         g.lineCap = 'round';
-        g.strokeStyle = col(MAGENTA, 0.35); g.lineWidth = w * 2.2;
-        g.beginPath(); g.moveTo(a0.x, a0.y); g.lineTo(p.x, p.y); g.stroke();
+        g.strokeStyle = col(c, 0.35); g.lineWidth = w * 2;
+        g.beginPath(); g.moveTo(a0.x, a0.y); g.lineTo(sentLine.x2, sentLine.y2); g.stroke();
         g.strokeStyle = col(WHITE, 0.95); g.lineWidth = Math.max(2, w * 0.45);
-        g.beginPath(); g.moveTo(a0.x, a0.y); g.lineTo(p.x, p.y); g.stroke();
+        g.beginPath(); g.moveTo(a0.x, a0.y); g.lineTo(sentLine.x2, sentLine.y2); g.stroke();
         g.lineCap = 'butt';
-        g.fillStyle = col(MAGENTA); sq(g, a0.x, a0.y, 12);
+        g.fillStyle = col(c); sq(g, a0.x, a0.y, 10 + sentStage * 2);
         g.fillStyle = col(WHITE); sq(g, a0.x, a0.y, 6);
       }
     }
@@ -883,12 +958,22 @@ export function createArsenal(host: Host) {
     setStats(next: Stats) { s = next; },
     reset() {
       bullets = []; missiles = []; bolts = []; beams = []; mines = []; orbs = []; novas = []; rangs = []; meteors = []; trail = [];
-      horizonX = horizonY = -1; stillFor = 0; sentCharge = 0; sentTarget = null; trailLastX = trailLastY = -1;
+      horizonX = horizonY = -1; stillFor = 0; sentCharge = 0; sentTarget = null; sentStage = 0; sentLine = null; wells = []; trailLastX = trailLastY = -1;
       now = 0; shots = 0; droneShots = 0;
       for (const k in t) t[k as keyof typeof t] = 0;
       t.fire = 0.4; // a breath before the first shot
       orbitHit.clear(); sawHit.clear();
     },
+    /** Event Horizon: a click drops a gravity well (true = handled, no ordinary explosion) */
+    well(x: number, y: number) {
+      if (!s.horizon) return false;
+      const u = s.horizon.lv;
+      wells.push({ x, y, age: 0, dur: 2.2 + 0.4 * (u - 1), r: 130 * (1 + 0.15 * (u - 1)) });
+      if (wells.length > 3) wells.shift();
+      return true;
+    },
+    /** the player got hurt: Sentinel drops back to its first stage */
+    hurt() { if (sentStage || sentCharge) { sentReset(); sentCharge = 0; stillFor = 0; } },
     step(dt: number) {
       now += dt;
       const adren = s.adrenaline ? 1 + Math.min(s.adrenaline * 5, s.adrenaline * (host.logoCount() / 10)) : 1;
@@ -931,7 +1016,7 @@ export function createArsenal(host: Host) {
         orbs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, n: s.study && Math.random() < s.study ? m * 2 : m, age: Math.random() });
       }
     },
-    counts: () => ({ bullets: bullets.length, missiles: missiles.length, orbs: orbs.length, mines: mines.length, shots, hits: dbgHits }),
+    counts: () => ({ bullets: bullets.length, missiles: missiles.length, orbs: orbs.length, mines: mines.length, shots, hits: dbgHits, sentStage, wells: wells.length }),
     orbTotal: () => orbs.reduce((a, o) => a + o.n, 0),
     /** dev: where the nearest orb is (for the test bot) */
     nearestOrb: (x: number, y: number) => { let b: Orb | null = null, d = Infinity; for (const o of orbs) { const k = dist2(o.x, o.y, x, y); if (k < d) { d = k; b = o; } } return b ? { x: b.x, y: b.y } : null; },
