@@ -160,7 +160,7 @@ function createSeerGauntlet(W: number, H: number): Challenge {
         const n = mkSeer(src.x, src.y, a + Math.PI / 2 + rand(-0.4, 0.4));
         src.vx = Math.cos(a - 0.5) * Math.hypot(src.vx, src.vy); src.vy = Math.sin(a - 0.5) * Math.hypot(src.vx, src.vy);
         seers.push(n);
-        hostile.ring(src.x, src.y, 8, 120, Math.random(), { r: 4, c: PINK });
+        hostile.ring(src.x, src.y, 8, 120, Math.random(), { r: 4, c: PINK, sk: 'star' });
         splitAt = time + 6;
       }
       for (const s of seers) {
@@ -175,7 +175,7 @@ function createSeerGauntlet(W: number, H: number): Challenge {
           s.cd = 0.25;
           const n = 10 + Math.min(4, Math.floor(time / 12));
           // no time limit: the shots live until they reach a wall
-          hostile.ring(s.x, s.y, n, 140 + time * 1.2, Math.random() * Math.PI, { r: 5, c: VIOLET, life: 1e9 });
+          hostile.ring(s.x, s.y, n, 140 + time * 1.2, Math.random() * Math.PI, { r: 5, c: VIOLET, life: 1e9, sk: 'ring' });
         }
       }
       // Seers bounce off each other (equal mass, elastic)

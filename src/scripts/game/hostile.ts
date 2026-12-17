@@ -6,6 +6,7 @@
  *
  * Pixel style: squares only, no smoothing, two-tone colours.
  */
+import { drawBullet, type BulletKind } from './bullets';
 type RGB = [number, number, number];
 const col = (c: RGB, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
 
@@ -15,7 +16,7 @@ export const ORANGE: RGB = [255, 150, 40];
 export const VIOLET: RGB = [176, 102, 255];
 export const WHITE: RGB = [255, 255, 255];
 
-type Shot = { x: number; y: number; vx: number; vy: number; r: number; c: RGB; life: number; ax: number; ay: number; curl: number };
+type Shot = { x: number; y: number; vx: number; vy: number; r: number; c: RGB; life: number; ax: number; ay: number; curl: number; sk: BulletKind; ph: number };
 /** a laser: `warn` seconds of thin telegraph, then `dur` seconds live. Sweeping lasers turn `spin` rad/s. */
 type Laser = {
   x: number; y: number; a: number; len: number; w: number; warn: number; dur: number; age: number; spin: number; c: RGB;
@@ -66,7 +67,7 @@ export function createHostile() {
     /* ---------------------------------------------------------------- spawners */
     shot(x: number, y: number, a: number, speed: number, o: Partial<Shot> = {}) {
       if (shots.length >= MAX_SHOTS) return;
-      shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 5, c: RED, life: 12, ax: 0, ay: 0, curl: 0, ...o });
+      shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, r: 5, c: RED, life: 12, ax: 0, ay: 0, curl: 0, sk: 'orb', ph: Math.random(), ...o });
     },
     /** n projectiles in a circle (offset turns the pattern; gap leaves a hole of `gap` shots) */
     ring(x: number, y: number, n: number, speed: number, off = 0, o: Partial<Shot> = {}, gapAt = -1, gap = 0) {
@@ -179,13 +180,9 @@ export function createHostile() {
           g.beginPath(); g.moveTo(l.x, l.y); g.lineTo(x2, y2); g.stroke();
         }
       }
-      // projectiles: a coloured square with a white core
-      for (const s of shots) {
-        const z = Math.round(s.r * 2), x = Math.round(s.x - s.r), y = Math.round(s.y - s.r);
-        g.fillStyle = col(s.c); g.fillRect(x, y, z, z);
-        const c = Math.max(2, Math.round(z / 3));
-        g.fillStyle = col(WHITE, 0.95); g.fillRect(Math.round(s.x - c / 2), Math.round(s.y - c / 2), c, c);
-      }
+      // projectiles: animated pixel sprites, one style per kind of shooter (see bullets.ts)
+      g.imageSmoothingEnabled = false;
+      for (const s of shots) drawBullet(g, s.sk, s.x, s.y, s.r, s.c, s.vx, s.vy, t, s.ph);
       g.restore();
       void px; void py;
     },

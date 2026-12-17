@@ -1926,8 +1926,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         if (kind === 'ring') {
           const n = Math.min(36, 10 + Math.round(2 * tier));
           const gapAt = Math.floor(Math.random() * n);
-          hostile.ring(bx, by, n, sp, Math.random(), { r: 5, c: H_RED }, gapAt, 3);
-          if (b.super || tier >= 4) after(420, () => { if (boss === b) hostile.ring(b.logo.body.position.x, b.logo.body.position.y, n, sp * 0.85, Math.PI / n + Math.random() * 0.2, { r: 5, c: H_PINK }, (gapAt + 5) % n, 3); }, b);
+          hostile.ring(bx, by, n, sp, Math.random(), { r: 5, c: H_RED, sk: 'orb' }, gapAt, 3);
+          if (b.super || tier >= 4) after(420, () => { if (boss === b) hostile.ring(b.logo.body.position.x, b.logo.body.position.y, n, sp * 0.85, Math.PI / n + Math.random() * 0.2, { r: 5, c: H_PINK, sk: 'orb' }, (gapAt + 5) % n, 3); }, b);
         } else if (kind === 'bombs') {
           const n = Math.min(7, 2 + Math.floor(tier / 2));
           const warn = Math.max(0.8, 1.25 - 0.04 * tier);
@@ -2504,7 +2504,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   /** volleys of n bullets aimed at where the player is now */
   const volley = (x: number, y: number, n: number, spread: number, sp: number) => {
     const a = Math.atan2(anchorY - y, anchorX - x);
-    hostile.fan(x, y, a, n, spread, sp, { r: 5, c: H_RED });
+    hostile.fan(x, y, a, n, spread, sp, { r: 5, c: H_RED, sk: 'shuriken' });
   };
   const stepTurrets = (dt: number) => {
     if (abyss) return;
@@ -2600,7 +2600,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       o.charge = gt >= o.atkAt - 380 ? 1 : 0;
       if (gt >= o.atkAt) {
         const a = Math.atan2(anchorY - p.y, anchorX - p.x);
-        hostile.shot(p.x, p.y, a, Math.min(300, 210 + 3 * L1()), { r: 4.5, c: H_PINK });
+        hostile.shot(p.x, p.y, a, Math.min(300, 210 + 3 * L1()), { r: 4.5, c: H_PINK, sk: 'dart' });
         Body.setVelocity(l.body, { x: l.body.velocity.x - Math.cos(a) * 8, y: l.body.velocity.y - Math.sin(a) * 8 }); // recoil
         o.atkAt = gt + 1700 + Math.random() * 900;
       }
@@ -2699,7 +2699,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         if (gt >= o.atkAt && !o.volleys) { o.volleys = 3; o.nextVolley = gt + 650; o.charge = 1; }
         if (o.volleys && gt >= o.nextVolley) {
           const n = Math.min(28, 14 + Math.floor(L50() / 6));
-          hostile.ring(x, y, n, Math.min(260, 150 + L50() * 1.5), (3 - o.volleys) * (Math.PI / n), { r: 5, c: o.volleys % 2 ? H_RED : H_PINK }, Math.floor(Math.random() * n), 2);
+          hostile.ring(x, y, n, Math.min(260, 150 + L50() * 1.5), (3 - o.volleys) * (Math.PI / n), { r: 5, c: o.volleys % 2 ? H_RED : H_PINK, sk: 'star' }, Math.floor(Math.random() * n), 2);
           o.volleys--;
           o.nextVolley = gt + 450;
           if (!o.volleys) { o.charge = 0; o.atkAt = gt + Math.max(3500, 5600 - 30 * L50()); }
@@ -2818,12 +2818,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     switch (kind) {
       case 'spiral': {
         const arms = Math.min(6, 2 + Math.floor(I)), steps = 26, dir = Math.random() < 0.5 ? 1 : -1, off = Math.random() * 6;
-        for (let k = 0; k < steps; k++) later(k * 95, () => { const e = P(A.eld.eye.x, A.eld.eye.y); for (let a = 0; a < arms; a++) hostile.shot(e.x, e.y, off + dir * k * 0.2 + (a / arms) * Math.PI * 2, sp * 0.85, { c: H_PINK, r: 5 }); });
+        for (let k = 0; k < steps; k++) later(k * 95, () => { const e = P(A.eld.eye.x, A.eld.eye.y); for (let a = 0; a < arms; a++) hostile.shot(e.x, e.y, off + dir * k * 0.2 + (a / arms) * Math.PI * 2, sp * 0.85, { c: H_PINK, r: 5, sk: 'gem' }); });
         return steps * 95 + 600;
       }
       case 'rings': {
         const n = Math.min(44, 16 + Math.round(4 * I));
-        for (let k = 0; k < 3; k++) later(k * 420, () => { const e = P(A.eld.eye.x, A.eld.eye.y); hostile.ring(e.x, e.y, n, sp * 0.8, k * (Math.PI / n), { c: k % 2 ? H_RED : H_ORANGE, r: 6 }, Math.floor(Math.random() * n), 3); });
+        for (let k = 0; k < 3; k++) later(k * 420, () => { const e = P(A.eld.eye.x, A.eld.eye.y); hostile.ring(e.x, e.y, n, sp * 0.8, k * (Math.PI / n), { c: k % 2 ? H_RED : H_ORANGE, r: 6, sk: 'ring' }, Math.floor(Math.random() * n), 3); });
         return 3 * 420 + 900;
       }
       case 'inward': {
@@ -2836,7 +2836,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
             const sy = edge < 0.76 ? height * 0.35 + Math.random() * height * 0.65 : height + m;
             // aimed at a random spot in the lower play area (a few at the player)
             const tx = k % 6 === 0 ? anchorX : 60 + Math.random() * (width - 120), ty = k % 6 === 0 ? anchorY : height * 0.45 + Math.random() * height * 0.5;
-            hostile.shot(sx, sy, Math.atan2(ty - sy, tx - sx), spd * (0.85 + Math.random() * 0.3), { c: w % 2 ? H_ORANGE : H_PINK, r: 5, life: 14 });
+            hostile.shot(sx, sy, Math.atan2(ty - sy, tx - sx), spd * (0.85 + Math.random() * 0.3), { c: w % 2 ? H_ORANGE : H_PINK, r: 5, life: 14, sk: 'dart' });
           }
         });
         return waves * 480 + 1000;
@@ -2864,7 +2864,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       }
       case 'aimed': {
         const volleys = Math.min(7, 3 + Math.floor(I)), n = Math.min(11, 5 + Math.floor(I));
-        for (let k = 0; k < volleys; k++) later(k * 300, () => { const e = P(A.eld.eye.x, A.eld.eye.y); hostile.fan(e.x, e.y, Math.atan2(anchorY - e.y, anchorX - e.x), n, 0.9, sp, { c: H_RED, r: 5 }); });
+        for (let k = 0; k < volleys; k++) later(k * 300, () => { const e = P(A.eld.eye.x, A.eld.eye.y); hostile.fan(e.x, e.y, Math.atan2(anchorY - e.y, anchorX - e.x), n, 0.9, sp, { c: H_RED, r: 5, sk: 'dart' }); });
         return volleys * 300 + 800;
       }
       default: { // 'cross': the eye's tracking laser plus two from the jaws
@@ -2944,7 +2944,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         if (gt >= m.atkAt && !m.volleys) { m.volleys = 3; m.nextVolley = gt; }
         if (m.volleys && gt >= m.nextVolley) {
           const n = Math.min(26, 12 + Math.floor(2 * I));
-          hostile.ring(m.x, m.y, n, Math.min(240, 130 + 15 * I), (3 - m.volleys) * (Math.PI / n), { r: 5, c: m.volleys % 2 ? H_RED : H_PINK }, Math.floor(Math.random() * n), 3);
+          hostile.ring(m.x, m.y, n, Math.min(240, 130 + 15 * I), (3 - m.volleys) * (Math.PI / n), { r: 5, c: m.volleys % 2 ? H_RED : H_PINK, sk: 'star' }, Math.floor(Math.random() * n), 3);
           m.volleys--; m.nextVolley = gt + 420;
           if (!m.volleys) m.atkAt = gt + Math.max(2600, 4600 - 20 * T);
         }
@@ -3002,7 +3002,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // every ~120 ms (and faster): a spiral burst; speed climbs without a ceiling
     const arms = Math.min(48, 10 + Math.floor(k * 1.2));
     const sp = 120 + 26 * k;
-    for (let a = 0; a < arms; a++) hostile.shot(c.x, c.y, finRot * (a % 2 ? -1 : 1) + (a / arms) * Math.PI * 2, sp, { c: a % 3 === 0 ? H_PINK : a % 3 === 1 ? H_RED : H_ORANGE, r: 5, life: 8 });
+    for (let a = 0; a < arms; a++) hostile.shot(c.x, c.y, finRot * (a % 2 ? -1 : 1) + (a / arms) * Math.PI * 2, sp, { c: a % 3 === 0 ? H_PINK : a % 3 === 1 ? H_RED : H_ORANGE, r: 5, life: 8, sk: 'gem' });
     finNext = gt + Math.max(45, 140 - k * 4);
   };
   /** where the eye is during the finale (head position → centre) */
@@ -3914,6 +3914,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       eyes: () => logos.filter((l) => l.eye).map((l) => ({ kind: l.eye!.kind, hp: Math.round(l.eye!.hp), max: l.eye!.max, w: Math.round(l.w), ...toView(l.body.position.x, l.body.position.y) })),
       shields: () => logos.filter((l) => l.shMax > 0).map((l) => +(l.sh / l.shMax).toFixed(2)),
       hostile: () => hostile.count(),
+      shoot: (x: number, y: number, a: number, sp: number, o: Parameters<typeof hostile.shot>[4]) => hostile.shot(x, y, a, sp, o),
       abyss: () => (abyss ? { t: Math.round(gt - abyss.fightAt), fighting: gt >= abyss.fightAt, off: [Math.round(abyss.offX), Math.round(abyss.offY)], anchor: [Math.round(anchorX), Math.round(anchorY)] } : null),
       finale: () => abyss ? { on: !!abyss.finale, age: abyss.finale ? Math.round(gt - abyss.finale) : 0 } : null,
       abyssHearts: () => (abyss ? abyss.hearts.map((h) => ({ x: Math.round(h.x + Math.sin(h.sway) * 30), y: Math.round(h.y) })) : []),
