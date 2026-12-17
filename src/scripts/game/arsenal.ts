@@ -7,6 +7,7 @@
  * Everything here is plain arrays + canvas squares (pixel style), stepped once per frame with
  * swept collision checks, so fast bullets never skip a target at any frame rate.
  */
+import { drawLaser } from './bullets';
 import type Matter from 'matter-js';
 import { comboColor, COMBO_MAX } from './combo';
 import type { Stats } from './upgrades';
@@ -807,12 +808,7 @@ export function createArsenal(host: Host) {
       }
       if (sentStage > 0 && sentLine && !off) {
         const w = sentWidth() * (0.85 + 0.15 * Math.sin(now * 40));
-        g.lineCap = 'round';
-        g.strokeStyle = col(c, 0.35); g.lineWidth = w * 2;
-        g.beginPath(); g.moveTo(a0.x, a0.y); g.lineTo(sentLine.x2, sentLine.y2); g.stroke();
-        g.strokeStyle = col(WHITE, 0.95); g.lineWidth = Math.max(2, w * 0.45);
-        g.beginPath(); g.moveTo(a0.x, a0.y); g.lineTo(sentLine.x2, sentLine.y2); g.stroke();
-        g.lineCap = 'butt';
+        drawLaser(g, a0.x, a0.y, Math.atan2(sentLine.y2 - a0.y, sentLine.x2 - a0.x), Math.hypot(sentLine.x2 - a0.x, sentLine.y2 - a0.y), w, c, now);
         g.fillStyle = col(c); sq(g, a0.x, a0.y, 10 + sentStage * 2);
         g.fillStyle = col(WHITE); sq(g, a0.x, a0.y, 6);
       }
@@ -861,13 +857,7 @@ export function createArsenal(host: Host) {
     // laser beams
     for (const b of beams) {
       const k = b.age / 0.5;
-      g.lineCap = 'butt';
-      g.strokeStyle = col(MAGENTA, 0.55 * (1 - k));
-      g.lineWidth = 12 * (1 - k * 0.5);
-      g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x + b.dx * 1400, b.y + b.dy * 1400); g.stroke();
-      g.strokeStyle = col(WHITE, 0.9 * (1 - k));
-      g.lineWidth = 3;
-      g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x + b.dx * 1400, b.y + b.dy * 1400); g.stroke();
+      drawLaser(g, b.x, b.y, Math.atan2(b.dy, b.dx), 1400, 12, MAGENTA, now, 1 - k * 0.5, 1 - k);
     }
     // lightning
     for (const bo of bolts) {

@@ -14,6 +14,7 @@
  * them 1 s) give items (game/items.ts, five carried at most); one ultimate per run (Event Horizon,
  * Rage Engine or Sentinel) is offered from level 6 and can then be upgraded.
  */
+import { drawLaser } from './game/bullets';
 import Matter from 'matter-js';
 // the game's pixel font, self-hosted so it never falls back to a smooth font
 import '@fontsource/press-start-2p/latin-400.css';
@@ -2421,8 +2422,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     }
     for (const b of bfx.beams) {
       const k = 1 - (gt - b.born) / 300;
-      g.strokeStyle = rgba(b.c, 0.5 * k); g.lineWidth = b.w * 2; g.beginPath(); g.moveTo(b.x1, b.y1); g.lineTo(b.x2, b.y2); g.stroke();
-      g.strokeStyle = rgba(WHITE, 0.9 * k); g.lineWidth = Math.max(2, b.w * 0.5); g.beginPath(); g.moveTo(b.x1, b.y1); g.lineTo(b.x2, b.y2); g.stroke();
+      drawLaser(g, b.x1, b.y1, Math.atan2(b.y2 - b.y1, b.x2 - b.x1), Math.hypot(b.x2 - b.x1, b.y2 - b.y1), b.w, b.c, gt / 1000, 0.5 + 0.5 * k, k);
     }
     for (const p of bfx.pulses) { const k = (gt - p.born) / 600; g.strokeStyle = rgba(p.c, 1 - k); g.lineWidth = 6; g.beginPath(); g.arc(p.x, p.y, p.r * k, 0, Math.PI * 2); g.stroke(); }
   };
@@ -3915,6 +3915,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       shields: () => logos.filter((l) => l.shMax > 0).map((l) => +(l.sh / l.shMax).toFixed(2)),
       hostile: () => hostile.count(),
       shoot: (x: number, y: number, a: number, sp: number, o: Parameters<typeof hostile.shot>[4]) => hostile.shot(x, y, a, sp, o),
+      zap: (o: Parameters<typeof hostile.laser>[0]) => hostile.laser(o),
       abyss: () => (abyss ? { t: Math.round(gt - abyss.fightAt), fighting: gt >= abyss.fightAt, off: [Math.round(abyss.offX), Math.round(abyss.offY)], anchor: [Math.round(anchorX), Math.round(anchorY)] } : null),
       finale: () => abyss ? { on: !!abyss.finale, age: abyss.finale ? Math.round(gt - abyss.finale) : 0 } : null,
       abyssHearts: () => (abyss ? abyss.hearts.map((h) => ({ x: Math.round(h.x + Math.sin(h.sway) * 30), y: Math.round(h.y) })) : []),

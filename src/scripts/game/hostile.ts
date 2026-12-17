@@ -6,7 +6,7 @@
  *
  * Pixel style: squares only, no smoothing, two-tone colours.
  */
-import { drawBullet, type BulletKind } from './bullets';
+import { drawBullet, drawLaser, type BulletKind } from './bullets';
 type RGB = [number, number, number];
 const col = (c: RGB, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
 
@@ -172,12 +172,8 @@ export function createHostile() {
           }
         } else {
           const k = (l.age - l.warn) / l.dur;
-          const w = l.w * (k < 0.15 ? k / 0.15 : k > 0.85 ? (1 - k) / 0.15 : 1);
-          g.lineCap = 'butt';
-          g.strokeStyle = col(l.c, 0.45); g.lineWidth = w * 2;
-          g.beginPath(); g.moveTo(l.x, l.y); g.lineTo(x2, y2); g.stroke();
-          g.strokeStyle = col(WHITE, 0.95); g.lineWidth = Math.max(2, w * 0.5);
-          g.beginPath(); g.moveTo(l.x, l.y); g.lineTo(x2, y2); g.stroke();
+          const grow = k < 0.15 ? k / 0.15 : k > 0.85 ? (1 - k) / 0.15 : 1;
+          drawLaser(g, l.x, l.y, l.a, l.len, l.w, l.c, t, grow);
         }
       }
       // projectiles: animated pixel sprites, one style per kind of shooter (see bullets.ts)
