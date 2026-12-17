@@ -67,7 +67,7 @@ type Meteor = { x: number; y: number; land: number; r: number; dmg: number; born
 type Trail = { x: number; y: number; born: number };
 type Missile = { x: number; y: number; vx: number; vy: number; t: Target | null; life: number; dmg: number; r: number };
 type Bolt = { pts: number[]; age: number };
-type Beam = { x: number; y: number; dx: number; dy: number; age: number; dmg: number; hits: Set<number>; arcs: number };
+type Beam = { x: number; y: number; dx: number; dy: number; age: number; dmg: number; hits: Set<number>; arcs: number; tg?: Target | null };
 type Mine = { x: number; y: number; arm: number; until: number; dmg: number; r: number };
 type Orb = { x: number; y: number; vx: number; vy: number; n: number; age: number; pull?: boolean };
 type Nova = { x: number; y: number; r: number; age: number };
@@ -86,6 +86,7 @@ const YELLOW: RGB = [255, 216, 74];
 const CYAN: RGB = [80, 236, 255];
 const LIGHT: RGB = [170, 240, 255];
 const MAGENTA: RGB = [255, 95, 210];
+const SENT_C: RGB[] = [MAGENTA, MAGENTA, [255, 160, 220], [255, 150, 60], [120, 245, 255]];
 const MAX_BULLETS = 450;
 const MAX_ORBS = 260;
 const col = (c: RGB, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -97,6 +98,21 @@ export function createArsenal(host: Host) {
   let missiles: Missile[] = [];
   let bolts: Bolt[] = [];
   let beams: Beam[] = [];
+  /** embers shed by a player beam that moves or swings (drawn under the beams) */
+  let embers: { x: number; y: number; vx: number; vy: number; age: number; life: number; c: RGB; s: number }[] = [];
+  const shed = (ox: number, oy: number, oa: number, x: number, y: number, a: number, len: number, w: number, c: RGB, dt: number) => {
+    let turn = a - oa; if (turn > Math.PI) turn -= Math.PI * 2; if (turn < -Math.PI) turn += Math.PI * 2;
+    const mvx = x - ox, mvy = y - oy, moved = Math.abs(turn) * 400 + Math.hypot(mvx, mvy);
+    if (moved < 0.5 || embers.length > 500) return;
+    const dx = Math.cos(a), dy = Math.sin(a), n = Math.min(12, Math.round(dt * 60 * Math.min(3, moved / 2) + Math.random()));
+    const back = turn !== 0 ? (turn > 0 ? -1 : 1) : ((-dy * mvx + dx * mvy) > 0 ? -1 : 1);
+    const { w: W, h: H } = host.size(), reach = Math.min(len, Math.hypot(W, H));
+    for (let k = 0; k < n; k++) {
+      const d = 20 + Math.random() * reach, nx = -dy * back, ny = dx * back, sp = 20 + Math.random() * 60;
+      embers.push({ x: x + dx * d + nx * (w / 2), y: y + dy * d + ny * (w / 2), vx: nx * sp + dx * (Math.random() - 0.5) * 30, vy: ny * sp + dy * (Math.random() - 0.5) * 30, age: 0, life: 0.3 + Math.random() * 0.45, c: Math.random() < 0.3 ? WHITE : c, s: Math.random() < 0.25 ? 3 : 2 });
+    }
+  };
+  let sentPrev: { x: number; y: number; a: number } | null = null;
   let mines: Mine[] = [];
   let orbs: Orb[] = [];
   let novas: Nova[] = [];
@@ -430,7 +446,7 @@ export function createArsenal(host: Host) {
       if (tg) {
         t.laser = now + s.laser.every / P;
         const a = Math.atan2(tg.body.position.y - a0.y, tg.body.position.x - a0.x);
-        beams.push({ x: a0.x, y: a0.y, dx: Math.cos(a), dy: Math.sin(a), age: 0, dmg: s.laser.dmg, hits: new Set(), arcs: 0 });
+        beams.push({ x: a0.x, y: a0.y, dx: Math.cos(a), dy: Math.sin(a), age: 0, dmg: s.laser.dmg, hits: new Set(), arcs: 0, tg });
         host.sound.zap();
       }
     }
@@ -637,6 +653,7 @@ export function createArsenal(host: Host) {
     const dx = (p.x - a0.x) / d, dy = (p.y - a0.y) / d;
     const { w: W } = host.size(), len = sentStage >= 4 ? Math.hypot(W, host.size().h) * 1.3 : d;
     sentLine = { x2: a0.x + dx * len, y2: a0.y + dy * len };
+    { const sa = Math.atan2(dy, dx); if (sentPrev) shed(sentPrev.x, sentPrev.y, sentPrev.a, a0.x, a0.y, sa, len, sentWidth(), SENT_C[sentStage], 1 / 60); sentPrev = { x: a0.x, y: a0.y, a: sa }; }
     if (now < t.beam) return;
     t.beam = now + 0.1;
     const mul = [0, 1, 2.2, 3.6, 5.2][sentStage] * ultScale(), width = sentWidth();
@@ -666,7 +683,11 @@ export function createArsenal(host: Host) {
       // the beam follows the cursor while it fires (and stops when you step into a power-up)
       if (host.disarmed()) { beams.splice(i, 1); continue; }
       const a0 = host.anchor();
+      const ox = b.x, oy = b.y, oa = Math.atan2(b.dy, b.dx);
       b.x = a0.x; b.y = a0.y;
+      // it stays locked on its target: as you move, the beam swings to keep it in line
+      if (b.tg && host.alive(b.tg)) { const a = Math.atan2(b.tg.body.position.y - b.y, b.tg.body.position.x - b.x); b.dx = Math.cos(a); b.dy = Math.sin(a); }
+      shed(ox, oy, oa, b.x, b.y, Math.atan2(b.dy, b.dx), 1400, 12, MAGENTA, dt);
       for (const tg of host.targets()) {
         if (b.hits.has(tg.body.id)) continue;
         const cx = tg.body.position.x - b.x, cy = tg.body.position.y - b.y;
@@ -791,7 +812,7 @@ export function createArsenal(host: Host) {
     // Sentinel: a pixel progress ring round the cursor (to the next stage), a pulse on every upgrade,
     // a little pixel shine in the stage's colour, then the beam
     if (s.sentinel) {
-      const SC: RGB[] = [MAGENTA, MAGENTA, [255, 160, 220], [255, 150, 60], [120, 245, 255]];
+      const SC = SENT_C;
       const c = SC[sentStage];
       const T = s.sentinel.stageTimes, held = stillFor - s.sentinel.charge;
       const prog = sentStage === 0 ? sentCharge : sentStage >= 4 ? 1 : clamp01((held - (sentStage === 1 ? 0 : T[sentStage - 2])) / (T[sentStage - 1] - (sentStage === 1 ? 0 : T[sentStage - 2])));
@@ -854,6 +875,7 @@ export function createArsenal(host: Host) {
       g.lineWidth = 3;
       g.beginPath(); g.arc(n.x, n.y, n.r * (0.3 + 0.7 * k), 0, Math.PI * 2); g.stroke();
     }
+    for (let i = embers.length - 1; i >= 0; i--) { const e = embers[i]; e.age += 1 / 60; if (e.age > e.life) { embers.splice(i, 1); continue; } e.x += e.vx / 60; e.y += e.vy / 60; e.vx *= 0.96; e.vy *= 0.96; g.fillStyle = col(e.c, 1 - e.age / e.life); g.fillRect(Math.round(e.x), Math.round(e.y), e.s, e.s); }
     // laser beams
     for (const b of beams) {
       const k = b.age / 0.5;

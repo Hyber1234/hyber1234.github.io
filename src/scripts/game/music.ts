@@ -54,7 +54,24 @@ const BOSS: Song = {
   bass: 'RRORRFRORROROFRO',
   drums: 'xhshxhsxxhshxsss',
 };
-export const SONGS = { main: MAIN, boss: BOSS };
+/** megabosses: faster, chromatic, relentless: a pounding 16th bass, double-time drums, a screaming thin lead */
+const MEGA: Song = {
+  bpm: 182, duty: 0.125, arp: true,
+  chords: [[50, true], [50, true], [51, false], [51, false], [46, false], [48, false], [50, true], [49, false]],
+  lead: [
+    'D5 D5 F5 . D5 D5 G#5 . A5 . G#5 . F5 . D5 .',
+    'C#5 . D5 . F5 . A5 . D6 . . . C6 . A5 .',
+    'D#5 D#5 G5 . D#5 D#5 A#5 . G5 . D#5 . D5 . D#5 .',
+    'F5 . G5 . A#5 . D6 . D#6 . D6 . A#5 . G5 .',
+    'A#4 . D5 . F5 . A#5 . A5 . F5 . D5 . A#4 .',
+    'C5 . E5 . G5 . C6 . A#5 . G5 . E5 . C5 .',
+    'D6 . A5 . F5 . D5 . F5 . A5 . D6 . F6 .',
+    'C#6 . A5 . E5 . C#5 . G5 . E5 . C#5 . A4 .',
+  ],
+  bass: 'RRRORRFRRRORRFRO',
+  drums: 'xhxsxhxsxhxsxsss',
+};
+export const SONGS = { main: MAIN, boss: BOSS, mega: MEGA };
 export type SongName = keyof typeof SONGS;
 
 const NOTE: Record<string, number> = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
@@ -187,7 +204,7 @@ export function createMusic() {
       api.duck(on ? 0.7 : 1);
     },
     setLevel(k: number) { level = k; if (c && bus && song) bus.gain.setTargetAtTime(vol(), c.currentTime, 0.15); },
-    get playing() { return song ? (song === BOSS ? 'boss' : 'main') : null; },
+    get playing() { return song ? (song === MEGA ? 'mega' : song === BOSS ? 'boss' : 'main') : null; },
     /** dev: how loud the music bus is right now (RMS) and the context state */
     probe() {
       if (!c || !bus) return { state: 'none', rms: 0 };

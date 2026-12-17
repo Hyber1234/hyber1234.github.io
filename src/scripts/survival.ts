@@ -895,7 +895,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     eyelings = eyelings.filter((e) => e.flyAt);
     nextBossAt = bossThreshold(bossCount + 1);
     playBossSpawn();
-    music.play('boss');
+    music.play(sup ? 'mega' : 'boss');
     toast(sup ? 'SUPER BOSS · KILL THE MINIONS' : `BOSS ${bossCount} INCOMING`, 'is-boss');
     burst(x, y, base * 1.4, RED, 40);
     if (sup) {
@@ -3820,7 +3820,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     showMute(isGameMuted());
     onGameMuteChange(showMute);
     // muting stops the music; unmuting mid-run picks the right song up again
-    onGameMuteChange((m) => { if (m) music.stop(0.2); else if (open && running && !over) { music.play(boss ? 'boss' : 'main'); } });
+    onGameMuteChange((m) => { if (m) music.stop(0.2); else if (open && running && !over) { music.play(boss ? (boss.super ? 'mega' : 'boss') : 'main'); } });
     // any menu over the game (level-up cards, items, portal powers, pause, a challenge's intro) muffles the music
     setInterval(() => { if (open && running) music.muffle(!over && (paused || choosing || boonOpen || (!!pmode && pmode.phase === 'intro'))); }, 120);
     muteBtn.addEventListener('click', () => setGameMuted(!isGameMuted()));

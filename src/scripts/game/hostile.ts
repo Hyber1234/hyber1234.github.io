@@ -25,6 +25,8 @@ type Laser = {
   track: boolean; lock: number; follow?: () => { x: number; y: number } | null;
   /** who fired it: `cancel(owner)` removes its telegraphs and beams (a dead boss never fires) */
   owner?: object;
+  /** last frame's angle and origin: a beam that moved sheds embers */
+  pa?: number; px?: number; py?: number;
 };
 type Bomb = { x: number; y: number; r: number; warn: number; age: number; c: RGB; owner?: object };
 type Flash = { x: number; y: number; r: number; age: number; c: RGB };
@@ -118,16 +120,21 @@ export function createHostile() {
         if (l.age >= l.warn + l.dur) { lasers.splice(i, 1); continue; }
         if (l.age < l.warn) continue;
         const dx = Math.cos(l.a), dy = Math.sin(l.a);
-        // a turning beam sheds embers along its length, thrown off the side it is leaving
-        if (l.spin && embers.length < 700) {
-          const n = Math.min(14, Math.round(dt * 180 + Math.random()));
+        // any beam that moves (sweeps, follows its shooter, swings) sheds embers off the side it is leaving
+        const moved = l.pa === undefined ? 0 : Math.abs(l.a - l.pa) * 400 + Math.hypot(l.x - (l.px ?? l.x), l.y - (l.py ?? l.y));
+        if (moved > 0.5 && embers.length < 700) {
+          const n = Math.min(14, Math.round(dt * 60 * Math.min(3, moved / 2) + Math.random()));
           const reach = Math.min(l.len, Math.hypot(W, H));
-          const back = l.spin > 0 ? -1 : 1; // the trailing side
+          const turn = l.a - (l.pa ?? l.a), mvx = l.x - (l.px ?? l.x), mvy = l.y - (l.py ?? l.y);
+          // the trailing side: opposite to how the beam turned, or to how its origin moved
+          let back = turn !== 0 ? (turn > 0 ? -1 : 1) : ((-dy * mvx + dx * mvy) > 0 ? -1 : 1);
           for (let k = 0; k < n; k++) {
             const d = 30 + Math.random() * reach, nx = -dy * back, ny = dx * back, sp = 20 + Math.random() * 60;
             embers.push({ x: l.x + dx * d + nx * (l.w / 2), y: l.y + dy * d + ny * (l.w / 2), vx: nx * sp + dx * (Math.random() - 0.5) * 30, vy: ny * sp + dy * (Math.random() - 0.5) * 30, age: 0, life: 0.35 + Math.random() * 0.5, c: Math.random() < 0.3 ? [255, 236, 150] : l.c, s: Math.random() < 0.25 ? 3 : 2 });
           }
+          void back;
         }
+        l.pa = l.a; l.px = l.x; l.py = l.y;
         const cx = x - l.x, cy = y - l.y, along = cx * dx + cy * dy;
         if (along < 0 || along > l.len) continue;
         if (Math.abs(cx * dy - cy * dx) < l.w / 2 + hitR) hit = true;
