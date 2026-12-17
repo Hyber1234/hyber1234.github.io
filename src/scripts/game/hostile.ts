@@ -27,6 +27,8 @@ type Laser = {
 };
 type Bomb = { x: number; y: number; r: number; warn: number; age: number; c: RGB; owner?: object };
 type Flash = { x: number; y: number; r: number; age: number; c: RGB };
+/** embers shed by a sweeping laser: they drift off the beam's trailing side and fade */
+type Ember = { x: number; y: number; vx: number; vy: number; age: number; life: number; c: RGB; s: number };
 
 const MAX_SHOTS = 1600;
 
@@ -35,6 +37,7 @@ export function createHostile() {
   let lasers: Laser[] = [];
   let bombs: Bomb[] = [];
   let flashes: Flash[] = [];
+  let embers: Ember[] = [];
   let px = -1, py = -1;
   let W = 1, H = 1;
   let bounds: { x0: number; y0: number; x1: number; y1: number } | null = null;
@@ -43,7 +46,7 @@ export function createHostile() {
     setSize(w: number, h: number) { W = w; H = h; },
     /** shots leaving this box vanish (an arena's walls); null = the screen with a margin */
     setBounds(b: { x0: number; y0: number; x1: number; y1: number } | null) { bounds = b; },
-    clear() { shots = []; lasers = []; bombs = []; flashes = []; },
+    clear() { shots = []; lasers = []; bombs = []; flashes = []; embers = []; },
     /** remove the threats around a point (after a hit: a moment to breathe) */
     clearNear(x: number, y: number, r: number) {
       shots = shots.filter((s) => (s.x - x) ** 2 + (s.y - y) ** 2 > r * r);
@@ -111,6 +114,16 @@ export function createHostile() {
         if (l.age >= l.warn + l.dur) { lasers.splice(i, 1); continue; }
         if (l.age < l.warn) continue;
         const dx = Math.cos(l.a), dy = Math.sin(l.a);
+        // a turning beam sheds embers along its length, thrown off the side it is leaving
+        if (l.spin && embers.length < 700) {
+          const n = Math.min(14, Math.round(dt * 180 + Math.random()));
+          const reach = Math.min(l.len, Math.hypot(W, H));
+          const back = l.spin > 0 ? -1 : 1; // the trailing side
+          for (let k = 0; k < n; k++) {
+            const d = 30 + Math.random() * reach, nx = -dy * back, ny = dx * back, sp = 20 + Math.random() * 60;
+            embers.push({ x: l.x + dx * d + nx * (l.w / 2), y: l.y + dy * d + ny * (l.w / 2), vx: nx * sp + dx * (Math.random() - 0.5) * 30, vy: ny * sp + dy * (Math.random() - 0.5) * 30, age: 0, life: 0.35 + Math.random() * 0.5, c: Math.random() < 0.3 ? [255, 236, 150] : l.c, s: Math.random() < 0.25 ? 3 : 2 });
+          }
+        }
         const cx = x - l.x, cy = y - l.y, along = cx * dx + cy * dy;
         if (along < 0 || along > l.len) continue;
         if (Math.abs(cx * dy - cy * dx) < l.w / 2 + hitR) hit = true;
@@ -124,6 +137,7 @@ export function createHostile() {
         bombs.splice(i, 1);
       }
       for (let i = flashes.length - 1; i >= 0; i--) { flashes[i].age += dt; if (flashes[i].age > 0.35) flashes.splice(i, 1); }
+      for (let i = embers.length - 1; i >= 0; i--) { const e = embers[i]; e.age += dt; if (e.age > e.life) { embers.splice(i, 1); continue; } e.x += e.vx * dt; e.y += e.vy * dt; e.vx *= 0.96; e.vy *= 0.96; }
       return hit;
     },
     /* ---------------------------------------------------------------- draw (pixel style) */
@@ -176,6 +190,7 @@ export function createHostile() {
           drawLaser(g, l.x, l.y, l.a, l.len, l.w, l.c, t, grow);
         }
       }
+      for (const e of embers) { const k = 1 - e.age / e.life; g.fillStyle = col(e.c, k); g.fillRect(Math.round(e.x), Math.round(e.y), e.s, e.s); }
       // projectiles: animated pixel sprites, one style per kind of shooter (see bullets.ts)
       g.imageSmoothingEnabled = false;
       for (const s of shots) drawBullet(g, s.sk, s.x, s.y, s.r, s.c, s.vx, s.vy, t, s.ph);

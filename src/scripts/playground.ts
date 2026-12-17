@@ -4,7 +4,8 @@ import { fxOff } from './fx';
 import Matter from 'matter-js';
 import { initSurvival } from './survival';
 import { pixelateLogo } from './game/pixel-logo';
-import { playHit, playBoom, playChargeFull, startChargeHum, playDeath, playNuke } from './audio';
+import { startChargeHum } from './audio';
+import { playHit, playBoom, playChargeFull, playDeath, playNuke } from './game/sfx8';
 
 const { Engine, Bodies, Body, Composite, Mouse, MouseConstraint, Events, Query } = Matter;
 

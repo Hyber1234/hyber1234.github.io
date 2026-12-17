@@ -18,15 +18,16 @@ import { drawLaser } from './game/bullets';
 import Matter from 'matter-js';
 // the game's pixel font, self-hosted so it never falls back to a smooth font
 import '@fontsource/press-start-2p/latin-400.css';
+import { startChargeHum, isGameMuted, setGameMuted, onGameMuteChange } from './audio';
 import {
-  playHit, playBoom, playChargeFull, startChargeHum, playDeath, playNuke,
+  playHit, playBoom, playChargeFull, playDeath, playNuke,
   playBossSpawn, playBossDown, playBossHit, playLifeLost, playLifeGain,
   playPowerSpawn, playPowerFail, playAlarm, playGameOver,
   playShoot, playZap, playPickup, playLevelUp, playPick, playCardHover,
-  isGameMuted, setGameMuted, onGameMuteChange,
-  playPortalOpen, playPortalEnter, playVictory, playChallengeFail, playJump,
-} from './audio';
+  playPortalOpen, playPortalEnter, playVictory, playChallengeFail, playJump, playPortalCrack,
+} from './game/sfx8';
 import { getKnobs } from './perf';
+import { createMusic } from './game/music';
 import { setCursorResist } from './cursor';
 import { gameRecord, personalBest } from './record';
 import { createArsenal, type Target as ArsTarget } from './game/arsenal';
@@ -191,6 +192,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   let logos: Logo[] = [];
   const byBody = new Map<number, Logo>();
   let boss: Boss | null = null;
+  const music = createMusic();
   let bossCount = 0, nextBossAt = RULES.BOSS_EVERY;
   let pu: PU | null = null;
   // progression
@@ -886,6 +888,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     eyelings = eyelings.filter((e) => e.flyAt);
     nextBossAt = bossThreshold(bossCount + 1);
     playBossSpawn();
+    music.play('boss');
     toast(sup ? 'SUPER BOSS · KILL THE MINIONS' : `BOSS ${bossCount} INCOMING`, 'is-boss');
     burst(x, y, base * 1.4, RED, 40);
     if (sup) {
@@ -910,6 +913,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const b = boss;
     if (!b) return;
     boss = null; // free first: no second resolution from the same event
+    if (!over) music.play('main');
     // everything it was still preparing dies with it: queued attacks, laser telegraphs, beams, bombs
     cancelLater(b); hostile.cancel(b); bossAtk = { at: 0, n: bossAtk.n };
     el.boss.hidden = true;
@@ -2005,7 +2009,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const a0 = Math.random() * Math.PI;
     portal = { kind, x, y, born: gt, hold: 0, closing: 0, cracks: [crack(a0), crack(a0 + Math.PI / 2 + (Math.random() - 0.5) * 0.6)], beat: 0 };
     lastPortalKind = kind;
-    playBoom(0);
+    playPortalCrack();
     toast(`${CH_INFO[kind].name} · STAND IN IT`, 'is-frenzy');
   };
   const stepPortal = (dt: number) => {
@@ -2022,7 +2026,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (!P.closing && age > 26000) P.closing = gt;
     if (P.closing) { P.hold = 0; if (gt - P.closing > 700) { portal = null; nextPortalAt = gt + 80000 + Math.random() * 50000; } return; }
     // the beats: second crack, then the break-open
-    if (P.beat === 0 && age >= CRACK2) { P.beat = 1; playBoom(0); }
+    if (P.beat === 0 && age >= CRACK2) { P.beat = 1; playPortalCrack(); }
     if (P.beat === 1 && age >= BREAK) { P.beat = 2; playPortalOpen(); burst(P.x, P.y, portalR() * 1.6, CH_INFO[P.kind].color, 24); }
     const inside = age > OPEN && Math.hypot(anchorX - P.x, anchorY - P.y) < portalR() && !pu && !choosing;
     if (inside) { P.hold += dt; if (P.hold >= 2000) enterPortal(); } else P.hold = 0; // leaving resets the progress
@@ -2788,7 +2792,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     root.classList.add('is-abyss');
     el.abyss.hidden = false;
     el.toasts.textContent = ''; // no "click to explode" here
-    playBossSpawn(); playNuke(); shake();
+    playBossSpawn(); playNuke(); shake(); music.play('boss');
     toast('LEVEL 100 · THE ABYSS OPENS', 'is-boss');
     window.setTimeout(() => { if (abyss && running) toast('NO WEAPONS · SURVIVE', 'is-bad'); }, 1600);
   };
@@ -3410,6 +3414,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     runToken = gameRecord.startRun(); // ask the record server for a one-time run ticket
     bossCount = 0; nextBossAt = bossThreshold(1); checkIndex = 1; nextSpawn = 1200; zoom = 1; applyZoom(); root.classList.remove('is-trapped');
     over = false; paused = false; running = true;
+    music.play('main'); music.duck(1);
     for (const k in hudCache) delete hudCache[k];
     el.boss.hidden = true;
     el.overflow.hidden = true;
@@ -3446,6 +3451,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el.overflow.hidden = true;
     el.frenzy.hidden = true;
     playGameOver();
+    music.stop(1.2);
     el.overScore.textContent = String(score).padStart(5, '0');
     el.overTitle.textContent = abyss ? 'CONSUMED' : 'GAME OVER';
     if (abyss) {
@@ -3496,12 +3502,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     raf = 0;
     renderBuild();
     el.pause.hidden = false;
+    music.duck(0.35);
   };
   const resume = () => {
     if (!open || !paused) return;
     if (document.hidden) return;
     paused = false;
     el.pause.hidden = true;
+    music.duck(1);
     if (enteredFs && !document.fullscreenElement) requestFs();
     if (!choosing && !boonOpen) startLoop();
   };
@@ -3542,6 +3550,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const closeGame = () => {
     if (!open) return;
     open = false;
+    music.stop(0.3);
     document.documentElement.classList.remove('combo-on', 'combo-rainbow');
     running = false;
     paused = false;
@@ -3802,6 +3811,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     };
     showMute(isGameMuted());
     onGameMuteChange(showMute);
+    // muting stops the music; unmuting mid-run picks the right song up again
+    onGameMuteChange((m) => { if (m) music.stop(0.2); else if (open && running && !over) { music.play(boss ? 'boss' : 'main'); if (paused) music.duck(0.35); } });
     muteBtn.addEventListener('click', () => setGameMuted(!isGameMuted()));
     q('.survival__pausebtn').addEventListener('click', () => (paused ? resume() : pause()));
     q('.survival__exit').addEventListener('click', closeGame);
@@ -3914,6 +3925,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       eyes: () => logos.filter((l) => l.eye).map((l) => ({ kind: l.eye!.kind, hp: Math.round(l.eye!.hp), max: l.eye!.max, w: Math.round(l.w), ...toView(l.body.position.x, l.body.position.y) })),
       shields: () => logos.filter((l) => l.shMax > 0).map((l) => +(l.sh / l.shMax).toFixed(2)),
       hostile: () => hostile.count(),
+      music: () => music.playing,
       shoot: (x: number, y: number, a: number, sp: number, o: Parameters<typeof hostile.shot>[4]) => hostile.shot(x, y, a, sp, o),
       zap: (o: Parameters<typeof hostile.laser>[0]) => hostile.laser(o),
       abyss: () => (abyss ? { t: Math.round(gt - abyss.fightAt), fighting: gt >= abyss.fightAt, off: [Math.round(abyss.offX), Math.round(abyss.offY)], anchor: [Math.round(anchorX), Math.round(anchorY)] } : null),

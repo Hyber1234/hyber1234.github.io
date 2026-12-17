@@ -16,6 +16,7 @@
     "@fontsource/press-start-2p": "^5.3.1",
     "@phosphor-icons/core": "^2.1.1",
     "astro": "^7.4.14",
+    "jsfxr": "^1.4.1",
     "lucide-static": "^1.88.0",
     "matter-js": "^0.20.0",
     "preact": "^11.3.0"

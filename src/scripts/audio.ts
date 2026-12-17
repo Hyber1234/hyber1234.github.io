@@ -679,3 +679,21 @@ export const playVictory = () => seq([523, 659, 784, 1047, 784, 1047, 1319, 1568
 /** a challenge failed: a soft descending buzz (no main-run penalty) */
 export const playChallengeFail = () => seq([{ f: 330, to: 110, t: 0, d: 0.6, type: 'triangle', vol: 0.12 }, { f: 220, to: 82, t: 0.12, d: 0.6, type: 'square', vol: 0.05 }]);
 export const playJump = () => seq([{ f: 300, to: 620, t: 0, d: 0.1, type: 'square', vol: 0.05 }]);
+
+/* ---------- shared output for the 8-bit sound bank and the music (game/sfx8.ts, game/music.ts) ---------- */
+/** the game's audio context + master bus, or null while silent / locked; `count` ducks overlapping sounds */
+export function gameOut(dur = 0.3): { c: AudioContext; out: GainNode } | null {
+  if (gameSilent()) return null;
+  const c = wake();
+  if (!c || !master || c.state !== 'running') return null;
+  if (dur > 0) voice(dur);
+  return { c, out: master };
+}
+/** the context + destination for music (its own bus: never ducked by effects), or null while silent */
+export function musicOut(): { c: AudioContext; dest: AudioNode } | null {
+  if (gameSilent()) return null;
+  const c = wake();
+  if (!c) return null;
+  return { c, dest: c.destination };
+}
+export const isGameSilent = () => gameSilent();
