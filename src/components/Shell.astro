@@ -132,8 +132,9 @@ const cardHover = pp.hover;
           </a>
           <section id="playground" class="card playground area-dvd" aria-label="Logo playground: drag and throw the logos">
             <canvas class="playground__fx" aria-hidden="true"></canvas>
-            <span class="playground__score" aria-live="polite">000</span>
+            <span class="playground__title">GAME</span>
             {home.survival && <span class="playground__record" data-game-record hidden></span>}
+            <div class="playground__btns">
             <button class="playground__mute" type="button" aria-label="Mute game sounds" aria-pressed="false">
               <span class="playground__mute-on"><PixelIcon name="speaker" class="px-btn" /></span>
               <span class="playground__mute-off"><PixelIcon name="speaker-off" class="px-btn" /></span>
@@ -141,6 +142,7 @@ const cardHover = pp.hover;
             {home.survival && (
               <button class="playground__full" type="button" aria-label="Play survival mode in fullscreen">PLAY</button>
             )}
+            </div>
             <template class="survival-icons">
               <span data-icon="pause"><Icon name="pause" size={16} /></span>
               <span data-icon="close"><Icon name="x" size={16} /></span>

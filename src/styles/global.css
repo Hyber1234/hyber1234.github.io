@@ -105,7 +105,7 @@ html:not(.revealed) :is(.card, .socials__link, .socials__stripes, .pcard, [data-
 /* content waits, hidden, until the borders are done */
 html:is(.intro, .drawing) :is(
   .header__deco, .header__nav, .nav-card__cover, .nav-card__footer, .lab-card__view, .lab-card__footer, .mockups__item,
-  .playground__score, .playground__record, .playground__mute, .playground__full, .email, .socials__link > *, .socials__stripes
+  .playground__title, .playground__record, .playground__btns, .email, .socials__link > *, .socials__stripes
 ) { opacity: 0; }
 html:is(.intro, .drawing) .split-char { transform: translateY(115%); }
 
@@ -133,7 +133,7 @@ html.revealing :is(.nav-card__footer, .lab-card__footer) { animation: fade-in 0.
 
 html.revealing :is(
   .header__deco, .header__nav, .nav-card__cover, .lab-card__view, .mockups__item,
-  .playground__score, .playground__record, .playground__mute, .playground__full, .email, .socials__link > *, .socials__stripes
+  .playground__title, .playground__record, .playground__btns, .email, .socials__link > *, .socials__stripes
 ) {
   animation: content-in var(--reveal-content, 800ms) ease-out both;
 }
@@ -377,8 +377,8 @@ html.revealed .hero .split-word { overflow: visible; clip-path: none; }
 .playground.is-grabbing { cursor: grabbing; }
 .playground.is-charging { cursor: none; }
 
-/* 8-bit score + floating "+1" */
-.playground__score {
+/* 8-bit game title (top left) + floating "+1" */
+.playground__title, .playground__score {
   position: absolute;
   top: 14px;
   left: 16px;
@@ -392,8 +392,9 @@ html.revealed .hero .split-word { overflow: visible; clip-path: none; }
   user-select: none;
   text-shadow: 0 0 6px rgb(255 255 255 / 0.35);
 }
-.playground__mute { right: 8px; width: 30px; } /* the pixel look is set with the PLAY button below */
-.playground:has(.playground__full) .playground__mute { right: 68px; }
+/* top-right buttons: sound and PLAY, side by side */
+.playground__btns { position: absolute; top: 8px; right: 8px; z-index: 3; display: flex; gap: 6px; }
+.playground__mute { width: 44px; }
 .playground__mute > span { grid-area: 1 / 1; display: grid; }
 .playground__mute .playground__mute-off,
 .playground__mute.is-muted .playground__mute-on { display: none; }
@@ -856,7 +857,8 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 .pcard__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 /* hover video preview (card-video.ts): drawn through a halftone mask above the cover */
 .pcard__vid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.pcard__vidsrc { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.pcard__vidpool { position: fixed; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; z-index: -1; }
+.pcard__vidpool video { width: 1px; height: 1px; }
 .pcard { --pt: clamp(18px, 1.5vw, 26px); --ls: 1.5; }
 /* bottom shade: taller and darker than before, eased so the photo melts into black without
    a visible band; roughly the lower half of the card */
@@ -1201,8 +1203,8 @@ html.native-cursor .cursor { display: none; }
 /* ---------- Mini-game: fullscreen survival mode ---------- */
 /* the card game's buttons are pixel art like the game: notched corners, Press Start 2P */
 .playground__full, .playground__mute {
-  position: absolute; top: 8px; z-index: 3;
-  display: grid; place-items: center; height: 30px; padding: 0;
+  position: relative;
+  display: grid; place-items: center; height: 38px; padding: 0;
   border: 0; border-radius: 0;
   background: rgb(255 255 255 / 0.28); color: rgb(255 255 255 / 0.7);
   cursor: pointer; transition: color 0.2s, background-color 0.2s;
@@ -1211,10 +1213,14 @@ html.native-cursor .cursor { display: none; }
   isolation: isolate;
 }
 .playground__full::before, .playground__mute::before { content: ''; position: absolute; inset: 2px; z-index: -1; background: rgb(10 10 10 / 0.85); }
-.playground__full { right: 8px; padding: 0 10px; font: 8px/1 'Press Start 2P', var(--font-mono); letter-spacing: 1px; }
+.playground__full { padding: 0 14px; font: 11px/1 'Press Start 2P', var(--font-mono); letter-spacing: 1px; }
 .playground__full:hover, .playground__mute:hover { color: #fff; background: rgb(255 255 255 / 0.75); }
-.playground__mute .px-btn { width: 14px; height: 14px; }
+.playground__mute .px-btn { width: 24px; height: 24px; } /* 2 px per pixel: crisp */
 .playground__mute .px-btn .px-a { fill: currentColor; }
+/* sound on: white speaker with waves; off: a red speaker with an X on a red frame, unmistakable */
+.playground__mute { color: #fff; }
+.playground__mute.is-muted { color: #ff5a64; background: rgb(255 90 100 / 0.55); }
+.playground__mute.is-muted:hover { color: #fff; background: rgb(255 90 100 / 0.9); }
 html.survival-open, html.survival-open body { overflow: hidden; overscroll-behavior: none; }
 
 .survival {
@@ -1505,7 +1511,7 @@ html.lb-open, html.lb-open body { overflow: hidden; }
    grows into the fullscreen panel. */
 /* 1×1 and its own layer: a 0×0 transformed box can be skipped by the painter until something moves it */
 .lab-world { position: absolute; left: 0; top: 0; width: 1px; height: 1px; transform-origin: 0 0; }
-.lab__world { will-change: transform; }
+.lab__world.is-moving { will-change: transform; }
 .lab-it { position: absolute; box-sizing: border-box; }
 .lab-it > img, .lab-it > video { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
 .lab-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.15; letter-spacing: -0.01em; }
@@ -1925,3 +1931,5 @@ a.labx-edit { text-decoration: none; }
 .labx-seg.is-icons button { display: grid; place-items: center; }
 .labx-seg.is-icons button svg { width: 15px; height: 15px; }
 .labx-pair .labx-seg { min-width: 0; }
+
+.lab.is-tweening .labx-overlay { visibility: hidden; }

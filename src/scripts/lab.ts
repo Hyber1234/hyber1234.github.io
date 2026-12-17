@@ -93,14 +93,26 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
   /* ---------- view ---------- */
   let lastZ = NaN;
   const paint = () => { world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`; };
+  /* the board is a GPU layer only while it moves: once a pan / zoom settles the layer is dropped and
+     the browser redraws it sharp at the new scale. (Kept as a layer, it stayed rasterised at its old
+     scale and was just shrunk — thin straight lines then vanished completely when zoomed out.) */
+  let settleT = 0;
+  const moving = () => {
+    world.classList.add('is-moving');
+    clearTimeout(settleT);
+    settleT = window.setTimeout(() => { if (!tween) world.classList.remove('is-moving'); }, 220);
+  };
   const apply = () => {
     paint();
+    moving();
     if (view.z !== lastZ) {
       lastZ = view.z;
       if (pct) pct.textContent = `${Math.round(view.z * 100)}%`;
       panel.style.setProperty('--z', String(view.z));
     }
     upgradeSoon();
+    // the editor's selection box follows every pan / zoom (its handles live in screen space)
+    panel.dispatchEvent(new Event('labview'));
   };
   const fitView = (box = bounds, pad = 0.9) => {
     const W = viewport.clientWidth || innerWidth, H = viewport.clientHeight || innerHeight;
@@ -118,7 +130,10 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     if (!reduce && ms) {
       const a = world.animate([{ transform: from }, { transform: world.style.transform }], { duration: ms, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
       tween = a;
-      a.finished.then(() => { if (tween === a) tween = null; }).catch(() => { if (tween === a) tween = null; });
+      // the selection box can't follow a CSS animation frame by frame: it hides until it lands
+      panel.classList.add('is-tweening');
+      const end = () => { if (tween === a) { tween = null; panel.classList.remove('is-tweening'); panel.dispatchEvent(new Event('labview')); moving(); } };
+      a.finished.then(end).catch(end);
     }
   };
   const fit = (box?: { x: number; y: number; w: number; h: number }, animate = true) => {

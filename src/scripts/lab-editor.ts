@@ -158,7 +158,25 @@ export async function initLabEditor(api: LabApi) {
     document.documentElement.classList.toggle('native-cursor', on);
     if (!on) { sel.clear(); tool = 'select'; stopText(); }
     overlay(); props(); updateBar();
+    // leaving the editor publishes what changed: no more forgotten drafts
+    if (!on && (!published || pending.size)) autoPublish();
   };
+  /** publish on the way out; the Edit button reports how it went (the bar is gone by then) */
+  const autoPublish = async () => {
+    const label = editBtn.querySelector('span');
+    const say = (t: string) => { if (label) label.textContent = t; };
+    say('Publishing…'); editBtn.classList.add('is-busy');
+    await publish();
+    editBtn.classList.remove('is-busy');
+    const ok = published && !pending.size;
+    say(ok ? 'Published' : 'Publish failed · Edit');
+    editBtn.title = ok ? 'Published — the live Lab updates in about a minute' : statusEl.textContent || 'Publishing failed: open Edit and press Publish';
+    window.setTimeout(() => { if (!editing) say('Edit'); }, ok ? 2600 : 8000);
+  };
+  // the Lab closing (close button, Esc, back to home…) ends editing, which publishes
+  window.addEventListener('viewchange', (e) => { if (editing && (e as CustomEvent<{ kind?: string }>).detail?.kind !== 'lab') setEditing(false); });
+  // closing the tab mid-edit: try to publish (the draft is kept either way)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && editing && (!published || pending.size)) publish(); });
   editBtn.addEventListener('click', () => setEditing(true));
 
   /* ---------- geometry ---------- */
@@ -242,6 +260,7 @@ export async function initLabEditor(api: LabApi) {
     if (draw) parts.push(draw);
     ov.innerHTML = parts.join('');
   };
+  panel.addEventListener('labview', () => { if (editing) overlay(); });
   const apply0 = api.apply;
   api.apply = () => { apply0(); if (editing) overlay(); };
 

@@ -15,7 +15,7 @@
 const CELL = 9; // css px per halftone cell
 const BAND = 150; // css px: how wide the dissolving edge is
 const IN_MS = 950, OUT_MS = 650, CLICK_MS = 300;
-const RELEASE_MS = 8000; // free a video this long after it stopped being used
+const RELEASE_MS = 300; // pause shortly after the cover is back (the file stays buffered)
 const ACCENT: [number, number, number] = [44, 180, 210]; // the background's teal
 
 type Mode = 'in' | 'out';
@@ -70,28 +70,39 @@ function setup(card: HTMLElement): State {
   return st;
 }
 
-/** the card's video, created on demand (muted, looping, inline — never with sound) */
-function videoFor(st: State) {
-  if (st.video && st.video.dataset.src === st.src) return st.video;
-  const v = document.createElement('video');
+/* Every preview video is fetched right after the page has loaded (desktop only), so the first
+   hover already has frames to show. One element per file, kept in a hidden holder. */
+const pool = new Map<string, HTMLVideoElement>();
+let holder: HTMLElement | null = null;
+function videoBySrc(src: string) {
+  let v = pool.get(src);
+  if (v) return v;
+  if (!holder) {
+    holder = document.createElement('div');
+    holder.className = 'pcard__vidpool';
+    holder.setAttribute('aria-hidden', 'true');
+    document.body.append(holder);
+  }
+  v = document.createElement('video');
   v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
-  v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
-  v.className = 'pcard__vidsrc';
-  v.dataset.src = st.src;
-  v.src = st.src;
-  st.card.append(v); // kept in the DOM (invisible) so the browser keeps decoding frames
-  st.video = v;
+  v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+  v.dataset.src = src;
+  v.src = src;
+  holder.append(v); // kept in the DOM (invisible) so the browser keeps decoding frames
+  pool.set(src, v);
   return v;
 }
-function release(st: State) {
-  const v = st.video;
-  if (!v) return;
-  v.pause();
-  v.removeAttribute('src');
-  v.load(); // frees the decoder and the buffered data
-  v.remove();
-  st.video = null;
+/** the card's video (muted, looping, inline — never with sound) */
+function videoFor(st: State) {
+  if (st.video && st.video.dataset.src === st.src) return st.video;
+  st.video = videoBySrc(st.src);
+  return st.video;
 }
+/** a preloaded video stays buffered; it only stops playing */
+function release(st: State) { st.video?.pause(); }
+const preloadAll = () => {
+  for (const c of document.querySelectorAll<HTMLElement>('.pcard[data-video]')) if (c.dataset.video) videoBySrc(c.dataset.video);
+};
 
 /** start a wave: `in` fills from (x, y), `out` empties from (x, y) */
 function wave(st: State, mode: Mode, x: number, y: number, dur: number) {
@@ -205,6 +216,11 @@ function draw(st: State, now: number) {
 }
 
 export function initCardVideo() {
+  if (desktop()) {
+    // start fetching every preview once the page itself is in (never competing with it)
+    const go = () => { if ('requestIdleCallback' in window) requestIdleCallback(preloadAll, { timeout: 2500 }); else setTimeout(preloadAll, 800); };
+    if (document.readyState === 'complete') go(); else window.addEventListener('load', go, { once: true });
+  }
   const active = new Set<HTMLElement>();
   const cardOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>('.pcard[data-video]') : null);
   document.addEventListener('pointerover', (e) => {

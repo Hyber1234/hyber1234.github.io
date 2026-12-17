@@ -27,7 +27,8 @@ export function labBounds(items: LabItem[]) {
 export function renderLabItem(i: LabItem, o: { thumbs?: boolean } = {}): string {
   const line = i.kind === 'line' || i.kind === 'arrow';
   const box = line
-    ? { x: Math.min(i.x, i.x + i.w), y: Math.min(i.y, i.y + i.h), w: Math.abs(i.w), h: Math.abs(i.h) }
+    // a perfectly straight line still gets a 1 px box: a 0-size box isn't painted at all
+    ? { x: Math.min(i.x, i.x + i.w), y: Math.min(i.y, i.y + i.h), w: Math.max(1, Math.abs(i.w)), h: Math.max(1, Math.abs(i.h)) }
     : { x: i.x, y: i.y, w: i.w, h: i.h };
   // text grows with its content (its stored height is just the last measured one)
   const sz = i.kind === 'text' ? i.sizing || 'auto-h' : '';
@@ -71,13 +72,19 @@ export function renderLabItem(i: LabItem, o: { thumbs?: boolean } = {}): string 
       if (i.stroke && (i.strokeW ?? 1) > 0) st.push(`box-shadow:inset 0 0 0 ${i.strokeW ?? 1}px ${i.stroke}`);
       break;
     case 'line': case 'arrow': {
-      const x1 = i.x - box.x, y1 = i.y - box.y, x2 = x1 + i.w, y2 = y1 + i.h;
-      const sw = i.strokeW ?? 2, col = i.stroke || '#ffffff';
+      // the SVG is padded on every side: Chrome skips drawing a line that lies on the edge of a
+      // 0 / 1 px tall (or wide) SVG — a perfectly straight line simply vanished
+      const sw = i.strokeW ?? 2, col = i.stroke || '#ffffff', P = Math.ceil(sw * 6 + 12);
+      const x1 = i.x - box.x + P, y1 = i.y - box.y + P, x2 = x1 + i.w, y2 = y1 + i.h;
       const ang = Math.atan2(y2 - y1, x2 - x1), hl = Math.max(10, sw * 5);
+      // the line is a filled shape (a quad with round ends), not a stroked <line>: Chrome drops a
+      // thin stroke that is exactly horizontal or vertical on the scaled board
+      const nx = (-Math.sin(ang) * sw) / 2, ny = (Math.cos(ang) * sw) / 2, f = (v: number) => +v.toFixed(2);
+      const seg = `<path d="M${f(x1 + nx)} ${f(y1 + ny)}L${f(x2 + nx)} ${f(y2 + ny)}L${f(x2 - nx)} ${f(y2 - ny)}L${f(x1 - nx)} ${f(y1 - ny)}Z" fill="${col}"/><circle cx="${f(x1)}" cy="${f(y1)}" r="${sw / 2}" fill="${col}"/><circle cx="${f(x2)}" cy="${f(y2)}" r="${sw / 2}" fill="${col}"/>`;
       const head = i.kind === 'arrow'
         ? `<path d="M${x2 - hl * Math.cos(ang - 0.45)},${y2 - hl * Math.sin(ang - 0.45)} L${x2},${y2} L${x2 - hl * Math.cos(ang + 0.45)},${y2 - hl * Math.sin(ang + 0.45)}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`
         : '';
-      inner = `<svg width="${box.w}" height="${box.h}" overflow="visible"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${sw}" stroke-linecap="round"/>${head}</svg>`;
+      inner = `<svg width="${box.w + 2 * P}" height="${box.h + 2 * P}" overflow="visible" shape-rendering="geometricPrecision" style="left:${-P}px;top:${-P}px">${seg}${head}</svg>`;
       break;
     }
   }
