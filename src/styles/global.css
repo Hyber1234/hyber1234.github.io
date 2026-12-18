@@ -2040,7 +2040,11 @@ a.labx-edit { text-decoration: none; }
 .survival__spark { position: absolute; right: 30px; top: 26px; width: 3px; height: 3px; background: var(--cc, #fff); box-shadow: 0 0 4px var(--cc, #fff); animation: sv-spark 0.65s ease-out forwards; }
 @keyframes sv-spark { to { transform: translate(var(--dx), var(--dy)); opacity: 0; } }
 /* the cursor takes the combo's colour (rainbow tiers cycle through it) */
-html.survival-open.combo-on .cursor__dot { background: var(--combo-c, #fff); box-shadow: 0 0 10px var(--combo-c, #fff); }
+html.survival-open.combo-on .cursor__dot { background: var(--combo-c, #fff); }
+html.survival-open.combo-on .cursor__shape { filter: drop-shadow(0 0 6px var(--combo-c, #fff)); }
+/* in the game the player is pixel art too: a blocky dot that doesn't stretch */
+html.survival-open .cursor__dot { border-radius: 0; clip-path: polygon(28.57% 0, 71.43% 0, 71.43% 14.29%, 85.71% 14.29%, 85.71% 28.57%, 100% 28.57%, 100% 71.43%, 85.71% 71.43%, 85.71% 85.71%, 71.43% 85.71%, 71.43% 100%, 28.57% 100%, 28.57% 85.71%, 14.29% 85.71%, 14.29% 71.43%, 0 71.43%, 0 28.57%, 14.29% 28.57%, 14.29% 14.29%, 28.57% 14.29%); }
+html.survival-open .cursor__shape { transform: none !important; }
 /* the combo counter sits above the synergy list: while it shows, the list moves down under it */
 .survival__syns { transition: top 0.25s ease; }
 html.combo-on .survival__syns { top: calc(max(14px, env(safe-area-inset-top)) + 128px); }
@@ -2090,10 +2094,10 @@ html.combo-on .survival__syns { top: calc(max(14px, env(safe-area-inset-top)) + 
 /* where you'll be when the menu closes */
 .survival__you { position: absolute; left: 0; top: 0; z-index: 9; width: 0; height: 0; pointer-events: none; }
 .survival__you[hidden] { display: none; }
-.survival__you::before { content: ''; position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgb(0 0 0 / 0.5), 0 0 14px 2px rgb(255 255 255 / 0.6); }
-.survival__you::after { content: ''; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.7); animation: sv-you 1.4s ease-out infinite; }
-@keyframes sv-you { from { transform: scale(0.5); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
-.survival__you span { position: absolute; left: 0; top: 16px; translate: -50% 0; font-family: 'Press Start 2P', var(--font-mono); font-size: 7px; color: #fff; text-shadow: 0 1px 0 #000, 0 0 6px #000; letter-spacing: 1px; }
+.survival__you::before { content: ''; position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; background: #fff; clip-path: polygon(28.57% 0, 71.43% 0, 71.43% 14.29%, 85.71% 14.29%, 85.71% 28.57%, 100% 28.57%, 100% 71.43%, 85.71% 71.43%, 85.71% 85.71%, 71.43% 85.71%, 71.43% 100%, 28.57% 100%, 28.57% 85.71%, 14.29% 85.71%, 14.29% 71.43%, 0 71.43%, 0 28.57%, 14.29% 28.57%, 14.29% 14.29%, 28.57% 14.29%); }
+.survival__you::after { content: ''; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 11' shape-rendering='crispEdges'%3E%3Cpath fill='white' d='M3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM1 1h1v1h-1zM2 1h1v1h-1zM8 1h1v1h-1zM9 1h1v1h-1zM1 2h1v1h-1zM9 2h1v1h-1zM0 3h1v1h-1zM10 3h1v1h-1zM0 4h1v1h-1zM10 4h1v1h-1zM0 5h1v1h-1zM10 5h1v1h-1zM0 6h1v1h-1zM10 6h1v1h-1zM0 7h1v1h-1zM10 7h1v1h-1zM1 8h1v1h-1zM9 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM3 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1z'/%3E%3C/svg%3E") center / 100% 100% no-repeat; image-rendering: pixelated; animation: sv-you 1.2s steps(5) infinite; }
+@keyframes sv-you { from { transform: scale(0.7); opacity: 1; } to { transform: scale(1.7); opacity: 0; } }
+.survival__you span { position: absolute; left: 0; top: 20px; translate: -50% 0; font-family: 'Press Start 2P', var(--font-mono); font-size: 7px; color: #fff; text-shadow: 0 1px 0 #000, 0 0 6px #000; letter-spacing: 1px; }
 @media (prefers-reduced-motion: reduce) { .survival__you::after, .survival__keeper-head, .survival__keeper.is-sale * { animation: none !important; } }
 @keyframes sv-keeper { 50% { translate: 0 -3px; } }
 .survival__keeper-suit { width: 96px; height: 72px; }

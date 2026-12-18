@@ -28,6 +28,19 @@ type Song = {
   echo?: number;
   /** the kick: 'tight' (default), 'deep' (long boom), 'soft' */
   kick?: 'tight' | 'deep' | 'soft';
+  /* ---- chip-dubstep extras (boss themes) ---- */
+  /** per-bar drums (overrides drums/drumsB): k kick, K big kick, s snare, S big snare, h hat, x kick+hat, c crash, r riser (a bar long) */
+  drumBars?: string[];
+  /** per-bar wobble bass, lead notation ('-' rest, '.' hold); null = none that bar */
+  wob?: (string | null)[];
+  /** per-bar wobble speed: 16ths per filter cycle (4 quarter, 2 eighth, 1.333 triplet, 1 sixteenth) */
+  wobRate?: number[];
+  /** per-bar arpeggio on/off ('1'/'0'), when arp is on */
+  arpMask?: string;
+  /** per-bar lead on/off ('1'/'0') */
+  leadMask?: string;
+  /** per-bar plain bass on/off ('1'/'0') */
+  bassMask?: string;
 };
 
 /* ---------------------------------------------------------------- composing helpers */
@@ -76,53 +89,64 @@ const MAIN: Song = {
   const B = phrase(ch, ['x.....x.x.......', 'x.......x...x...'], [[4, 2, 0], [2, 4, 5]], MINOR);
   MAIN.lead = [...A, ...B, ...A.slice(0, 4)]; MAIN.chords = [...ch, ...ch, ...ch.slice(0, 4)];
 }
+/* Chip-dubstep (boss themes): a half-time beat with a huge snare on 3, a growling pulse-wave bass
+   whose filter wobbles in time (quarters, eighths, triplets, sixteenths), builds with snare rolls and
+   a noise riser, then the drop. Still 8-bit: pulse waves, a triangle sub, noise drums, a bit crusher. */
+const ROLL = ['s...............', 's.......s.......', 's...s...s...s...', 's.s.s.s.s.s.s.s.', 'ssssssssssssssss'];
+const HALF = 'K.h.h.hkS.h.h.h.', HALF2 = 'K.h.hKh.S.h.hkh.', HALF3 = 'K.hkh.h.S.hKh.Sh', FILL = 'K.h.h.h.S.S.SSSS';
+/** bosses: E minor, 140 bpm: build → drop → a chip melody break → a bigger drop */
 const BOSS: Song = {
-  bpm: 164, duty: 0.125, arp: false,
-  chords: [[52, true], [52, true], [48, false], [50, false], [52, true], [52, true], [48, false], [47, false]],
-  lead: [
-    'E5 - E5 - G5 . E5 - F5 . . . E5 - D5 -',
-    'E5 . . . B4 . . . C5 . D5 . E5 . . .',
-    'G5 - G5 - E5 . G5 - A5 . . . G5 - E5 -',
-    'F#5 . . . D5 . . . E5 . F#5 . A5 . . .',
-    'B5 . A5 . G5 . F5 . E5 . . . G5 . E5 .',
-    'D5 . E5 . F5 . G5 . E5 . . . - - - -',
-    'C5 - E5 - G5 - C6 . . . B5 . G5 . . .',
-    'B4 . D#5 . F#5 . B5 . . . A5 . F#5 . D#5 .',
-  ],
-  bass: 'RRORRFRORROROFRO',
-  drums: 'xhshxhsxxhshxsss',
-  drumsB: 'xhxhshxhxhxhsxss',
+  bpm: 140, duty: 0.125, arp: true, arpOct: 1, arpVol: 0.13, leadVol: 0.42, kick: 'deep', echo: 0.18,
+  chords: [], lead: [], bass: 'R.......R.......', drums: HALF,
 };
-{ // 28 bars (~41 s): theme, a driving answer, the theme again, a 4-bar build
-  const A = BOSS.lead, ch = BOSS.chords;
-  const B = phrase(ch, ['x.x.x.x.x.x.x.x.', 'x.xxx.x.x.xxx.x.'], [[0, 2, 3, 2, 0, -1, 0, 4], [4, 3, 2, 3, 4, 5, 4, 2]], PHRYG);
-  const C = phrase(ch.slice(0, 4), ['xxxxxxxxxxxxxxxx'], [[0, 2, 4, 7, 4, 2, 0, 2]], MINOR);
-  BOSS.lead = [...A, ...B, ...A, ...C]; BOSS.chords = [...ch, ...ch, ...ch, ...ch.slice(0, 4)];
+{
+  const E = 40, C = 36, G = 43, D = 38, B = 35;
+  const intro: [number, boolean][] = [[E, true], [C, false], [G, false], [D, false]];
+  const drop: [number, boolean][] = [[E, true], [E, true], [C, false], [D, false], [E, true], [E, true], [C, false], [B, false]];
+  const brk: [number, boolean][] = [[C, false], [G, false], [D, false], [E, true]];
+  BOSS.chords = [...intro, ...drop, ...brk, ...drop];
+  const introLead = ['E5 . . . - - B4 . E5 . G5 . F#5 . E5 .', 'C5 . . . - - G4 . C5 . E5 . D5 . C5 .', 'D5 . . . - - B4 . D5 . G5 . F#5 . D5 .', 'F#5 . . . . . . . A5 . . . B5 . . .'];
+  const stabs = ['- - - - - - - - E6 - E6 - - - - -', '- - - - - - - - G5 . F#5 . E5 - - -', '- - - - - - - - E6 - G6 - - - - -', '- - - - - - - - F#6 . E6 . D6 - - -'];
+  const melody = phrase(brk, ['x.x.x.xxx.x.x...', 'x...x.x.x.x.xxx.'], [[0, 2, 4, 5, 4, 2, 4, 7], [7, 5, 4, 2, 4, 2, 0, -1]], MINOR, 24);
+  const counter = phrase(drop, ['x.x.x.x.x.......', 'x.xxx.x.x.xxx.x.'], [[7, 5, 4, 2, 4], [0, 2, 4, 5, 4, 2, 0, 2]], MINOR, 24);
+  BOSS.lead = [...introLead, ...stabs, ...stabs, ...melody, ...counter];
+  const wA = ['E2 . . . . . . . . . . . E2 . G2 .', 'E2 . . . . . . . E2 . . . D2 . . .', 'C2 . . . . . . . C2 . C2 . - - C3 .', 'D2 . . . . . . . D2 . . . F#2 . A2 .'];
+  const wB = ['E2 . . . E2 . . . E2 . E2 . G2 . E2 .', 'E2 . . . . . . . B1 . . . D2 . E2 .', 'C2 . C2 . C2 . . . C3 . . . C2 . . .', 'B1 . . . . . . . B1 . D#2 . F#2 . B2 .'];
+  BOSS.wob = [null, null, null, null, ...wA, ...wB, null, null, null, null, ...wB, ...wA];
+  BOSS.wobRate = [4, 4, 4, 4, 4, 2, 4, 1.333, 2, 2, 1.333, 1, 4, 4, 4, 4, 2, 1.333, 2, 1, 2, 1.333, 1, 1];
+  BOSS.drumBars = [ROLL[0], ROLL[1], ROLL[2] + '', ROLL[4], 'c' + HALF.slice(1), HALF, HALF2, HALF, HALF, HALF2, HALF3, FILL,
+    'k...k...k...k...', 'k...k...k.h.k.h.', 'k.h.k.h.k.h.k.h.', 's.s.s.s.ssssssss', 'c' + HALF2.slice(1), HALF, HALF3, HALF2, HALF, HALF3, HALF2, FILL];
+  BOSS.drumBars[2] = 'r' + ROLL[2].slice(1); BOSS.drumBars[14] = 'r' + BOSS.drumBars[14].slice(1);
+  BOSS.arpMask = '1111' + '00000000' + '1111' + '00001111';
+  BOSS.leadMask = '1111' + '11111111' + '1111' + '11111111';
+  BOSS.bassMask = '1111' + '00000000' + '1111' + '00000000';
 }
-/** megabosses: faster, chromatic, relentless: a pounding 16th bass, double-time drums, a screaming thin lead */
+/** megabosses: D phrygian, 150 bpm: heavier and meaner: talking wobbles, sixteenth wobbles, triplet stutters, a screaming lead */
 const MEGA: Song = {
-  bpm: 182, duty: 0.125, arp: true,
-  chords: [[50, true], [50, true], [51, false], [51, false], [46, false], [48, false], [50, true], [49, false]],
-  lead: [
-    'D5 D5 F5 . D5 D5 G#5 . A5 . G#5 . F5 . D5 .',
-    'C#5 . D5 . F5 . A5 . D6 . . . C6 . A5 .',
-    'D#5 D#5 G5 . D#5 D#5 A#5 . G5 . D#5 . D5 . D#5 .',
-    'F5 . G5 . A#5 . D6 . D#6 . D6 . A#5 . G5 .',
-    'A#4 . D5 . F5 . A#5 . A5 . F5 . D5 . A#4 .',
-    'C5 . E5 . G5 . C6 . A#5 . G5 . E5 . C5 .',
-    'D6 . A5 . F5 . D5 . F5 . A5 . D6 . F6 .',
-    'C#6 . A5 . E5 . C#5 . G5 . E5 . C#5 . A4 .',
-  ],
-  bass: 'RRRORRFRRRORRFRO',
-  drums: 'xhxsxhxsxhxsxsss',
-  drumsB: 'xxxsxxxsxxxsxsxs',
-  kick: 'deep',
+  bpm: 150, duty: 0.125, arp: true, arpOct: 1, arpVol: 0.12, leadVol: 0.4, kick: 'deep', echo: 0.15,
+  chords: [], lead: [], bass: 'R.R.....R.R.....', drums: HALF,
 };
-{ // 32 bars (~42 s): theme, a screaming answer, the theme an octave up, a relentless finish
-  const A = MEGA.lead, ch = MEGA.chords;
-  const B = phrase(ch, ['x.x.x.x.x.x.x.x.'], [[7, 6, 5, 4, 3, 2, 1, 0], [0, 1, 0, 3, 4, 3, 7, 4]], PHRYG, 24);
-  const C = phrase(ch, ['xxxxxxxxxxxxxxxx'], [[0, 4, 7, 4, 1, 4, 7, 9], [0, 3, 5, 7, 8, 7, 5, 3]], PHRYG);
-  MEGA.lead = [...A, ...B, ...up(A), ...C]; MEGA.chords = [...ch, ...ch, ...ch, ...ch];
+{
+  const D = 38, Eb = 39, Bb = 34, C = 36, A = 33, F = 41;
+  const intro: [number, boolean][] = [[D, true], [Eb, false], [D, true], [A, false]];
+  const drop: [number, boolean][] = [[D, true], [D, true], [Eb, false], [D, true], [Bb, false], [C, false], [D, true], [A, false]];
+  const brk: [number, boolean][] = [[Bb, false], [C, false], [F, false], [A, false]];
+  MEGA.chords = [...intro, ...drop, ...brk, ...drop];
+  const introLead = ['D5 . . . D#5 . . . D5 . . . A4 . . .', 'D#5 . . . G5 . . . A#5 . . . G5 . D#5 .', 'D5 . F5 . A5 . D6 . C6 . A5 . F5 . D5 .', 'C#5 . E5 . G5 . A5 . C#6 . E6 . G6 . A6 .'];
+  const stabs = ['D6 - - - - - - - D6 - D#6 - - - - -', '- - - - - - - - A5 . G#5 . G5 . F5 .', 'D#6 - - - - - - - D#6 - D6 - - - - -', '- - - - - - - - A5 . A#5 . C6 . D6 .'];
+  const melody = phrase(brk, ['xxx.x.xxx.x.xxx.', 'x.xxx.x.xxx.x.x.'], [[0, 2, 4, 7, 4, 2, 4, 9, 7, 4], [7, 6, 4, 2, 4, 2, 1, 0]], PHRYG, 24);
+  const counter = phrase(drop, ['x.x.xxx.x.x.xxx.', 'xxxxx.x.x.xxx.x.'], [[7, 8, 7, 4, 3, 4, 1, 0], [0, 1, 3, 4, 7, 4, 3, 1, 0, 1]], PHRYG, 24);
+  MEGA.lead = [...introLead, ...stabs, ...stabs, ...melody, ...up(counter, 0)];
+  const wA = ['D2 . . . . . . . D2 . . . D#2 . D2 .', 'D2 . . . D2 . D2 . - - D3 . . . A1 .', 'D#2 . . . . . . . D#2 . D#2 . G2 . D#2 .', 'D2 . . . . . . . A1 . . . C2 . C#2 .'];
+  const wB = ['A#1 . . . A#1 . . . A#1 . A#1 . D2 . A#1 .', 'C2 . . . . . . . C2 . C2 . D#2 . C2 .', 'D2 . D2 . D2 . D2 . D3 . . . D2 . . .', 'A1 . . . . . . . A1 . C#2 . E2 . G2 .'];
+  MEGA.wob = [null, null, null, null, ...wA, ...wB, null, null, null, null, ...wA, ...wB];
+  MEGA.wobRate = [4, 4, 4, 4, 2, 4, 1.333, 1, 2, 1.333, 1, 0.5, 4, 4, 4, 4, 1.333, 1, 2, 0.5, 1.333, 1, 0.5, 0.5];
+  const M1 = 'K.h.h.hkS.h.hKh.', M2 = 'K.hkh.h.S.hKhkS.', M3 = 'KkhkhKh.S.hKSkSk';
+  MEGA.drumBars = ['r' + ROLL[1].slice(1), ROLL[2], ROLL[3], ROLL[4], 'c' + M1.slice(1), M2, M1, M3, M1, M2, M3, FILL,
+    'K.h.K.h.K.h.K.h.', 'K.hhK.hhK.hhK.hh', 'r' + ROLL[3].slice(1), ROLL[4], 'c' + M2.slice(1), M3, M1, M3, M2, M3, M3, FILL];
+  MEGA.arpMask = '1111' + '00000000' + '1111' + '00000000';
+  MEGA.leadMask = '1111' + '11111111' + '1111' + '11111111';
+  MEGA.bassMask = '1111' + '00000000' + '1111' + '00000000';
 }
 
 /* ---------------------------------------------------------------- the environments */
@@ -230,7 +254,53 @@ export function createMusic() {
     g.gain.linearRampToValueAtTime(0, at + dur);
     o.connect(g).connect(out); o.start(at); o.stop(at + dur + 0.02);
   };
-  const hit = (out: AudioNode, at: number, kind: 'k' | 's' | 'h' | 'c') => {
+  // a 4-bit-ish crusher + overdrive for the growl
+  let crush: Float32Array | null = null;
+  const crushCurve = () => {
+    if (crush) return crush;
+    const n = 2048; crush = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, d = Math.tanh(x * 3.2); crush[i] = Math.round(d * 7) / 7; }
+    return crush;
+  };
+  /** the dubstep bass: a pulse-wave growl through a resonant low-pass whose cutoff wobbles in time, over a clean triangle sub */
+  const wobble = (out: AudioNode, at: number, dur: number, f: number, cycle: number) => {
+    const cx = c!;
+    const g = cx.createGain(), sub = cx.createGain(), lpf = cx.createBiquadFilter(), sh = cx.createWaveShaper();
+    lpf.type = 'lowpass'; lpf.Q.value = 11; sh.curve = crushCurve() as Float32Array<ArrayBuffer>;
+    const o1 = cx.createOscillator(), o2 = cx.createOscillator(), o3 = cx.createOscillator();
+    o1.setPeriodicWave(pulse(0.25)); o2.setPeriodicWave(pulse(0.5)); o3.type = 'triangle';
+    o1.frequency.value = f * 2; o2.frequency.value = f * 2 * 1.006; o3.frequency.value = f;
+    const lo = 140, hi = 2400 + Math.random() * 600;
+    lpf.frequency.setValueAtTime(lo, at);
+    for (let t = at; t < at + dur - 0.01; t += cycle) {
+      lpf.frequency.setValueAtTime(lo, t);
+      lpf.frequency.exponentialRampToValueAtTime(hi, t + cycle * 0.45);
+      lpf.frequency.exponentialRampToValueAtTime(lo, t + cycle * 0.98);
+    }
+    const v = 0.34;
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + 0.01); g.gain.setValueAtTime(v, at + dur - 0.03); g.gain.linearRampToValueAtTime(0, at + dur);
+    sub.gain.setValueAtTime(0, at); sub.gain.linearRampToValueAtTime(0.55, at + 0.01); sub.gain.setValueAtTime(0.55, at + dur - 0.03); sub.gain.linearRampToValueAtTime(0, at + dur);
+    o1.connect(lpf); o2.connect(lpf); lpf.connect(sh).connect(g).connect(out); o3.connect(sub).connect(out);
+    for (const o of [o1, o2, o3]) { o.start(at); o.stop(at + dur + 0.03); }
+  };
+  /** a bar-long noise riser: a high-pass sweeping up and getting louder */
+  const riser = (out: AudioNode, at: number, dur: number) => {
+    const src = c!.createBufferSource(); src.buffer = noise; src.loop = true;
+    const f = c!.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2;
+    f.frequency.setValueAtTime(400, at); f.frequency.exponentialRampToValueAtTime(9000, at + dur);
+    const g = c!.createGain(); g.gain.setValueAtTime(0.001, at); g.gain.exponentialRampToValueAtTime(0.4, at + dur * 0.95); g.gain.linearRampToValueAtTime(0, at + dur);
+    src.connect(f).connect(g).connect(out); src.start(at); src.stop(at + dur + 0.02);
+  };
+  const hit = (out: AudioNode, at: number, kind: 'k' | 's' | 'h' | 'c' | 'K' | 'S') => {
+    if (kind === 'K') { tone(out, at, 0.32, 160, 'triangle', 1.1, 0.2); tone(out, at, 0.02, 1200, 'square', 0.25, 0.5); return; }
+    if (kind === 'S') {
+      // the half-time snare: a body tone, a crack and a noisy tail
+      tone(out, at, 0.12, 230, 'triangle', 0.7, 0.55);
+      const src = c!.createBufferSource(); src.buffer = noise; const f = c!.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = 0.7;
+      const g = c!.createGain(); g.gain.setValueAtTime(0.75, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.32);
+      src.connect(f).connect(g).connect(out); src.start(at, Math.random() * 0.5); src.stop(at + 0.34);
+      return;
+    }
     if (kind === 'k') { if (kick === 'deep') tone(out, at, 0.28, 120, 'triangle', 1, 0.25); else if (kick === 'soft') tone(out, at, 0.1, 110, 'sine', 0.7, 0.45); else tone(out, at, 0.12, 150, 'triangle', 0.9, 0.3); return; }
     const src = c!.createBufferSource(); src.buffer = noise;
     const f = c!.createBiquadFilter();
@@ -245,25 +315,37 @@ export function createMusic() {
   const play = (s: Song, out: AudioNode, i: number, at: number) => {
     const sp = 60 / s.bpm / 4, bars = s.chords.length, bar = Math.floor(i / 16) % bars, st = i % 16;
     const [root, minor] = s.chords[bar];
+    const on = (mask: string | undefined) => !mask || mask[bar] !== '0';
     // lead: a note lasts until the next note or rest
     const toks = s.lead[bar].split(/\s+/), tok = toks[st], lw = s.wave ?? 'pulse';
-    if (tok && tok !== '.' && tok !== '-') {
+    if (on(s.leadMask) && tok && tok !== '.' && tok !== '-') {
       let len = 1; while (st + len < 16 && toks[st + len] === '.') len++;
       const n = midi(tok) + 12 * (s.leadOct ?? 0);
       // a triangle lead plays short and plucky (marimba); the others sustain
       if (n > 0) tone(fx ?? out, at, sp * (lw === 'triangle' ? Math.min(len, 2) : len) * 0.92, hz(n), lw === 'pulse' ? pulse(s.duty) : lw, s.leadVol ?? 0.5);
     }
+    // the wobble bass (chip dubstep)
+    const wl = s.wob?.[bar];
+    if (wl) {
+      const wt = wl.split(/\s+/), w = wt[st];
+      if (w && w !== '.' && w !== '-') {
+        let len = 1; while (st + len < 16 && wt[st + len] === '.') len++;
+        const n = midi(w); if (n > 0) wobble(out, at, sp * len, hz(n), sp * (s.wobRate?.[bar] ?? 2));
+      }
+    }
     // bass (triangle, two octaves down)
     const b = s.bass[st];
-    if (b && b !== '.') { const n = root - 12 + (b === 'O' ? 12 : b === 'F' ? 7 : 0); tone(out, at, sp * 0.9, hz(n), 'triangle', 0.75); }
+    if (on(s.bassMask) && b && b !== '.') { const n = root - 12 + (b === 'O' ? 12 : b === 'F' ? 7 : 0); tone(out, at, sp * 0.9, hz(n), 'triangle', 0.75); }
     // arpeggio: chord tones cycling in 16ths, quiet and thin
-    if (s.arp) { const tri = [0, minor ? 3 : 4, 7, 12], n = root + 12 * (s.arpOct ?? 1) + tri[st % 4]; tone(fx ?? out, at, sp * 0.7, hz(n), pulse(0.125), s.arpVol ?? 0.16); }
+    if (s.arp && on(s.arpMask)) { const tri = [0, minor ? 3 : 4, 7, 12], n = root + 12 * (s.arpOct ?? 1) + tri[st % 4]; tone(fx ?? out, at, sp * 0.7, hz(n), pulse(0.125), s.arpVol ?? 0.16); }
     // drums (every other 8-bar section plays the busier pattern)
-    const d = (s.drumsB && Math.floor(bar / 8) % 2 ? s.drumsB : s.drums)[st];
+    const d = (s.drumBars?.[bar] ?? (s.drumsB && Math.floor(bar / 8) % 2 ? s.drumsB : s.drums))[st];
     kick = s.kick ?? 'tight';
     if (d === 'x') { hit(out, at, 'k'); hit(out, at, 'h'); }
-    else if (d === 'k' || d === 's' || d === 'h') hit(out, at, d);
-    if (st === 0 && bar === 0) hit(out, at, 'c');
+    else if (d === 'c') { hit(out, at, 'c'); hit(out, at, 'K'); }
+    else if (d === 'r') riser(out, at, sp * 16);
+    else if (d === 'k' || d === 's' || d === 'h' || d === 'K' || d === 'S') hit(out, at, d);
+    if (st === 0 && bar === 0 && !s.drumBars) hit(out, at, 'c');
   };
 
   const tick = () => {
