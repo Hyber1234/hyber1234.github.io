@@ -247,3 +247,44 @@ export function playAbyss() {
 export const playComboUp = (tier: number) => play('comboUp', { rate: 1 + tier * 0.12, vary: 0 });
 /** a combo of 5+ runs out */
 export const playComboLost = () => play('comboLost', { vary: 0 });
+
+/* ---------- treasure chests ---------- */
+/** one music-box note: a triangle with a quick bright square sparkle on top */
+const chime = (f: number, at: number, dur: number, vol: number) => {
+  const out = gameOut(0);
+  if (!out) return;
+  const { c } = out;
+  for (const [type, mul, v] of [['triangle', 1, vol], ['square', 2, vol * 0.18]] as [OscillatorType, number, number][]) {
+    const o = c.createOscillator(); o.type = type; o.frequency.value = f * mul;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(v, at + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g).connect(out.out); o.start(at); o.stop(at + dur + 0.02);
+  }
+};
+const PENTA = [0, 2, 4, 7, 9];
+let chestStep = 0, chestNext = 0;
+/**
+ * Standing in a chest: a music box winding up. Twinkling notes climb a major pentatonic scale,
+ * faster and higher as the hold fills (`p` 0…1). Call every frame while inside; `p` 0 restarts it.
+ */
+export function playChestCharge(p: number) {
+  const out = gameOut(0);
+  if (!out) return;
+  const now = out.c.currentTime;
+  if (p <= 0.02) { chestStep = 0; chestNext = 0; }
+  if (now < chestNext) return;
+  chestNext = now + 0.15 - 0.1 * p;
+  const deg = chestStep++, f = 523.25 * 2 ** ((PENTA[deg % 5] + 12 * Math.floor(deg / 5)) / 12);
+  chime(Math.min(f, 2800), now + 0.005, 0.22, 0.05 + 0.03 * p);
+  gameOut(0.2);
+}
+/** the chest opens: a cascade of coins and a cheerful little fanfare */
+export function playChestOpen() {
+  const out = gameOut(0);
+  if (!out) return;
+  const t = out.c.currentTime + 0.01;
+  for (let k = 0; k < 9; k++) play('pickup', { rate: 1.6 + Math.random() * 0.8, delay: k * 0.045, vary: 0.05, vol: 0.9 });
+  const fan = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+  fan.forEach((f, i) => chime(f, t + 0.12 + i * 0.07, 0.35, 0.09));
+  chime(1046.5, t + 0.5, 0.7, 0.08); chime(1318.5, t + 0.5, 0.7, 0.06); chime(1567.98, t + 0.5, 0.7, 0.05);
+  gameOut(1.2);
+}

@@ -24,7 +24,7 @@ import {
   playBossSpawn, playBossDown, playBossHit, playLifeLost, playLifeGain,
   playPowerSpawn, playPowerFail, playAlarm, playGameOver,
   playShoot, playZap, playPickup, playLevelUp, playPick, playCardHover,
-  playPortalOpen, playPortalEnter, playVictory, playChallengeFail, playJump, playPortalCrack, playStep, playEvilLaugh, playAbyss, playComboUp, playComboLost,
+  playPortalOpen, playPortalEnter, playVictory, playChallengeFail, playJump, playPortalCrack, playStep, playEvilLaugh, playAbyss, playComboUp, playComboLost, playChestCharge, playChestOpen,
 } from './game/sfx8';
 import { getKnobs } from './perf';
 import { createMusic } from './game/music';
@@ -1579,7 +1579,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const i = chests.indexOf(c);
     if (i >= 0) chests.splice(i, 1);
     burst(c.x, c.y, 90, GOLD, 40);
-    playChargeFull();
+    playChestOpen();
     itemQueue.push(rollItem(stats.itemLuck, c.boss ? 'rare' : 'common'));
     picks.push('item');
     if (c.boss || Math.random() < RULES.CHEST_UPGRADE_CHANCE) picks.push('chest');
@@ -1594,8 +1594,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       // stand inside the circle for a full second; stepping out resets it
       const inside = !choosing && Math.hypot(anchorX - c.x, anchorY - c.y) <= RULES.CHEST_R;
       if (inside) {
-        if (c.hold === 0) playCardHover();
         c.hold += dt;
+        playChestCharge(Math.min(1, c.hold / RULES.CHEST_HOLD)); // a music box winding up
         if (c.hold >= RULES.CHEST_HOLD) openChest(c);
       } else c.hold = 0;
     }
