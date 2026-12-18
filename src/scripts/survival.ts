@@ -3073,10 +3073,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       case 'sweep': {
         // beams that come in from off screen and travel across the whole length of it
         // a beam that slides across part of the screen; the strip it will sweep is shaded first
-        const n = Math.min(4, 1 + Math.floor(T / 50)), dur = Math.max(1.6, 2.4 - T * 0.004), warn = 1.1;
+        const n = Math.min(6, 2 + Math.floor(T / 40)), dur = Math.max(0.9, 1.3 - T * 0.002), warn = 1.0;
         for (let k = 0; k < n; k++) later(k * 650, () => {
-          const vertical = Math.random() < 0.6, fwd = Math.random() < 0.5 ? 1 : -1, t0 = gt;
-          const full = vertical ? width : height, span = full * (0.28 + Math.random() * 0.17);
+          // half are upright beams sliding sideways, half lie flat and slide up or down; each covers 10 % of the screen
+          const vertical = Math.random() < 0.5, fwd = Math.random() < 0.5 ? 1 : -1, t0 = gt;
+          const full = vertical ? width : height, span = full * 0.1;
           const from = fwd > 0 ? Math.random() * (full - span) : span + Math.random() * (full - span);
           const pos = () => { const u = clamp(((gt - t0) / 1000 - warn) / dur, 0, 1); const v = from + fwd * span * u; return vertical ? { x: v, y: -40 } : { x: -40, y: v }; };
           const lo = Math.min(from, from + fwd * span);
