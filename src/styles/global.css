@@ -2044,3 +2044,6 @@ html.survival-open.combo-on .cursor__dot { background: var(--combo-c, #fff); box
 /* the combo counter sits above the synergy list: while it shows, the list moves down under it */
 .survival__syns { transition: top 0.25s ease; }
 html.combo-on .survival__syns { top: calc(max(14px, env(safe-area-inset-top)) + 128px); }
+/* environments (biomes.ts): the current one, and the next one being revealed by a wave */
+.survival__biome { position: absolute; inset: 0; pointer-events: none; opacity: 0; background-size: 100% 100%; image-rendering: pixelated; }
+.survival[data-biome] { background-image: none; }

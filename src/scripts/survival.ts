@@ -29,6 +29,7 @@ import {
 import { getKnobs } from './perf';
 import { createMusic } from './game/music';
 import { pixelize } from './game/pixelize';
+import { biomeFor, paintBiome, BIOME_COLOR, BIOME_NAME, type Biome } from './game/biomes';
 import { createSnake, createSpider, type Mega } from './game/megabosses';
 import { setCursorResist } from './cursor';
 import { gameRecord, personalBest } from './record';
@@ -207,6 +208,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   let logos: Logo[] = [];
   const byBody = new Map<number, Logo>();
   let boss: Boss | null = null;
+  let elites: Logo[] = [];
+  /** a shield that drifts down from the top now and then: catch it for 10 s of immunity to every shot and beam */
+  let shieldDrop: { x: number; y: number; born: number } | null = null, nextShieldAt = 0, bulletImmuneUntil = 0;
   // megabosses: which kind came last (never twice in a row), a forced kind (dev), dying ones still animating
   let lastMega: BossKind | null = null, forceMega: BossKind | null = null, megaFx: Mega[] = [];
   /** everything of the boss that can be hit: the logo, or a megaboss's parts */
@@ -541,6 +545,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     logos.splice(i, 1);
     removeLogo(l);
     if (l === turret) turret = null;
+    if (elites.includes(l)) elites = elites.filter((e) => e !== l);
     shatter(l.body.position.x, l.body.position.y, l.base, l.body.velocity);
     if (!scored) return;
     kills++;
@@ -1341,6 +1346,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     xp += n * stats.xpMul;
     if (abyss) return;
     while (xp >= xpNeed(plvl)) { xp -= xpNeed(plvl); plvl++; picks.push('level'); }
+    checkBiome();
     if (plvl >= RULES.ABYSS_LEVEL) { startAbyss(); return; }
     if (plvl >= RULES.LATE_LEVEL && !lateAnnounced) {
       lateAnnounced = true;
@@ -1819,6 +1825,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       arsenal.draw(g);
       hostile.draw(g, gt / 1000);
       drawBoons(g);
+      drawShieldDrop(g);
+      drawBiomeWave(g);
       // megabosses (and the spider's walls) render above everything else
       for (const m of megaFx) { m.drawUnder(g, gt / 1000); m.draw(g, gt / 1000); }
       if (boss?.mega) { boss.mega.drawUnder(g, gt / 1000); boss.mega.draw(g, gt / 1000); }
@@ -1968,6 +1976,89 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (lives <= 0) gameOver();
   };
 
+  const stepShieldDrop = (dt: number) => {
+    if (!nextShieldAt) nextShieldAt = gt + 40000 + Math.random() * 20000;
+    if (!shieldDrop && gt >= nextShieldAt && !choosing && !boonOpen) shieldDrop = { x: 120 + Math.random() * (width - 240), y: -40, born: gt };
+    const d = shieldDrop;
+    if (!d) return;
+    d.y += (dt / 1000) * 80 * sizeScale();
+    const x = d.x + Math.sin((gt - d.born) / 700) * 40;
+    if (Math.hypot(anchorX - x, anchorY - d.y) < 38 * sizeScale()) {
+      shieldDrop = null; nextShieldAt = gt + 55000 + Math.random() * 30000;
+      bulletImmuneUntil = gt + 10000;
+      playLifeGain(); flash('is-heal'); toast('SHIELD · IMMUNE TO SHOTS FOR 10s', 'is-good');
+      rings.push({ x: anchorX, y: anchorY, age: 0, radius: 70, color: [80, 236, 255], dur: 0.5, flash: 30, width: 3, top: true });
+    } else if (d.y > height + 50) { shieldDrop = null; nextShieldAt = gt + 40000 + Math.random() * 25000; }
+  };
+  const drawShieldDrop = (g: CanvasRenderingContext2D) => {
+    const P = Math.max(3, Math.round(4 * sizeScale()));
+    if (shieldDrop) {
+      const d = shieldDrop, x = d.x + Math.sin((gt - d.born) / 700) * 40, y = d.y, rows = PIXEL_SHIELD;
+      const pulse = 0.5 + 0.5 * Math.sin(gt / 160);
+      g.fillStyle = `rgba(80,236,255,${(0.12 + 0.12 * pulse).toFixed(3)})`; g.beginPath(); g.arc(x, y, P * 9, 0, Math.PI * 2); g.fill();
+      // a little trail of light above it
+      g.fillStyle = 'rgba(80,236,255,0.35)'; for (let k = 1; k < 6; k++) g.fillRect(Math.round(x - P / 2 + Math.sin((gt - d.born - k * 120) / 700) * 40 - Math.sin((gt - d.born) / 700) * 40), Math.round(y - P * 6 - k * P * 2), P, P);
+      rows.forEach((row, ry) => [...row].forEach((ch, rx) => { if (ch !== 'X') return; g.fillStyle = (rx + ry) % 5 === 0 ? '#ffffff' : '#50ecff'; g.fillRect(Math.round(x + (rx - row.length / 2) * P), Math.round(y + (ry - rows.length / 2) * P), P, P); }));
+    }
+    if (gt < bulletImmuneUntil) {
+      const left = (bulletImmuneUntil - gt) / 10000, blink = left < 0.2 && Math.floor(gt / 120) % 2;
+      g.strokeStyle = blink ? 'rgba(80,236,255,0.25)' : 'rgba(80,236,255,0.85)'; g.lineWidth = 4;
+      g.beginPath(); g.arc(anchorX, anchorY, 30, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.beginPath(); g.arc(anchorX, anchorY, 38, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); g.stroke();
+    }
+  };
+  /* ---------- environments: level 25 jungle, 50 ice, 75 molten (a wave from the cursor reveals each) ---------- */
+  let biome: Biome | null = null, biomeWave: { kind: Biome; x: number; y: number; at: number } | null = null, nextErupt = 0;
+  const biomeEls = () => [...root.querySelectorAll<HTMLElement>('.survival__biome')];
+  const checkBiome = () => {
+    const want = biomeFor(plvl);
+    if (!want || want === biome || biomeWave?.kind === want) return;
+    const [, reveal] = biomeEls();
+    if (!reveal) return;
+    reveal.style.backgroundImage = `url(${paintBiome(want, width, height)})`;
+    reveal.style.clipPath = `circle(0px at ${anchorX}px ${anchorY}px)`;
+    reveal.style.opacity = '1';
+    biomeWave = { kind: want, x: anchorX, y: anchorY, at: gt };
+    playPortalOpen(); toast(`LEVEL ${plvl < 50 ? 25 : plvl < 75 ? 50 : 75} · ${BIOME_NAME[want]}`, 'is-frenzy');
+  };
+  const stepBiome = (dt: number) => {
+    const w = biomeWave;
+    if (w) {
+      const r = ((gt - w.at) / 1000) * 1300 * sizeScale(), far = Math.hypot(Math.max(w.x, width - w.x), Math.max(w.y, height - w.y));
+      const [base, reveal] = biomeEls();
+      if (r >= far) {
+        base.style.backgroundImage = reveal.style.backgroundImage; base.style.opacity = '1';
+        reveal.style.opacity = '0'; reveal.style.clipPath = '';
+        biome = w.kind; biomeWave = null; root.dataset.biome = biome;
+      } else reveal.style.clipPath = `circle(${Math.round(r / 4) * 4}px at ${w.x}px ${w.y}px)`;
+    }
+    // the molten depths erupt: warned like a bomb, then it bursts
+    if (biome === 'hell' && !abyss && !boss?.mega) {
+      if (!nextErupt) nextErupt = gt + 5000;
+      if (gt >= nextErupt) {
+        nextErupt = gt + 5000 + Math.random() * 4000;
+        const n = 1 + Math.floor(Math.random() * 2);
+        for (let k = 0; k < n; k++) {
+          const near = k === 0 && Math.random() < 0.5;
+          const x = near ? clamp(anchorX + (Math.random() - 0.5) * 240, 60, width - 60) : 60 + Math.random() * (width - 120);
+          const y = near ? clamp(anchorY + (Math.random() - 0.5) * 240, 90, height - 60) : 90 + Math.random() * (height - 150);
+          hostile.bomb(x, y, 80 * sizeScale(), 1.2 + k * 0.15);
+        }
+      }
+    }
+    void dt;
+  };
+  const drawBiomeWave = (g: CanvasRenderingContext2D) => {
+    const w = biomeWave;
+    if (!w) return;
+    const r = ((gt - w.at) / 1000) * 1300 * sizeScale(), c = BIOME_COLOR[w.kind];
+    g.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},0.9)`; g.lineWidth = 8; g.beginPath(); g.arc(w.x, w.y, r, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},0.35)`; g.lineWidth = 16; g.beginPath(); g.arc(w.x, w.y, Math.max(0, r - 20), 0, Math.PI * 2); g.stroke();
+  };
+  const resetBiome = () => {
+    biome = null; biomeWave = null; nextErupt = 0; delete root.dataset.biome;
+    for (const e of biomeEls()) { e.style.backgroundImage = ''; e.style.opacity = '0'; e.style.clipPath = ''; }
+  };
   /** megaboss controllers: step, keep the core and the hittable parts where they are drawn, push the cursor */
   let stubSeq = 0;
   const stepMega = (dt: number) => {
@@ -2607,7 +2698,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (plvl >= RULES.EYE_LEVEL) {
       if (!nextEyelingAt) nextEyelingAt = gt + 6000;
       if (gt >= nextEyelingAt && !boss) { // no new eye turrets during any boss encounter
-        spawnEyeling();
+        // past level 50 some arrive already grown: elite turrets that stand alone (at most two)
+        if (plvl >= 50 && elites.length < 2 && Math.random() < 0.35) spawnElite(); else spawnEyeling();
         nextEyelingAt = gt + Math.max(8000, 24000 - 300 * L1()) * (0.8 + Math.random() * 0.4) * (boss ? 1.6 : 1);
       }
     }
@@ -2632,10 +2724,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       eyelings.splice(i, 1);
       if (host) mergeInto(host); else if (!turret) createTurret(e.x, e.y);
     }
-    // the turret
-    const l = turret;
-    if (!l || !l.tur) return;
-    const t = l.tur, { x, y } = l.body.position;
+    // the merging turret, plus any elite turrets (level 50+: born already grown, they never merge)
+    for (const L of [turret, ...elites]) if (L && L.tur) stepOneTurret(L, s);
+  };
+  const stepOneTurret = (l: Logo, s: number) => {
+    const t = l.tur!, { x, y } = l.body.position;
     t.clock += s;
     t.flash = Math.max(0, t.flash - s);
     if (t.dying) {
@@ -2675,6 +2768,23 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       t.spawnAt = gt + 6000;
       if (orbiterCount() < RULES.ORBITERS_MAX) { const a = Math.random() * Math.PI * 2; spawnOrbiter(x, y, Math.cos(a) * 5, Math.sin(a) * 5); rings.push({ x, y, age: 0, radius: 40, color: H_VIOLET, dur: 0.35, flash: 0, width: 3, top: true }); }
     }
+  };
+  /** level 50+: an elite turret appears already grown (×3, ×5 or the ×10 spawner); it stands alone */
+  const spawnElite = () => {
+    const roll = Math.random(), tier: Tier = roll < 0.5 ? 3 : roll < 0.85 ? 5 : 10, count = tier;
+    const c = CELL(), D = c * TIER[tier].cells;
+    let px = width / 2, py = height / 2;
+    for (let k = 0; k < 20; k++) {
+      px = D + Math.random() * (width - 2 * D); py = D + 80 + Math.random() * (height - 2 * D - 80);
+      if (Math.hypot(px - anchorX, py - anchorY) > 300 && (!turret || Math.hypot(px - turret.body.position.x, py - turret.body.position.y) > D * 2)) break;
+    }
+    const l = bareLogo(D, px, py);
+    Body.setStatic(l.body, true); Body.setAngle(l.body, 0);
+    const hp = EYE_HP() * count;
+    l.tur = { count, hp, max: hp, tier, paint: createTurretPainter(tier), opened: gt, atkAt: gt + 1800, laserAt: gt + 3500, spawnAt: gt + 5000, volleys: 0, nextVolley: 0, flash: 0, charge: 0, dying: 0, released: false, clock: 0 };
+    elites.push(l);
+    burst(px, py, D, RED, 30); shake(); playBossSpawn();
+    toast(tier === 10 ? 'AN ELDER EYE OPENS · IT BREEDS' : `AN ELITE EYE OPENS · ×${count}`, 'is-boss');
   };
   const stepOrbiters = (dt: number) => {
     const s = dt / 1000;
@@ -3452,7 +3562,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       stepTurrets(dt);
       stepOrbiters(dt);
       stepAbyss(dt);
-      if (hostile.step(dt / 1000, anchorX, anchorY, 5)) hurt(abyss ? 'THE ABYSS' : boss ? 'BOSS ATTACK' : 'EYE ATTACK');
+      stepShieldDrop(dt);
+      stepBiome(dt);
+      if (gt < bulletImmuneUntil) { hostile.step(dt / 1000, anchorX, anchorY, 5); hostile.clearNear(anchorX, anchorY, 34); }
+      else if (hostile.step(dt / 1000, anchorX, anchorY, 5)) hurt(abyss ? 'THE ABYSS' : boss ? 'BOSS ATTACK' : 'EYE ATTACK');
       if (import.meta.env.DEV) { prof.engine += t1 - t0; prof.weapons += performance.now() - t1; prof.frames++; }
       applyDamage();
       stepGolden();
@@ -3531,7 +3644,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     levels = {}; plvl = 1; xp = 0; picks = []; rerollsUsed = 0; cards = [];
     inv = []; itemQueue = []; synKnown = {}; recent.clear(); ultDrought = 0;
     hurtUntil = 0; lateAnnounced = false; nextEyeAt = 0; bossAtk = { at: 0, n: 0 };
-    turret = null; eyelings = []; nextEyelingAt = 0;
+    resetBiome();
+    turret = null; elites = []; eyelings = []; nextEyelingAt = 0; shieldDrop = null; nextShieldAt = 0; bulletImmuneUntil = 0;
     combo = 0; comboUntil = 0; comboShown = -1; comboTierShown = -1; document.documentElement.classList.remove('combo-on', 'combo-rainbow'); reaperCount = 0; regenAt = 0; speedPx = 0; lastSpX = lastSpY = -1; shocks = []; poisonTick = 0;
     chests = []; nextChestAt = RULES.CHEST_FIRST; inPUWas = false; root.classList.remove('is-disarmed');
     shieldReadyAt = 0; secondWindUsed = false; bangReadyAt = 0; nextWardenAt = 0;
@@ -3717,6 +3831,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     root.setAttribute('aria-label', 'Logo survival');
     const heart = pixelIcon(PIXEL_HEART, 21);
     root.innerHTML = `
+      <div class="survival__biome" aria-hidden="true"></div><div class="survival__biome is-reveal" aria-hidden="true"></div>
       <div class="survival__cam"><div class="survival__stage">
         <canvas class="survival__fx survival__fx--low" aria-hidden="true"></canvas>
         <div class="survival__lens" data-l="0" hidden aria-hidden="true"></div><div class="survival__lens" data-l="1" hidden aria-hidden="true"></div><div class="survival__lens" data-l="2" hidden aria-hidden="true"></div>
@@ -4071,7 +4186,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       nextEyeling: (ms: number) => { nextEyelingAt = gt + ms; },
       hurtTurret: (n: number) => { if (turret) hitHP(turret, n); },
       hurtEyes: (n: number) => { for (const l of logos.slice()) if (l.eye) hitHP(l, n); },
-      setLevel: (n: number) => { plvl = n; xp = 0; refreshStats(); if (n >= RULES.ABYSS_LEVEL) startAbyss(); },
+      setLevel: (n: number) => { plvl = n; xp = 0; refreshStats(); checkBiome(); if (n >= RULES.ABYSS_LEVEL) startAbyss(); },
       eye: (k: 'watcher' | 'seer' = 'seer') => spawnEye(k),
       eyes: () => logos.filter((l) => l.eye).map((l) => ({ kind: l.eye!.kind, hp: Math.round(l.eye!.hp), max: l.eye!.max, w: Math.round(l.w), ...toView(l.body.position.x, l.body.position.y) })),
       shields: () => logos.filter((l) => l.shMax > 0).map((l) => +(l.sh / l.shMax).toFixed(2)),
