@@ -549,13 +549,14 @@ export function playNuke() {
 }
 
 /**
- * Electric guitar for the About skill tags: every hover plays the next note of an E minor
- * pentatonic riff as a power chord (root + fifth + octave), climbing, then starting over.
+ * Electric guitar for the About skill tags: every hover plays the next note of a short original
+ * hard-rock riff as a power chord (root + fifth + octave), then loops.
  * The strings are Karplus-Strong plucks rendered into a buffer (exact pitch, a real string's
  * decay), then an overdrive and a speaker-cabinet low-pass make it electric. Kept quiet.
  */
-const RIFF = [0, 3, 5, 7, 10, 12, 15, 17]; // semitones above E3: E G A B D E G A
-const GTR_VOL = 0.09;
+// an original hard-rock riff in E minor, one note per hover, looping (semitones above E3)
+const RIFF = [0, 0, 12, 10, 7, 5, 7, 3, 0, 5, 7, 10];
+const GTR_VOL = 0.17;
 let blipStep = 0;
 const strings = new Map<number, AudioBuffer>();
 let drive: Float32Array | null = null;
@@ -591,12 +592,12 @@ export function playBlip() {
   // overdrive: soft-clipped, a bit asymmetric (warm, like a tube amp)
   if (!drive) { drive = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = (i / 1023) * 2 - 1; drive[i] = Math.tanh(x * 6 + 0.15) - Math.tanh(0.15); } }
   const sh = c.createWaveShaper(); sh.curve = drive as Float32Array<ArrayBuffer>; sh.oversample = '4x';
-  const pre = c.createGain(); pre.gain.value = 2.2;
+  const pre = c.createGain(); pre.gain.value = 3.2;
   const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 90;
-  const mid = c.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 900; mid.Q.value = 0.8; mid.gain.value = 4;
-  const cab = c.createBiquadFilter(); cab.type = 'lowpass'; cab.frequency.value = 3400; cab.Q.value = 0.9;
+  const mid = c.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 900; mid.Q.value = 0.8; mid.gain.value = 6;
+  const cab = c.createBiquadFilter(); cab.type = 'lowpass'; cab.frequency.value = 4200; cab.Q.value = 0.9;
   const g = c.createGain();
-  g.gain.setValueAtTime(GTR_VOL, t); g.gain.setValueAtTime(GTR_VOL, t + 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.35);
+  g.gain.setValueAtTime(GTR_VOL, t); g.gain.setValueAtTime(GTR_VOL, t + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.38);
   src.connect(pre).connect(sh).connect(hp).connect(mid).connect(cab).connect(g).connect(master);
   src.start(t); src.stop(t + 1.4);
 }
