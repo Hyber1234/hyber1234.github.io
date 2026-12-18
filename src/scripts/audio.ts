@@ -554,8 +554,9 @@ export function playNuke() {
  * The strings are Karplus-Strong plucks rendered into a buffer (exact pitch, a real string's
  * decay), then an overdrive and a speaker-cabinet low-pass make it electric. Kept quiet.
  */
-// an original hard-rock riff in E minor, one note per hover, looping (semitones above E3)
-const RIFF = [0, 0, 12, 10, 7, 5, 7, 3, 0, 5, 7, 10];
+// an original disco-rock riff in E minor (octave bounces, a climb, a turnaround), one note per
+// hover, looping (semitones above E3)
+const RIFF = [0, 12, 10, 12, 3, 5, 7, 10, 12, 15, 14, 12, 7, 10, 5, 3];
 const GTR_VOL = 0.17;
 let blipStep = 0;
 const strings = new Map<number, AudioBuffer>();
