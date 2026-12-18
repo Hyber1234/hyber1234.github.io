@@ -976,7 +976,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const b = boss;
     if (!b) return;
     boss = null; // free first: no second resolution from the same event
-    if (!over) music.play('main');
+    if (!over) music.play(baseSong());
     // everything it was still preparing dies with it: queued attacks, laser telegraphs, beams, bombs
     cancelLater(b); hostile.cancel(b); bossAtk = { at: 0, n: bossAtk.n };
     el.boss.hidden = true;
@@ -2012,6 +2012,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   /* ---------- environments: level 25 jungle, 50 ice, 75 molten (a wave from the cursor reveals each) ---------- */
   let biome: Biome | null = null, biomeWave: { kind: Biome; x: number; y: number; at: number } | null = null, nextErupt = 0;
   const biomeEls = () => [...root.querySelectorAll<HTMLElement>('.survival__biome')];
+  /** the song for normal play: the environment's theme, or the chill one before level 25 */
+  const baseSong = () => biome ?? 'main';
   const checkBiome = () => {
     const want = biomeFor(plvl);
     if (!want || want === biome || biomeWave?.kind === want) return;
@@ -2032,6 +2034,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         base.style.backgroundImage = reveal.style.backgroundImage; base.style.opacity = '1';
         reveal.style.opacity = '0'; reveal.style.clipPath = '';
         biome = w.kind; biomeWave = null; root.dataset.biome = biome;
+        if (!boss && !abyss) music.play(biome); // the environment brings its own music
       } else reveal.style.clipPath = `circle(${Math.round(r / 4) * 4}px at ${w.x}px ${w.y}px)`;
     }
     // the molten depths erupt: warned like a bomb, then it bursts
@@ -2999,7 +3002,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     root.classList.add('is-abyss');
     el.abyss.hidden = false;
     el.toasts.textContent = ''; // no "click to explode" here
-    playAbyss(); shake(); music.play('mega');
+    playAbyss(); shake(); music.play('abyss');
     banner('LEVEL 100', 'THE ABYSS', 'is-mega');
     window.setTimeout(() => { if (abyss && running) toast('NO WEAPONS · SURVIVE', 'is-bad'); }, 1600);
   };
@@ -3659,7 +3662,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     runToken = gameRecord.startRun(); // ask the record server for a one-time run ticket
     bossCount = 0; nextBossAt = bossThreshold(1); checkIndex = 1; nextSpawn = 1200; zoom = 1; applyZoom(); root.classList.remove('is-trapped');
     over = false; paused = false; running = true;
-    music.play('main'); music.duck(1);
+    music.play(baseSong()); music.duck(1);
     for (const k in hudCache) delete hudCache[k];
     el.boss.hidden = true;
     el.overflow.hidden = true;
@@ -4078,7 +4081,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     showMute(isGameMuted());
     onGameMuteChange(showMute);
     // muting stops the music; unmuting mid-run picks the right song up again
-    onGameMuteChange((m) => { if (m) music.stop(0.2); else if (open && running && !over) { music.play(boss ? (boss.super ? 'mega' : 'boss') : 'main'); } });
+    onGameMuteChange((m) => { if (m) music.stop(0.2); else if (open && running && !over) { music.play(boss ? (boss.super ? 'mega' : 'boss') : baseSong()); } });
     // any menu over the game (level-up cards, items, portal powers, pause, a challenge's intro) muffles the music
     setInterval(() => { if (open && running) music.muffle(!over && (paused || choosing || boonOpen || (!!pmode && pmode.phase === 'intro'))); }, 120);
     muteBtn.addEventListener('click', () => setGameMuted(!isGameMuted()));

@@ -731,11 +731,13 @@ export function createArsenal(host: Host) {
       const dx = a0.x - o.x, dy = a0.y - o.y, d = Math.hypot(dx, dy) || 1;
       if (d < 16) { host.collectXP(o.n + s.xpBonus); host.sound.pickup(); orbs.splice(i, 1); continue; }
       // Event Horizon swallows XP too: orbs near the black hole are pulled in to you
-      if (s.horizon && horizonX >= 0 && !o.pull && dist2(o.x, o.y, horizonX, horizonY) < (s.horizon.r * 3.2) ** 2) o.pull = true;
+      // with the Event Horizon the pull reaches much further (grows with its level) and is far stronger
+      const hz = !!s.horizon && horizonX >= 0;
+      if (hz && !o.pull && dist2(o.x, o.y, horizonX, horizonY) < (s.horizon!.r * (6 + 1.2 * s.horizon!.lv)) ** 2) o.pull = true;
       if (s.gravity || o.pull || d < mr) {
-        const pull = (s.gravity || o.pull ? 1400 : 1900) * dt;
+        const pull = (hz && o.pull ? 3600 : s.gravity || o.pull ? 1400 : 1900) * dt;
         o.vx += (dx / d) * pull; o.vy += (dy / d) * pull;
-        const sp = Math.hypot(o.vx, o.vy), max = s.gravity ? 1300 : 900;
+        const sp = Math.hypot(o.vx, o.vy), max = hz && o.pull ? 1800 : s.gravity ? 1300 : 900;
         if (sp > max) { o.vx = (o.vx / sp) * max; o.vy = (o.vy / sp) * max; }
       } else { o.vx *= Math.pow(0.02, dt); o.vy *= Math.pow(0.02, dt); }
       o.x += o.vx * dt; o.y += o.vy * dt;
