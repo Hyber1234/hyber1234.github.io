@@ -24,7 +24,7 @@ import {
   playBossSpawn, playBossDown, playBossHit, playLifeLost, playLifeGain,
   playPowerSpawn, playPowerFail, playAlarm, playGameOver,
   playShoot, playZap, playPickup, playLevelUp, playPick, playCardHover,
-  playPortalOpen, playPortalEnter, playVictory, playChallengeFail, playJump, playPortalCrack, playStep, playEvilLaugh, playAbyss, playComboUp, playComboLost, playChestCharge, playChestOpen,
+  playPortalOpen, playPortalEnter, playVictory, playChallengeFail, playJump, playPortalCrack, playStep, playEvilLaugh, playAbyss, playComboUp, playComboLost, playChestCharge, playChestOpen, playEnemyShot, playLaserWarn,
 } from './game/sfx8';
 import { getKnobs } from './perf';
 import { createMusic } from './game/music';
@@ -176,6 +176,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     orb: OrbState | null;
     /** a megaboss's hittable part (snake segment, spider eye): not a physics body, hits go to the boss */
     stub?: boolean;
+    /** a zone enemy (jungle / ice / volcano): its own health pool, moved by hand, drawn on the canvas */
+    zf?: ZF | null;
   };
   type TurretState = {
     count: number; hp: number; max: number; tier: Tier; paint: ReturnType<typeof createTurretPainter>;
@@ -461,6 +463,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   // new logos drift in from just inside a random edge, heading into the arena
   const spawnOne = () => {
     if (logos.length >= RULES.HARD_CAP) return;
+    if (biome && !abyss && Math.random() < zoneShare() && spawnZoneFoe()) return;
     const base = randomBase();
     const m = base;
     const side = Math.floor(Math.random() * 4);
@@ -513,6 +516,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const applyDamage = () => {
     for (const [l, amount] of pending) {
       if (!byBody.has(l.body.id)) continue;
+      if (l.zf) { zoneDamage(l, amount / HP); continue; }
       if (l.tur) {
         // turrets never shrink: their eyelids close as health drops
         const t = l.tur;
@@ -578,7 +582,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // tougher logos are worth more, so levelling keeps pace with the difficulty
     // (fractional: the XP curve is steep, so each kill's worth grows gently with the level)
     const worth = 0.6 + 0.3 * toughNow();
-    if (dropsXP) arsenal.dropXP(l.body.position.x, l.body.position.y, l.tur ? (3 + 2 * l.tur.count) * worth : l.orb ? worth : l.warden ? 20 * worth : special ? 5 * worth : worth);
+    if (dropsXP) arsenal.dropXP(l.body.position.x, l.body.position.y, l.zf ? (l.zf.kind === 'golem' ? 12 : 4) * worth : l.tur ? (3 + 2 * l.tur.count) * worth : l.orb ? worth : l.warden ? 20 * worth : special ? 5 * worth : worth);
     if (goldKill) goldNuke(l.body.position.x, l.body.position.y);
     if (l.green) {
       // green booster: an instant half level of XP
@@ -607,6 +611,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       toast(l.eye.kind === 'watcher' ? 'WATCHER DOWN · CHEST!' : 'SEER DOWN · CHEST!', 'is-good');
     }
 
+    if (l.zf) zoneDied(l);
     if (l.minion && boss?.super && minionsLeft() === 0) {
       playBossHit();
       toast('SHIELD DOWN', 'is-good');
@@ -1257,6 +1262,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     anchor: () => ({ x: anchorX, y: anchorY }),
     size: () => ({ w: width, h: height }),
     hit: (t, dmg, o) => {
+      if (shellBlocks(t as Logo, o.x, o.y)) return; // a Glacier Shell's front
       hitHP(t as Logo, dmg, o.dirx, o.diry, o.push);
       if (o.crit) debris(o.x, o.y, 4, GOLD, 1, 3, true);
     },
@@ -1292,6 +1298,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       const L = t as Logo;
       if (L.boss && boss) return clamp(boss.hp / boss.max, 0, 1);
       if (L.tur) return clamp(L.tur.hp / L.tur.max, 0, 1);
+      if (L.zf) return clamp(L.zf.hp / L.zf.max, 0, 1);
       if (L.orb) return clamp(L.orb.hp / L.orb.max, 0, 1);
       if (L.eye) return clamp(L.eye.hp / L.eye.max, 0, 1);
       return clamp((L.hp - DEATH_SIZE) / (1 - DEATH_SIZE), 0, 1);
@@ -1936,6 +1943,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (running) {
       drawWarden(g);
       drawShields(g);
+      drawZone(g);
       drawEyes(g);
       drawTurrets(g);
       arsenal.draw(g);
@@ -3088,6 +3096,351 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       g.restore();
     }
   };
+  /* ======================================================= zone enemies (jungle 25 · ice 50 · volcano 75) */
+  type ZKind = 'snapper' | 'spore' | 'glider' | 'shell' | 'roller' | 'hanger' | 'slug' | 'phoenix' | 'golem';
+  type ZF = {
+    kind: ZKind; hp: number; max: number; flash: number; clock: number; st: number; at: number;
+    x: number; y: number; vx: number; vy: number; tx: number; ty: number; R: number; dir: number;
+    reborn: boolean; drops: number[]; trail: { x: number; y: number; t: number }[];
+  };
+  const Z_NAMES: Record<ZKind, string> = { snapper: 'VINE SNAPPER', spore: 'SPORE POD', glider: 'LEAF GLIDER', shell: 'GLACIER SHELL', roller: 'AVALANCHE ROLLER', hanger: 'ICICLE HANGER', slug: 'MAGMA SLUG', phoenix: 'CINDER PHOENIX', golem: 'OBSIDIAN GOLEM' };
+  const Z_KINDS: Record<Biome, ZKind[]> = { jungle: ['snapper', 'spore', 'glider'], ice: ['shell', 'roller', 'hanger'], hell: ['slug', 'phoenix', 'golem'] };
+  const Z_CAP: Record<ZKind, number> = { snapper: 4, spore: 4, glider: 2, shell: 4, roller: 3, hanger: 6, slug: 3, phoenix: 2, golem: 2 };
+  const Z_HP: Record<ZKind, number> = { snapper: 1.6, spore: 1.4, glider: 1.2, shell: 2.6, roller: 2.2, hanger: 1.2, slug: 3, phoenix: 2, golem: 7 };
+  let vines: { x0: number; y0: number; x1: number; y1: number; until: number }[] = [];
+  let quakes: { x: number; y: number; r: number; gap: number; born: number; hit: boolean }[] = [];
+  let vineSlowUntil = 0;
+  const zSeen = new Set<ZKind>();
+  const zCount = (k: ZKind) => logos.reduce((n, l) => n + (l.zf?.kind === k ? 1 : 0), 0);
+  const zAll = () => logos.reduce((n, l) => n + (l.zf ? 1 : 0), 0);
+  /** share of new spawns that are the zone's own enemies: 12 % at the zone's start, 26 % near its end */
+  const zoneShare = () => (biome ? 0.12 + 0.14 * clamp(((plvl - 25) % 25) / 24, 0, 1) : 0);
+  const spawnZoneFoe = (kind?: ZKind): boolean => {
+    if (!biome || abyss || logos.length >= RULES.HARD_CAP) return false;
+    const pool = Z_KINDS[biome].filter((k) => zCount(k) < Z_CAP[k]);
+    if (zAll() >= 10 && !kind) return false;
+    const k = kind ?? pool[Math.floor(Math.random() * pool.length)];
+    if (!k) return false;
+    const sc = sizeScale();
+    let x = 0, y = 0, R = 22 * sc, dir = 0;
+    const edge = () => { const side = Math.floor(Math.random() * 4); const m = 60 * sc; x = side === 0 ? m : side === 1 ? width - m : m + Math.random() * (width - 2 * m); y = side === 2 ? m + 70 : side === 3 ? height - m : 70 + m + Math.random() * (height - 2 * m - 70); };
+    switch (k) {
+      case 'glider': dir = Math.random() < 0.5 ? 1 : -1; x = dir > 0 ? -40 : width + 40; y = height * (0.15 + Math.random() * 0.3); R = 20 * sc; break;
+      case 'roller': dir = Math.random() < 0.5 ? 1 : -1; x = dir > 0 ? 30 : width - 30; y = height * (0.3 + Math.random() * 0.6); R = 14 * sc; break;
+      case 'hanger': x = 60 + Math.random() * (width - 120); y = 78 * sc + 30; R = 16 * sc; break;
+      case 'golem': edge(); R = 46 * sc; break;
+      case 'shell': edge(); R = 26 * sc; break;
+      case 'slug': edge(); R = 16 * sc; break;
+      default: edge();
+    }
+    const l = makeLogo(Math.round(R * 2), x, y);
+    l.golden = false; l.el.classList.remove('is-golden', 'is-green', 'is-rainbow', 'is-purple', 't1', 't2', 't3', 'is-shielded'); l.sh = l.shMax = 0;
+    l.green = l.rainbow = l.purple = false;
+    l.el.style.visibility = 'hidden'; // drawn on the canvas
+    l.tough = 1; l.cruise = 0; l.w = l.h = R * 2;
+    l.body.collisionFilter = { group: -1, category: 0, mask: 0 }; // moved by hand, never shoved
+    Body.setVelocity(l.body, { x: 0, y: 0 }); Body.setAngularVelocity(l.body, 0); Body.setAngle(l.body, 0);
+    const max = Z_HP[k] * 100 * toughNow();
+    l.zf = { kind: k, hp: k === 'roller' ? max * 0.3 : max, max, flash: 0, clock: 0, st: 0, at: gt + 1200 + Math.random() * 1200, x, y, vx: 0, vy: 0, tx: x, ty: y, R, dir, reborn: false, drops: [], trail: [] };
+    if (k === 'glider') { const n = 3; for (let i = 0; i < n; i++) l.zf.drops.push(dir > 0 ? width * (0.25 + i * 0.25) : width * (0.75 - i * 0.25)); }
+    if (k === 'spore') l.zf.at = gt + 8000;
+    if (k === 'hanger') l.zf.at = gt + 1500 + Math.random() * 2000;
+    if (k === 'golem') l.zf.at = gt + 3500;
+    if (!zSeen.has(k)) { zSeen.add(k); toast(`NEW ENEMY · ${Z_NAMES[k]}`, 'is-boss'); }
+    burst(x, y, R * 2, BIOME_RGB(), 16);
+    return true;
+  };
+  const BIOME_RGB = (): RGB => (biome === 'jungle' ? [120, 220, 70] : biome === 'ice' ? [150, 220, 255] : [255, 140, 40]);
+  /** a hit on a Glacier Shell's front glances off (explosions and lasers don't come through here) */
+  const shellBlocks = (L: Logo, hx: number, hy: number) => {
+    const z = L.zf; if (!z || z.kind !== 'shell') return false;
+    const dx = hx - z.x, dy = hy - z.y, d = Math.hypot(dx, dy);
+    if (d < z.R * 0.35) return false;
+    const face = Math.atan2(anchorY - z.y, anchorX - z.x), a = Math.atan2(dy, dx);
+    const diff = Math.abs(Math.atan2(Math.sin(a - face), Math.cos(a - face)));
+    if (diff > 1.05) return false;
+    z.flash = 0.06;
+    if (particles.length < 600) for (let i = 0; i < 3; i++) { const s = face + (Math.random() - 0.5) * 2; particles.push({ x: hx, y: hy, vx: Math.cos(s) * 1.4, vy: Math.sin(s) * 1.4, life: 0.25, max: 0.25, size: 1, color: [220, 248, 255], glow: true }); }
+    return true;
+  };
+  /** damage reached a zone enemy (in damage units) */
+  const zoneDamage = (l: Logo, a: number) => {
+    const z = l.zf!;
+    if (z.kind === 'golem' && z.hp > z.max * 0.5) a *= 0.5; // armoured until it cracks
+    z.hp -= a; z.flash = 0.1;
+    if (z.hp > 0) return;
+    if (z.kind === 'phoenix' && z.st === 0 && !z.reborn) {
+      // it falls to ash: shoot the ash within 3 s or it comes back
+      z.st = 1; z.hp = z.max * 0.25; z.at = gt + 3000; z.vx = z.vy = 0;
+      burst(z.x, z.y, z.R * 2, [255, 150, 40], 20); playBossHit();
+      return;
+    }
+    kill(l);
+  };
+  /** the effects of a zone enemy's death (kill() calls this for scored kills) */
+  const zoneDied = (l: Logo) => {
+    const z = l.zf!;
+    const sp = Math.min(260, 150 + 2 * L1());
+    switch (z.kind) {
+      case 'spore': hostile.ring(z.x, z.y, 6, sp * 0.55, Math.random(), { r: 5, c: [150, 230, 60], sk: 'orb', life: 6 }); break;
+      case 'shell': for (let i = 0; i < 4; i++) hostile.shot(z.x, z.y, i * Math.PI / 2 + 0.6, sp * 0.9, { r: 5, c: [170, 236, 255], sk: 'gem', life: 7, wall: [12, width - 12] }); break;
+      case 'roller': hostile.ring(z.x, z.y, 6, sp * 0.7, Math.random(), { r: 4, c: [220, 245, 255], sk: 'star', life: 4 }); break;
+      case 'golem': shake(); playBossDown(); burst(z.x, z.y, z.R * 3, [255, 170, 40], 40); break;
+      case 'phoenix': burst(z.x, z.y, z.R * 2, [255, 200, 60], 24); break;
+      default: break;
+    }
+    burst(z.x, z.y, z.R * 1.6, BIOME_RGB(), 14);
+  };
+  const distSeg = (px: number, py: number, x0: number, y0: number, x1: number, y1: number) => {
+    const vx = x1 - x0, vy = y1 - y0, L2 = vx * vx + vy * vy || 1, t = clamp(((px - x0) * vx + (py - y0) * vy) / L2, 0, 1);
+    return Math.hypot(px - x0 - vx * t, py - y0 - vy * t);
+  };
+  const stepZone = (dt: number) => {
+    const s = dt / 1000, sc = sizeScale(), spd = stats.enemySpeed;
+    vines = vines.filter((v) => v.until > gt);
+    for (const v of vines) if (distSeg(anchorX, anchorY, v.x0, v.y0, v.x1, v.y1) < 12 * sc) vineSlowUntil = gt + 350;
+    // golem shockwaves: rings with one gap
+    for (let i = quakes.length - 1; i >= 0; i--) {
+      const q = quakes[i];
+      q.r += 300 * sc * s;
+      if (q.r > Math.hypot(width, height)) { quakes.splice(i, 1); continue; }
+      const d = Math.hypot(anchorX - q.x, anchorY - (q.y)), a = Math.atan2(anchorY - q.y, anchorX - q.x);
+      const off = Math.abs(Math.atan2(Math.sin(a - q.gap), Math.cos(a - q.gap)));
+      if (!q.hit && Math.abs(d - q.r) < 10 && off > 0.34) { q.hit = true; hurt('SHOCKWAVE'); }
+    }
+    for (const l of logos.slice()) {
+      const z = l.zf;
+      if (!z) continue;
+      z.flash = Math.max(0, z.flash - s); z.clock += s;
+      const dx = anchorX - z.x, dy = anchorY - z.y, d = Math.hypot(dx, dy) || 1;
+      const slow = (l.slowUntil > gt ? 1 - l.slow : 1) * spd;
+      switch (z.kind) {
+        case 'snapper': {
+          if (z.st === 0) { // drift closer
+            const k = d > 240 * sc ? 1 : d < 180 * sc ? -0.8 : 0; // stays at lunging distance
+            z.vx = lerp(z.vx, (dx / d) * 60 * sc * k, 0.03); z.vy = lerp(z.vy, (dy / d) * 60 * sc * k, 0.03);
+            if (gt >= z.at && d < 520 * sc) { z.st = 1; z.at = gt + 900; z.vx = z.vy = 0; }
+          } else if (z.st === 1) { // aim: the line follows you, then locks
+            if (gt < z.at - 300) { const L = Math.min(380 * sc, d + 60 * sc); z.tx = z.x + (dx / d) * L; z.ty = z.y + (dy / d) * L; }
+            if (gt >= z.at) { z.st = 2; z.at = gt + 320; z.drops = [z.x, z.y]; playEnemyShot('dart'); }
+          } else if (z.st === 2) { // lunge
+            const k = 1 - (z.at - gt) / 320;
+            const nx = lerp(z.drops[0], z.tx, clamp(k, 0, 1)), ny = lerp(z.drops[1], z.ty, clamp(k, 0, 1));
+            z.vx = (nx - z.x) / Math.max(s, 0.001); z.vy = (ny - z.y) / Math.max(s, 0.001);
+            if (Math.hypot(anchorX - nx, anchorY - ny) < z.R + 8) hurt('VINE SNAPPER');
+            if (gt >= z.at) { z.st = 3; z.at = gt + 900; vines.push({ x0: z.drops[0], y0: z.drops[1], x1: z.tx, y1: z.ty, until: gt + 2000 }); z.vx = z.vy = 0; }
+          } else if (gt >= z.at) { z.st = 0; z.at = gt + 2200 + Math.random() * 1500; }
+          break;
+        }
+        case 'spore': {
+          z.vx = lerp(z.vx, Math.cos(z.clock * 0.4 + l.body.id) * 25 * sc, 0.02); z.vy = lerp(z.vy, Math.sin(z.clock * 0.5 + l.body.id) * 25 * sc, 0.02);
+          const left = clamp((z.at - gt) / 8000, 0, 1);
+          z.R = (16 + 10 * (1 - left)) * sc; l.w = l.h = z.R * 2;
+          if (gt >= z.at) { // it splits into three small, fast logos
+            for (let i = 0; i < 3; i++) { const c = makeLogo(Math.round(randomBase() * 0.6), z.x, z.y); c.cruise = 3.2; const a = (i / 3) * Math.PI * 2 + Math.random(); Body.setVelocity(c.body, { x: Math.cos(a) * 3.2, y: Math.sin(a) * 3.2 }); c.born = gt - GRACE; }
+            burst(z.x, z.y, z.R * 2.5, [150, 230, 60], 20); playBossHit();
+            kill(l, false, false); continue;
+          }
+          break;
+        }
+        case 'glider': {
+          z.vx = z.dir * width / 5 * slow; z.vy = Math.cos(z.clock * 3) * 70 * sc;
+          if (z.drops.length && (z.dir > 0 ? z.x >= z.drops[0] : z.x <= z.drops[0])) {
+            z.drops.shift();
+            const bx = z.x + (Math.random() - 0.5) * 80 * sc, by = clamp(anchorY + (Math.random() - 0.5) * 160 * sc, 90, height - 40);
+            hostile.bomb(bx, by, 46 * sc, 0.95, [190, 240, 60], l);
+          }
+          if (z.x < -80 || z.x > width + 80) { kill(l, false, false); continue; }
+          break;
+        }
+        case 'shell': {
+          // keeps a respectful distance and turns its shield to you
+          const want = 260 * sc, k = d > want ? 1 : -0.6;
+          z.vx = lerp(z.vx, (dx / d) * 40 * sc * k * slow, 0.05); z.vy = lerp(z.vy, (dy / d) * 40 * sc * k * slow, 0.05);
+          break;
+        }
+        case 'roller': {
+          // grows as it rolls; reaching the far edge it shatters into a spray of snow
+          z.hp = Math.min(z.max, z.hp + z.max * 0.09 * s);
+          const g = clamp(z.hp / z.max, 0, 1);
+          z.R = (12 + 30 * g) * sc; l.w = l.h = z.R * 2;
+          z.vx = z.dir * (90 + 330 * g) * sc * slow; z.vy = lerp(z.vy, clamp(dy, -1, 1) * 30 * sc, 0.02);
+          if (d < z.R + 6) hurt('AVALANCHE');
+          if ((z.dir > 0 && z.x > width - z.R) || (z.dir < 0 && z.x < z.R)) {
+            const back = z.dir > 0 ? Math.PI : 0;
+            hostile.fan(z.x, z.y, back, 7, 1.6, Math.min(300, 190 + 2 * L1()), { r: 4, c: [220, 245, 255], sk: 'star', life: 5 });
+            burst(z.x, z.y, z.R * 2, [220, 245, 255], 20); playBoom(0);
+            kill(l, false, false); continue;
+          }
+          break;
+        }
+        case 'hanger': {
+          z.vx = z.vy = 0;
+          if (z.st === 0 && gt >= z.at) { z.st = 1; z.at = gt + 1000; playLaserWarn(); }
+          else if (z.st === 1 && gt >= z.at) {
+            z.st = 0; z.at = gt + Math.max(2600, 4200 - 20 * L1()) * (0.8 + Math.random() * 0.4);
+            hostile.shot(z.x, z.y + z.R, Math.PI / 2, 620 * sc, { r: 7, c: [200, 240, 255], sk: 'dart', life: 4 });
+          }
+          break;
+        }
+        case 'slug': {
+          z.dir += clamp(Math.atan2(Math.sin(Math.atan2(dy, dx) - z.dir), Math.cos(Math.atan2(dy, dx) - z.dir)), -1, 1) * 0.5 * s + Math.sin(z.clock * 0.9) * 0.6 * s;
+          z.vx = Math.cos(z.dir) * 45 * sc * slow; z.vy = Math.sin(z.dir) * 45 * sc * slow;
+          const last = z.trail[z.trail.length - 1];
+          if (!last || Math.hypot(last.x - z.x, last.y - z.y) > 6) z.trail.push({ x: z.x, y: z.y, t: gt });
+          while (z.trail.length && gt - z.trail[0].t > 3000) z.trail.shift();
+          for (const p of z.trail) if (gt - p.t > 350 && Math.hypot(anchorX - p.x, anchorY - p.y) < 10 * sc) { hurt('LAVA TRAIL'); break; }
+          break;
+        }
+        case 'phoenix': {
+          if (z.st === 0) {
+            const a = Math.atan2(dy, dx) + Math.sin(z.clock * 1.3) * 1.2;
+            const v = (d > 220 * sc ? 150 : 80) * sc * slow * (z.reborn ? 1.25 : 1);
+            z.vx = lerp(z.vx, Math.cos(a) * v, 0.04); z.vy = lerp(z.vy, Math.sin(a) * v, 0.04);
+            // flaming feathers: a fan of three at you (five once reborn)
+            if (gt >= z.at) {
+              z.at = gt + (z.reborn ? 1300 : 1700) * (0.85 + Math.random() * 0.3);
+              const n = z.reborn ? 5 : 3, fsp = Math.min(330, 220 + 2 * L1());
+              hostile.fan(z.x, z.y, Math.atan2(dy, dx), n, z.reborn ? 0.9 : 0.5, fsp, { r: 5, c: [255, 140, 30], sk: 'dart', life: 5 });
+              playEnemyShot('dart');
+            }
+          } else {
+            z.vx = z.vy = 0;
+            if (gt >= z.at) { // missed it: reborn bigger, at full health, with a ring of fire
+              z.st = 0; z.at = gt + 1500; z.reborn = true; z.max *= 1.3; z.hp = z.max; z.R *= 1.25; l.w = l.h = z.R * 2;
+              hostile.ring(z.x, z.y, 10, Math.min(260, 160 + 2 * L1()), Math.random(), { r: 5, c: [255, 150, 40], sk: 'orb', life: 6 });
+              burst(z.x, z.y, z.R * 3, [255, 200, 60], 30); playBossSpawn(); toast('THE PHOENIX IS REBORN', 'is-bad');
+            }
+          }
+          break;
+        }
+        case 'golem': {
+          if (z.st === 0) {
+            z.vx = lerp(z.vx, (dx / d) * 24 * sc * slow, 0.03); z.vy = lerp(z.vy, (dy / d) * 24 * sc * slow, 0.03);
+            if (gt >= z.at) { z.st = 1; z.at = gt + 1100; z.vx = z.vy = 0; }
+          } else if (gt >= z.at) {
+            z.st = 0; z.at = gt + 6000;
+            quakes.push({ x: z.x, y: z.y + z.R * 0.6, r: z.R, gap: Math.random() * Math.PI * 2, born: gt, hit: false });
+            shake(); playBoom(1);
+          }
+          break;
+        }
+      }
+      // move by hand, inside the arena (gliders and rollers may leave the sides)
+      z.x += z.vx * s; z.y += z.vy * s;
+      if (z.kind !== 'glider' && z.kind !== 'roller') { z.x = clamp(z.x, z.R, width - z.R); z.y = clamp(z.y, 64 + z.R, height - z.R); }
+      if (z.kind === 'roller') z.y = clamp(z.y, 64 + z.R, height - z.R);
+      Body.setPosition(l.body, { x: z.x, y: z.y }); Body.setVelocity(l.body, { x: 0, y: 0 }); Body.setAngle(l.body, 0);
+    }
+  };
+  /* ---------- drawing (pixel art, 3 px grid) ---------- */
+  const ZP = 3;
+  const zs = (v: number) => Math.round(v / ZP) * ZP;
+  const zr = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string) => { g.fillStyle = c; g.fillRect(zs(x), zs(y), Math.max(ZP, zs(w)), Math.max(ZP, zs(h))); };
+  const zdisc = (g: CanvasRenderingContext2D, cx: number, cy: number, r: number, c: string) => { g.fillStyle = c; for (let y = -r; y <= r; y += ZP) { const w = Math.sqrt(Math.max(0, r * r - y * y)); g.fillRect(zs(cx - w), zs(cy + y), Math.max(ZP, zs(w * 2)), ZP); } };
+  const zline = (g: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, c: string, w = ZP) => { const n = Math.max(1, Math.hypot(x2 - x1, y2 - y1) / 2); g.fillStyle = c; for (let i = 0; i <= n; i++) { const k = i / n; g.fillRect(zs(x1 + (x2 - x1) * k - w / 2), zs(y1 + (y2 - y1) * k - w / 2), w, w); } };
+  const H_PIX = ['X...X', 'X...X', 'XXXXX', 'X...X', 'X...X'];
+  const zH = (g: CanvasRenderingContext2D, x: number, y: number, u: number, c: string) => { g.fillStyle = c; u = Math.max(ZP, zs(u)); for (let r = 0; r < 5; r++) for (let q = 0; q < 5; q++) if (H_PIX[r][q] === 'X') g.fillRect(zs(x) + (q - 2.5) * u, zs(y) + (r - 2.5) * u, u, u); };
+  const zbar = (g: CanvasRenderingContext2D, z: ZF) => {
+    if (z.hp >= z.max || z.kind === 'roller') return;
+    const w = Math.max(40, z.R * 2), x = z.x - w / 2, y = z.y - z.R - 14;
+    g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, Math.round(w) + 2, 5);
+    g.fillStyle = z.flash > 0 ? '#ffffff' : '#ff3848'; g.fillRect(Math.round(x), Math.round(y), Math.round(w * clamp(z.hp / z.max, 0, 1)), 3);
+  };
+  const drawZone = (g: CanvasRenderingContext2D) => {
+    const now = gt / 1000, sc = sizeScale();
+    g.save(); g.imageSmoothingEnabled = false;
+    for (const v of vines) { const n = Math.hypot(v.x1 - v.x0, v.y1 - v.y0) / 6; const fade = clamp((v.until - gt) / 400, 0, 1); g.globalAlpha = fade; for (let i = 0; i <= n; i++) { const k = i / n, x = lerp(v.x0, v.x1, k), y = lerp(v.y0, v.y1, k) + Math.sin(k * 24) * 3; zr(g, x, y, 4, 4, '#2a7a24'); if (i % 4 === 2) { zr(g, x + 3, y - 4, 4, 3, '#46c43a'); zr(g, x - 4, y + 3, 4, 3, '#46c43a'); } } g.globalAlpha = 1; }
+    for (const q of quakes) { const step = 0.035; for (let a = 0; a < Math.PI * 2; a += step) { const off = Math.abs(Math.atan2(Math.sin(a - q.gap), Math.cos(a - q.gap))); if (off < 0.34) continue; zr(g, q.x + Math.cos(a) * q.r - 3, q.y + Math.sin(a) * q.r - 3, 6, 6, Math.floor(now * 10 + a * 3) % 2 ? '#ffd84a' : '#ff8a1a'); } }
+    for (const l of logos) {
+      const z = l.zf;
+      if (!z) continue;
+      const { x, y, R } = z, fl = z.flash > 0;
+      switch (z.kind) {
+        case 'snapper': {
+          if (z.st === 1 && Math.floor(now * 10) % 2) { const n = Math.hypot(z.tx - x, z.ty - y); for (let d = 0; d < n; d += 12) zr(g, x + (z.tx - x) * d / n, y + (z.ty - y) * d / n, 4, 4, '#c6e83a'); }
+          const a = z.st >= 1 ? Math.atan2(z.ty - y, z.tx - x) : Math.atan2(anchorY - y, anchorX - x);
+          const jaw = z.st === 1 ? 0.15 + 0.15 * Math.sin(now * 30) : z.st === 2 ? 0.6 : 0.2;
+          zH(g, x, y, R / 3.2, fl ? '#ffffff' : '#46c43a');
+          for (const sd of [-1, 1]) { const b = a + sd * (0.55 + jaw); zline(g, x + Math.cos(a + sd * 1.2) * R * 0.5, y + Math.sin(a + sd * 1.2) * R * 0.5, x + Math.cos(b) * R * 1.3, y + Math.sin(b) * R * 1.3, '#e8ffb0', 4); }
+          break;
+        }
+        case 'spore': {
+          const r = R + Math.sin(now * 6) * 1.5;
+          zdisc(g, x, y, r + 3, '#0e2a10'); zdisc(g, x, y, r, fl ? '#ffffff' : '#2a7a24');
+          for (let i = 0; i < 8; i++) { const a = i * 0.785 + now * 0.4; zdisc(g, x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, 3, (Math.floor(now * 4) + i) % 2 ? '#c6e83a' : '#46c43a'); }
+          zH(g, x, y, r / 5, '#e8ffb0');
+          const left = Math.max(0, (z.at - gt) / 1000);
+          if (left < 3) { g.font = '8px "Press Start 2P", monospace'; g.textAlign = 'center'; g.fillStyle = '#c6e83a'; g.fillText(left.toFixed(1), x, y + r + 16); }
+          break;
+        }
+        case 'glider': {
+          g.save(); g.translate(zs(x), zs(y)); g.rotate(Math.cos(z.clock * 3) * 0.3 * z.dir);
+          for (let i = -R; i <= R; i += ZP) { const hh = Math.round(R * 0.45 * Math.sqrt(Math.max(0, 1 - (i * i) / (R * R)))); g.fillStyle = fl ? '#ffffff' : '#46c43a'; g.fillRect(i, -hh, ZP, hh * 2); }
+          g.fillStyle = '#2a7a24'; g.fillRect(-R, -1, R * 2, ZP); g.fillStyle = '#e8ffb0'; g.fillRect(z.dir * R * 0.5, -4, ZP, ZP);
+          g.restore();
+          break;
+        }
+        case 'shell': {
+          zH(g, x, y, R / 3.2, fl ? '#ffffff' : '#3a86c0'); zH(g, x, y, R / 7, '#e6fbff');
+          const f = Math.atan2(anchorY - y, anchorX - x);
+          for (let i = -6; i <= 6; i++) { const a = f + i * 0.17; zdisc(g, x + Math.cos(a) * R * 1.45, y + Math.sin(a) * R * 1.45, 5, i % 2 ? '#8ad8ff' : '#e6fbff'); zr(g, x + Math.cos(a) * R * 1.7 - 2, y + Math.sin(a) * R * 1.7 - 2, 3, 3, '#ffffff'); }
+          break;
+        }
+        case 'roller': {
+          for (let k = 1; k < 8; k++) zr(g, x - z.dir * (R + k * 8), y + R - 3 + ((k * 7) % 3), 4, 3, '#cfeaff');
+          zdisc(g, x, y, R + 3, '#3a86c0'); zdisc(g, x, y, R, fl ? '#ffffff' : '#e6fbff');
+          const a = z.x / (R + 1) * z.dir;
+          for (let j = 0; j < 4; j++) { const aa = a + j * 1.57; zdisc(g, x + Math.cos(aa) * R * 0.55, y + Math.sin(aa) * R * 0.55, Math.max(3, R * 0.18), '#a6d6f3'); }
+          break;
+        }
+        case 'hanger': {
+          zr(g, x - R, 64, R * 2, y - 64 - R * 0.6, '#1e4466');
+          zH(g, x, y, R / 3, fl ? '#ffffff' : '#3a86c0');
+          for (let k = 0; k < 3; k++) zr(g, x - R * 0.5 + k * R * 0.5 - 1, y + R * 0.9, 3, 6 + (k % 2) * 4, '#e6fbff');
+          if (z.st === 1 && Math.floor(now * 8) % 2) { g.fillStyle = 'rgba(138,216,255,0.16)'; g.fillRect(zs(x - 10 * sc), zs(y + R), zs(20 * sc), height); }
+          break;
+        }
+        case 'slug': {
+          for (const p of z.trail) { const age = (gt - p.t) / 1000; const c = age < 1 ? '#ffd84a' : age < 2 ? '#ff8a1a' : '#a8300a'; zr(g, p.x - 6 * sc, p.y - 6 * sc, 12 * sc, 12 * sc, c); }
+          for (let i = 4; i >= 0; i--) { const bx = x - Math.cos(z.dir) * i * R * 0.7, by = y - Math.sin(z.dir) * i * R * 0.7; zdisc(g, bx, by, R * (1 - i * 0.12), i ? '#2a1008' : '#3a160a'); zdisc(g, bx, by - 2, R * (0.7 - i * 0.1), fl ? '#ffffff' : i % 2 ? '#ff5a10' : '#c8400a'); }
+          zr(g, x + Math.cos(z.dir) * R * 0.6 - 2, y + Math.sin(z.dir) * R * 0.6 - 6, 3, 3, '#ffd84a');
+          break;
+        }
+        case 'phoenix': {
+          if (z.st === 1) {
+            for (let i = 0; i < 9; i++) zdisc(g, x - R + i * R / 4, y + R * 0.3 - Math.abs(i - 4) * 2, 4, i % 3 ? '#4a3a34' : '#6b5a50');
+            for (let e = 0; e < 5; e++) zr(g, x - R * 0.6 + e * R * 0.3, y - ((now * 30 + e * 7) % 20), 3, 3, Math.floor(now * 8 + e) % 2 ? '#ff5a10' : '#ffd84a');
+            g.font = '8px "Press Start 2P", monospace'; g.textAlign = 'center'; g.fillStyle = '#ffd84a'; g.fillText(Math.max(0, (z.at - gt) / 1000).toFixed(1), x, y + R + 14);
+          } else {
+            const f = Math.sin(now * 14) > 0 ? -1 : 1, k = R / 14;
+            for (const sd of [-1, 1]) for (let i = 0; i < 6; i++) zdisc(g, x + sd * (8 + i * 5) * k, y - f * i * 2.5 * k + i * 1.5 * k, (5 - i * 0.6) * k, i % 2 ? '#ff8a1a' : '#ffd84a');
+            zdisc(g, x, y, 9 * k, '#b8360a'); zdisc(g, x, y - 2, 7 * k, fl ? '#ffffff' : '#ff8a1a');
+            zr(g, x - 4 * k, y - 4 * k, 3, 3, '#fff0b0'); zr(g, x + 2 * k, y - 4 * k, 3, 3, '#fff0b0');
+            for (let t = 0; t < 5; t++) zr(g, x + Math.sin(now * 6 + t) * 4, y + 10 * k + t * 5 * k, 4, 4, t % 2 ? '#ffd84a' : '#ff5a10');
+          }
+          break;
+        }
+        case 'golem': {
+          const u = R / 42, up = z.st === 1 ? clamp(1 - (z.at - gt) / 1100, 0, 1) : 0, sh = z.st === 1 && z.at - gt < 120 ? Math.sin(now * 120) * 3 : 0;
+          const X = x + sh, Y = y, edge = '#0c0810', st = fl ? '#ffffff' : '#211a2a', st2 = fl ? '#ffffff' : '#2e2438';
+          zr(g, X - 30 * u, Y + 22 * u, 22 * u, 24 * u, edge); zr(g, X - 27 * u, Y + 22 * u, 16 * u, 21 * u, st2); zr(g, X + 8 * u, Y + 22 * u, 22 * u, 24 * u, edge); zr(g, X + 11 * u, Y + 22 * u, 16 * u, 21 * u, st2);
+          zr(g, X - 42 * u, Y - 26 * u, 84 * u, 52 * u, edge); zr(g, X - 39 * u, Y - 23 * u, 78 * u, 46 * u, st);
+          for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) if ((r + c) % 2) zr(g, X - 39 * u + c * 13 * u, Y - 23 * u + r * 11.5 * u, 13 * u, 11.5 * u, st2);
+          zr(g, X - 15 * u, Y - 44 * u, 30 * u, 22 * u, edge); zr(g, X - 12 * u, Y - 41 * u, 24 * u, 17 * u, st2);
+          zr(g, X - 9 * u, Y - 35 * u, 6 * u, 3 * u, '#ffd84a'); zr(g, X + 3 * u, Y - 35 * u, 6 * u, 3 * u, '#ffd84a');
+          const ay = -up * 50 * u;
+          for (const sd of [-1, 1]) { const sx = X + sd * 50 * u; zr(g, sx - 9 * u, Y - 24 * u + ay * 0.4, 18 * u, 34 * u, edge); zr(g, sx - 6 * u, Y - 21 * u + ay * 0.4, 12 * u, 28 * u, st2); zr(g, sx - 13 * u, Y + 10 * u + ay, 26 * u, 20 * u, edge); zr(g, sx - 10 * u, Y + 13 * u + ay, 20 * u, 14 * u, st); }
+          if (z.hp <= z.max * 0.5) { zline(g, X - 30 * u, Y - 20 * u, X - 6 * u, Y + 4 * u, '#ffd84a', 3); zline(g, X - 6 * u, Y + 4 * u, X + 22 * u, Y - 16 * u, '#ff8a1a', 3); zline(g, X + 4 * u, Y + 6 * u, X + 12 * u, Y + 22 * u, '#ffd84a', 3); zline(g, X - 8 * u, Y - 41 * u, X + 2 * u, Y - 26 * u, '#ff8a1a', 3); }
+          break;
+        }
+      }
+      zbar(g, z);
+    }
+    // stuck in a vine: your cursor shows it
+    if (gt < vineSlowUntil) { g.strokeStyle = '#7ad0ff'; g.lineWidth = 3; g.beginPath(); g.ellipse(anchorX, anchorY, 14, 14, 0, 0, Math.PI * 2); g.stroke(); }
+    g.restore();
+  };
   /** shields: a cyan pixel ring whose length is the shield left; flashes when hit */
   const drawShields = (g: CanvasRenderingContext2D) => {
     const now = gt;
@@ -3563,7 +3916,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const all = boss ? [...logos, boss.logo] : logos;
     for (const l of all) {
       const { body } = l;
-      if (l.tur) continue; // turrets are static
+      if (l.tur || l.zf) continue; // turrets are static; zone enemies move themselves
       const r = Math.max(l.w, l.h) / 2;
       let { x: vx, y: vy } = body.velocity;
       let sp = Math.hypot(vx, vy);
@@ -3695,6 +4048,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       stepBossAttacks();
       stepMega(dt / 1000);
       stepEyes(dt);
+      stepZone(dt);
       stepTurrets(dt);
       stepOrbiters(dt);
       stepAbyss(dt);
@@ -3783,6 +4137,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     inv = []; itemQueue = []; synKnown = {}; recent.clear(); ultDrought = 0;
     hurtUntil = 0; lateAnnounced = false; nextEyeAt = 0; bossAtk = { at: 0, n: 0 };
     resetBiome();
+    vines = []; quakes = []; zSeen.clear(); vineSlowUntil = 0;
     coins = 0; purchases = 0; shopOwned.clear(); stock = rollStock(); coinDrops = []; shopOpen = false; if (el.shop) el.shop.hidden = true; updateCoins();
     turret = null; elites = []; eyelings = []; nextEyelingAt = 0; shieldDrop = null; nextShieldAt = 0; bulletImmuneUntil = 0;
     combo = 0; comboUntil = 0; comboShown = -1; comboTierShown = -1; document.documentElement.classList.remove('combo-on', 'combo-rainbow'); reaperCount = 0; regenAt = 0; speedPx = 0; lastSpX = lastSpY = -1; shocks = []; poisonTick = 0;
@@ -4224,7 +4579,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         vX = ev.clientX; vY = ev.clientY; retX = retY = 0;
       }
       // the offset left by a menu melts away as the mouse moves (standing still keeps it exact)
-      if ((retX || retY) && running && !paused && !choosing && !boonOpen && !pmode && clientX >= 0) {
+      if (gt < vineSlowUntil && running && !paused && !choosing && !boonOpen && !pmode && clientX >= 0) {
+        retX -= (e.clientX - clientX) * 0.6; retY -= (e.clientY - clientY) * 0.6;
+        const m = Math.hypot(retX, retY); if (m > 220) { retX *= 220 / m; retY *= 220 / m; }
+      } else if ((retX || retY) && running && !paused && !choosing && !boonOpen && !pmode && clientX >= 0) {
         const m = Math.hypot(e.clientX - clientX, e.clientY - clientY), mag = Math.hypot(retX, retY);
         const k = Math.max(0, mag - m * 0.9) / (mag || 1);
         retX *= k; retY *= k; if (Math.abs(retX) + Math.abs(retY) < 0.5) retX = retY = 0;
@@ -4417,6 +4775,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       musicProbe: () => music.probe(),
       shoot: (x: number, y: number, a: number, sp: number, o: Parameters<typeof hostile.shot>[4]) => hostile.shot(x, y, a, sp, o),
       coins: (n = 20) => { coins += n; updateCoins(); },
+      zone: (k: ZKind) => spawnZoneFoe(k),
+      zones: () => logos.filter((l) => l.zf).map((l) => ({ k: l.zf!.kind, hp: Math.round(l.zf!.hp), x: Math.round(l.zf!.x), y: Math.round(l.zf!.y), st: l.zf!.st })),
       shop: () => openShop(),
       dropCoins: (n = 6) => dropCoins(anchorX + 120, anchorY, n),
       turretZone: (z: 'base' | Biome) => setTurretZone(z),

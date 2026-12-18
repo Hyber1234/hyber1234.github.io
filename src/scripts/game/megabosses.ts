@@ -86,7 +86,7 @@ export function createSnake(h: MegaHost): Mega {
   const { w: W, h: H } = h.size();
   // everything scales with the screen, so it looks and plays the same on a laptop and a 2K monitor
   const SC = Math.min(W, H) / 800;
-  const R = Math.max(18, Math.min(W, H) * 0.045), GAP = R * 1.85, N0 = 20, STEPPX = 3;
+  const R = Math.max(18, Math.min(W, H) * 0.045), GAP = R * 1.05, N0 = 20, STEPPX = 3;
   let n = N0, hp = 1, dead = false, deadAt = 0, t = 0, entered = false;
   // the head's trail, 3 px apart: segment i sits GAP·i back along it
   const trail: Pt[] = [];
@@ -257,6 +257,29 @@ export function createSpider(h: MegaHost): Mega {
     return { x: body.x + sway, y: body.y - stepP() * 6 };
   };
   const hipOf = (f: Foot, e: Pt) => ({ x: e.x + f.side * HIP, y: e.y + f.lane * ER * 0.32 });
+  /** a leg's hip, knee and foot (two-bone IK), the same as it is drawn */
+  const legGeom = (f: Foot, e: Pt) => {
+    const hp0 = hipOf(f, e), lift = f.stepping ? Math.sin(Math.PI * f.p) : 0;
+    const fx = footX(f.side) - f.side * lift * 22 * SC, fy = f.y;
+    const dx = fx - hp0.x, dy = fy - hp0.y, d = Math.min(Math.hypot(dx, dy), L * 1.98), a = Math.atan2(dy, dx), k = Math.sqrt(Math.max(0, L * L - (d * d) / 4));
+    const mx = hp0.x + Math.cos(a) * d / 2, my = hp0.y + Math.sin(a) * d / 2;
+    return { hp0, kx: mx - Math.sin(a) * k * -f.side, ky: my + Math.cos(a) * k * -f.side, ex: hp0.x + Math.cos(a) * d, ey: hp0.y + Math.sin(a) * d };
+  };
+  const segDist = (px: number, py: number, x0: number, y0: number, x1: number, y1: number) => {
+    const vx = x1 - x0, vy = y1 - y0, l2 = vx * vx + vy * vy || 1, q = Math.max(0, Math.min(1, ((px - x0) * vx + (py - y0) * vy) / l2));
+    return Math.hypot(px - x0 - vx * q, py - y0 - vy * q);
+  };
+  /** touching the body or a leg hurts */
+  const touches = (me: Pt) => {
+    const e = eyePos();
+    if (Math.hypot(me.x - e.x, me.y - e.y) < ER * 1.05) return true;
+    for (const f of feet) {
+      const g0 = legGeom(f, e);
+      if (segDist(me.x, me.y, g0.hp0.x, g0.hp0.y, g0.kx, g0.ky) < ER * 0.21 + 5) return true;
+      if (segDist(me.x, me.y, g0.kx, g0.ky, g0.ex, g0.ey) < ER * 0.15 + 5) return true;
+    }
+    return false;
+  };
   const legs = (md: number, dt: number) => {
     for (const f of feet) if (!f.stepping) f.y -= scrollV * dt;
     const reachY = Math.sqrt(Math.max(0, (2 * L) ** 2 - REACH ** 2)) * 0.9;
@@ -329,6 +352,7 @@ export function createSpider(h: MegaHost): Mega {
       }
       hp = hpFrac; st += dt; wallK = Math.min(1, wallK + dt / 0.8);
       const me = h.anchor();
+      if (state !== 'gone' && state !== 'enter' && touches(me)) h.hurt('SPIDER');
       look.x += (me.x + Math.sin(t * 1.7) * 30 - look.x) * Math.min(1, dt * 5); look.y += (me.y + Math.cos(t * 1.3) * 20 - look.y) * Math.min(1, dt * 5);
       let md = 0;
       const walkV = STRIDE * 1.05;
@@ -337,7 +361,7 @@ export function createSpider(h: MegaHost): Mega {
         body.y += dir * walkV * dt; md = dir; scrollV = 0;
         if ((dir > 0 && body.y >= homeY()) || (dir < 0 && body.y <= homeY())) { body.y = homeY(); state = 'walk'; st = 0; }
       } else if (state === 'walk') {
-        scrollV = dir * walkV * 1.5; md = dir;
+        scrollV = dir * walkV * 1.2; md = dir; // the arena scrolls (and pushes you) a little slower than before (was 1.5)
         body.y += (homeY() - body.y) * Math.min(1, dt * 3);
         nextAtk -= dt; nextArea -= dt; nextSwap -= dt;
         if (nextAtk <= 0) { nextAtk = 0.8 + Math.random() * 0.35 - (1 - hp) * 0.3; fireAttack(); if (hp < 0.5 && Math.random() < 0.4) setTimeout(() => { if (!dead) fireAttack(); }, 350); }
@@ -419,12 +443,7 @@ export function createSpider(h: MegaHost): Mega {
       const e = eyePos();
       // legs: back pair first (behind), then the front pair
       for (const f of [...feet].sort((a, b) => a.lane - b.lane)) {
-        const hp0 = hipOf(f, e), lift = f.stepping ? Math.sin(Math.PI * f.p) : 0;
-        const fx = footX(f.side) - f.side * lift * 22 * SC, fy = f.y;
-        const dx = fx - hp0.x, dy = fy - hp0.y, d = Math.min(Math.hypot(dx, dy), L * 1.98), a = Math.atan2(dy, dx), k = Math.sqrt(Math.max(0, L * L - (d * d) / 4));
-        const mx = hp0.x + Math.cos(a) * d / 2, my = hp0.y + Math.sin(a) * d / 2;
-        const kx = mx - Math.sin(a) * k * -f.side, ky = my + Math.cos(a) * k * -f.side;
-        const ex = hp0.x + Math.cos(a) * d, ey = hp0.y + Math.sin(a) * d;
+        const { hp0, kx, ky, ex, ey } = legGeom(f, e);
         const back = f.lane < 0, w1 = Math.round(ER * 0.42), w2 = Math.round(ER * 0.3);
         pline(g, hp0.x, hp0.y, kx, ky, w1, rgba(DARK)); pline(g, kx, ky, ex, ey, w2, rgba(DARK));
         pline(g, hp0.x, hp0.y, kx, ky, Math.round(w1 * 0.5), back ? '#4a1424' : rgba(RIM)); pline(g, kx, ky, ex, ey, Math.round(w2 * 0.45), back ? '#4a1424' : rgba(RIM));
