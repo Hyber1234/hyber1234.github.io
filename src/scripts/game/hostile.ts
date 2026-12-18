@@ -180,9 +180,13 @@ export function createHostile() {
         if (l.age < l.warn) {
           const k = l.age / l.warn;
           const on = Math.floor(l.age * (k > 0.7 ? 18 : 8)) % 2 === 0;
-          g.strokeStyle = col(l.c, on ? 0.75 : 0.3); g.lineWidth = 2;
+          // the warning is as wide as the beam will be: a faint band with blinking dashed edges
+          const nx = -dy * l.w / 2, ny = dx * l.w / 2;
+          g.fillStyle = col(l.c, (on ? 0.16 : 0.08) + 0.12 * k);
+          g.beginPath(); g.moveTo(l.x + nx, l.y + ny); g.lineTo(x2 + nx, y2 + ny); g.lineTo(x2 - nx, y2 - ny); g.lineTo(l.x - nx, l.y - ny); g.closePath(); g.fill();
+          g.strokeStyle = col(l.c, on ? 0.8 : 0.35); g.lineWidth = 2;
           g.setLineDash([10, 8]);
-          g.beginPath(); g.moveTo(l.x, l.y); g.lineTo(x2, y2); g.stroke();
+          g.beginPath(); g.moveTo(l.x + nx, l.y + ny); g.lineTo(x2 + nx, y2 + ny); g.moveTo(l.x - nx, l.y - ny); g.lineTo(x2 - nx, y2 - ny); g.stroke();
           g.setLineDash([]);
           // sweeping lasers: the whole wedge it will sweep is shaded, so you know where not to be
           if (l.spin) {
