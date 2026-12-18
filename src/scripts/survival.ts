@@ -378,12 +378,15 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const L1 = () => plvl - 1;
   /** levels past 50 (the late game) */
   const L50 = () => Math.max(0, plvl - RULES.LATE_LEVEL);
-  const lateMul = () => (plvl >= RULES.LATE_LEVEL ? 1.25 * (1 + 0.025 * L50() + 0.0003 * L50() * L50()) : 1);
+  /** levels 90–99: the final climb to the abyss, much harder every level (×1.18 … ×3.2 on top of everything) */
+  const L90 = () => Math.max(0, plvl - 89);
+  const finalMul = () => (L90() ? 1 + 0.18 * L90() + 0.022 * L90() * L90() : 1);
+  const lateMul = () => (plvl >= RULES.LATE_LEVEL ? 1.25 * (1 + 0.025 * L50() + 0.0003 * L50() * L50()) : 1) * finalMul();
   const toughNow = () => (1 + 0.07 * L1() + 0.0025 * L1() * L1()) * lateMul();
-  const cruiseNow = () => (1.1 + Math.min(2, 0.05 * L1())) * (0.75 + Math.random() * 0.5);
-  const spawnGap = () => Math.max(200, 1600 / (1 + 0.06 * L1()) / (1 + 0.025 * L50()));
+  const cruiseNow = () => (1.1 + Math.min(2, 0.05 * L1())) * (0.75 + Math.random() * 0.5) * (1 + 0.05 * L90());
+  const spawnGap = () => Math.max(L90() ? 110 : 200, 1600 / (1 + 0.06 * L1()) / (1 + 0.025 * L50()) / (1 + 0.12 * L90()));
   const batchNow = () => 1;
-  const floorPop = () => Math.min(24, 8 + Math.floor(L1() * 0.6)) + Math.min(16, Math.floor(L50() * 0.3));
+  const floorPop = () => Math.min(24, 8 + Math.floor(L1() * 0.6)) + Math.min(16, Math.floor(L50() * 0.3)) + Math.floor(L90() * 1.5);
 
   /* ============================================================= logos */
   const tierClass = (t: number) => (t >= 3.4 ? 't3' : t >= 2.4 ? 't2' : t >= 1.6 ? 't1' : '');
@@ -1814,7 +1817,6 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     }
     if (holes.length) drawHoles(g);
     if (shielded()) drawShield(g);
-    if (abyss) drawAbyss(g);
     if (running) drawChests(g);
     if (pu) drawPU(g, pu);
     if (running) {
@@ -1823,6 +1825,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       drawEyes(g);
       drawTurrets(g);
       arsenal.draw(g);
+      // the abyss covers everything below it; only its shots (and your cursor) sit on top
+      if (abyss) drawAbyss(g);
       hostile.draw(g, gt / 1000);
       drawBoons(g);
       drawShieldDrop(g);
@@ -2172,7 +2176,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el.boonbar.innerHTML = boons.map((b) => `<span class="survival__boon" style="--bc:${hexOf(CH_INFO[BOON[b].kind].color)}" title="${BOON[b].name}">${BOON[b].name.toUpperCase()}</span>`).join('');
   };
   const spawnPortal = () => {
-    // in the abyss each kind of portal pays out once: a kind already beaten there never comes back
+    if (abyss) { nextPortalAt = gt + 5000; return; } // no portals in the abyss
     const open = CH_KINDS.filter((k) => !(abyss && abyssWon.has(k)));
     if (!open.length) { nextPortalAt = Infinity; return; }
     const kinds = open.length > 1 ? open.filter((k) => k !== lastPortalKind) : open;
@@ -2199,6 +2203,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     toast(`${CH_INFO[kind].name} · STAND IN IT`, 'is-frenzy');
   };
   const stepPortal = (dt: number) => {
+    if (abyss) { if (portal && !portal.closing) portal.closing = gt; if (!portal) return; }
     if (plvl < RULES.LATE_LEVEL && !portal) return;
     if (!portal) {
       if (!nextPortalAt) nextPortalAt = gt + 35000 + Math.random() * 25000;
@@ -3000,6 +3005,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     abyss = { start: gt, fightAt: gt + ABYSS_INTRO + 600, nextAt: [0, 0, 0], eld: createEldritch(), offX: 0, offY: 0, hurtFlash: 0, minions: [], nextSwap: 0, minionKind: null, swaps: 0, restUntil: 0, finale: 0, hearts: [], nextHeart: 0 };
     zoomOX = width / 2; zoomOY = 0;
     root.classList.add('is-abyss');
+    for (const e of biomeEls()) e.style.opacity = '0'; biomeWave = null; megaFx = [];
     el.abyss.hidden = false;
     el.toasts.textContent = ''; // no "click to explode" here
     playAbyss(); shake(); music.play('abyss');
@@ -3066,14 +3072,18 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       }
       case 'sweep': {
         // beams that come in from off screen and travel across the whole length of it
-        const n = Math.min(4, 1 + Math.floor(T / 50)), dur = Math.max(2.4, 3.6 - T * 0.006), warn = 0.9;
-        for (let k = 0; k < n; k++) later(k * 700, () => {
+        // a beam that slides across part of the screen; the strip it will sweep is shaded first
+        const n = Math.min(4, 1 + Math.floor(T / 50)), dur = Math.max(1.6, 2.4 - T * 0.004), warn = 1.1;
+        for (let k = 0; k < n; k++) later(k * 650, () => {
           const vertical = Math.random() < 0.6, fwd = Math.random() < 0.5 ? 1 : -1, t0 = gt;
-          const span = vertical ? width + 160 : height + 160, from = fwd > 0 ? -80 : (vertical ? width : height) + 80;
-          const pos = () => { const u = Math.max(0, (gt - t0) / 1000 - warn) / dur; const v = from + fwd * span * u; return vertical ? { x: v, y: -40 } : { x: -40, y: v }; };
-          hostile.laser({ ...pos(), a: vertical ? Math.PI / 2 : 0, len: 4000, warn, dur, w: 22, c: k % 2 ? H_VIOLET : H_RED, follow: pos });
+          const full = vertical ? width : height, span = full * (0.28 + Math.random() * 0.17);
+          const from = fwd > 0 ? Math.random() * (full - span) : span + Math.random() * (full - span);
+          const pos = () => { const u = clamp(((gt - t0) / 1000 - warn) / dur, 0, 1); const v = from + fwd * span * u; return vertical ? { x: v, y: -40 } : { x: -40, y: v }; };
+          const lo = Math.min(from, from + fwd * span);
+          const zone = vertical ? { x: lo, y: 0, w: span, h: height } : { x: 0, y: lo, w: width, h: span };
+          hostile.laser({ ...pos(), a: vertical ? Math.PI / 2 : 0, len: 4000, warn, dur, w: 22, c: k % 2 ? H_VIOLET : H_RED, follow: pos, zone });
         });
-        return n * 700 + (warn + dur) * 1000 + 300;
+        return n * 650 + (warn + dur) * 1000 + 300;
       }
       case 'eyebeam': {
         // the eye: a wide static beam at where you are now (it does not follow)

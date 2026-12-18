@@ -25,6 +25,8 @@ type Laser = {
   track: boolean; lock: number; follow?: () => { x: number; y: number } | null;
   /** who fired it: `cancel(owner)` removes its telegraphs and beams (a dead boss never fires) */
   owner?: object;
+  /** a moving beam's strip: shaded during the warning so you know where it will sweep */
+  zone?: { x: number; y: number; w: number; h: number };
   /** last frame's angle and origin: a beam that moved sheds embers */
   pa?: number; px?: number; py?: number;
 };
@@ -188,6 +190,11 @@ export function createHostile() {
           g.setLineDash([10, 8]);
           g.beginPath(); g.moveTo(l.x + nx, l.y + ny); g.lineTo(x2 + nx, y2 + ny); g.moveTo(l.x - nx, l.y - ny); g.lineTo(x2 - nx, y2 - ny); g.stroke();
           g.setLineDash([]);
+          if (l.zone) {
+            const z = l.zone;
+            g.fillStyle = col(l.c, 0.08 + 0.14 * k); g.fillRect(z.x, z.y, z.w, z.h);
+            g.strokeStyle = col(l.c, on ? 0.75 : 0.35); g.lineWidth = 2; g.setLineDash([10, 8]); g.strokeRect(z.x + 1, z.y + 1, z.w - 2, z.h - 2); g.setLineDash([]);
+          }
           // sweeping lasers: the whole wedge it will sweep is shaded, so you know where not to be
           if (l.spin) {
             const a2 = l.a + l.spin * l.dur;
@@ -197,6 +204,7 @@ export function createHostile() {
             g.beginPath(); g.arc(l.x, l.y, 60, l.a, a2, l.spin < 0); g.stroke();
           }
         } else {
+          if (l.zone) { g.fillStyle = col(l.c, 0.06); g.fillRect(l.zone.x, l.zone.y, l.zone.w, l.zone.h); }
           const k = (l.age - l.warn) / l.dur;
           const grow = k < 0.15 ? k / 0.15 : k > 0.85 ? (1 - k) / 0.15 : 1;
           drawLaser(g, l.x, l.y, l.a, l.len, l.w, l.c, t, grow);

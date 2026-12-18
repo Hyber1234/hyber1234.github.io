@@ -221,14 +221,14 @@ function createSeerGauntlet(W: number, H: number): Challenge {
         g.save();
         g.fillStyle = col(INFO.color, 0.16); g.beginPath(); g.ellipse(s.x, s.y, R * 1.28, R * 1.28, 0, 0, Math.PI * 2); g.fill();
         const sh = g.createRadialGradient(s.x - R * 0.35, s.y - R * 0.4, R * 0.05, s.x, s.y, R);
-        sh.addColorStop(0, '#3a3440'); sh.addColorStop(0.35, '#121016'); sh.addColorStop(1, '#020203');
+        sh.addColorStop(0, '#5a3a78'); sh.addColorStop(0.35, '#1e1030'); sh.addColorStop(1, '#07030c');
         g.fillStyle = sh; g.beginPath(); g.ellipse(s.x, s.y, R, R, 0, 0, Math.PI * 2); g.fill();
         // the stripe: points of the great circle facing the viewer (z > 0)
         const [nx, ny, nz] = s.n;
         let ux = -ny, uy = nx, uz = 0; const ul = Math.hypot(ux, uy);
         if (ul < 1e-3) { ux = 1; uy = 0; } else { ux /= ul; uy /= ul; }
         const wx = ny * uz - nz * uy, wy = nz * ux - nx * uz, wz = nx * uy - ny * ux;
-        g.strokeStyle = '#ff2d55'; g.lineWidth = Math.max(2, R * 0.11); g.lineCap = 'round';
+        g.strokeStyle = '#c070ff'; g.lineWidth = Math.max(2, R * 0.11); g.lineCap = 'round';
         g.beginPath(); let on = false;
         for (let i = 0; i <= 72; i++) {
           const a = (i / 72) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
@@ -238,7 +238,7 @@ function createSeerGauntlet(W: number, H: number): Challenge {
           if (on) g.lineTo(X, Y); else { g.moveTo(X, Y); on = true; }
         }
         g.stroke();
-        g.strokeStyle = '#ff2d55'; g.lineWidth = Math.max(2, R * 0.06);
+        g.strokeStyle = '#a050ff'; g.lineWidth = Math.max(2, R * 0.06);
         g.beginPath(); g.ellipse(s.x, s.y, R, R, 0, 0, Math.PI * 2); g.stroke();
         // a soft specular glint
         g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.ellipse(s.x - R * 0.38, s.y - R * 0.42, R * 0.22, R * 0.14, -0.6, 0, Math.PI * 2); g.fill();
