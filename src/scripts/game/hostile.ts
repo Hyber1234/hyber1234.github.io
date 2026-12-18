@@ -6,7 +6,7 @@
  *
  * Pixel style: squares only, no smoothing, two-tone colours.
  */
-import { drawBullet, drawLaser, type BulletKind } from './bullets';
+import { drawBullet, drawLaser, drawBoom, type BulletKind } from './bullets';
 import { playEnemyShot, playLaserWarn, playLaserFire } from './sfx8';
 type RGB = [number, number, number];
 const col = (c: RGB, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
@@ -149,7 +149,7 @@ export function createHostile() {
         flashes.push({ x: b.x, y: b.y, r: b.r, age: 0, c: b.c });
         bombs.splice(i, 1);
       }
-      for (let i = flashes.length - 1; i >= 0; i--) { flashes[i].age += dt; if (flashes[i].age > 0.35) flashes.splice(i, 1); }
+      for (let i = flashes.length - 1; i >= 0; i--) { flashes[i].age += dt; if (flashes[i].age > 0.55) flashes.splice(i, 1); }
       for (let i = embers.length - 1; i >= 0; i--) { const e = embers[i]; e.age += dt; if (e.age > e.life) { embers.splice(i, 1); continue; } e.x += e.vx * dt; e.y += e.vy * dt; e.vx *= 0.96; e.vy *= 0.96; }
       return hit;
     },
@@ -171,13 +171,8 @@ export function createHostile() {
         const bx = Math.round(b.x), by = Math.round(b.y);
         g.fillRect(bx - 6, by - 1, 12, 3); g.fillRect(bx - 1, by - 6, 3, 12);
       }
-      for (const f of flashes) {
-        const k = f.age / 0.35;
-        g.fillStyle = col(WHITE, 0.55 * (1 - k));
-        g.beginPath(); g.arc(f.x, f.y, f.r * (0.8 + 0.3 * k), 0, Math.PI * 2); g.fill();
-        g.strokeStyle = col(f.c, 1 - k); g.lineWidth = 4;
-        g.beginPath(); g.arc(f.x, f.y, f.r * (0.8 + 0.4 * k), 0, Math.PI * 2); g.stroke();
-      }
+      // bombs going off: the explosion sheet, sized to the blast
+      for (const f of flashes) drawBoom(g, f.x, f.y, f.r, f.age / 0.55);
       // lasers: a thin blinking line while warning, then the beam
       for (const l of lasers) {
         const dx = Math.cos(l.a), dy = Math.sin(l.a);

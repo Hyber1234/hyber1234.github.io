@@ -594,7 +594,7 @@ export function createArsenal(host: Host) {
     const a0 = host.anchor();
     if (horizonX < 0) { horizonX = a0.x; horizonY = a0.y; }
     const k = 1 - Math.exp(-dt * 5);
-    horizonX += (a0.x - horizonX) * k; horizonY += (a0.y - horizonY) * k;
+    horizonX = a0.x; horizonY = a0.y; // pinned to the cursor (no lag)
     horizonA += dt * 2.4;
     if (host.disarmed()) return;
     host.pull(horizonX, horizonY, h.r * 2.6, h.pull, dt);

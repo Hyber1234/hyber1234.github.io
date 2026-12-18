@@ -4020,6 +4020,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       musicProbe: () => music.probe(),
       shoot: (x: number, y: number, a: number, sp: number, o: Parameters<typeof hostile.shot>[4]) => hostile.shot(x, y, a, sp, o),
       zap: (o: Parameters<typeof hostile.laser>[0]) => hostile.laser(o),
+      bomb: (x: number, y: number, r: number) => hostile.bomb(x, y, r, 0.6),
       abyss: () => (abyss ? { t: Math.round(gt - abyss.fightAt), fighting: gt >= abyss.fightAt, off: [Math.round(abyss.offX), Math.round(abyss.offY)], anchor: [Math.round(anchorX), Math.round(anchorY)] } : null),
       finale: () => abyss ? { on: !!abyss.finale, age: abyss.finale ? Math.round(gt - abyss.finale) : 0 } : null,
       abyssHearts: () => (abyss ? abyss.hearts.map((h) => ({ x: Math.round(h.x + Math.sin(h.sway) * 30), y: Math.round(h.y) })) : []),
