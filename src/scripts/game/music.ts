@@ -41,6 +41,12 @@ type Song = {
   leadMask?: string;
   /** per-bar plain bass on/off ('1'/'0') */
   bassMask?: string;
+  /** jazz: the arpeggio plays seventh chords (minor 7th on minor bars, the bar's `sev` on major ones) */
+  jazz?: boolean;
+  /** per-bar seventh for major chords (10 dominant, 11 major 7th) */
+  sev?: number[];
+  /** swing: the off-beat 8th is late by this fraction of a 16th (0…0.6) */
+  swing?: number;
 };
 
 /* ---------------------------------------------------------------- composing helpers */
@@ -200,7 +206,32 @@ const ABYSS: Song = {
   const B = phrase(ch, ['x...x...x...x...', 'x.......x...x...'], [[0, 1, 0, 4], [7, 8, 7, 4]], LOCRIAN, 24);
   ABYSS.lead = [...A, ...B]; ABYSS.chords = [...ch, ...ch];
 }
-export const SONGS = { main: MAIN, boss: BOSS, mega: MEGA, jungle: JUNGLE, ice: ICE, hell: HELL, abyss: ABYSS };
+/** the shop: an 8-bit elevator bossa: swung, seventh-chord arpeggios like an electric piano, a walking
+    triangle bass, brushed drums and a vibraphone-ish lead that slides through blue notes */
+const SHOP: Song = {
+  bpm: 112, duty: 0.25, arp: true, jazz: true, swing: 0.45, wave: 'sine', leadOct: 0, leadVol: 0.5, arpOct: 1, arpVol: 0.1, echo: 0.28, kick: 'soft',
+  chords: [[43, true], [48, false], [41, false], [38, true], [46, false], [45, false], [38, true], [48, false]],
+  sev: [10, 10, 11, 10, 11, 10, 10, 10],
+  lead: [
+    'D5 . . . F5 . . . A#4 . C5 . D5 . . .',
+    'E5 . . . G5 . . . A#5 . . . A5 . G5 .',
+    'A5 . . . . . . . E5 . . . F5 . A5 .',
+    'C6 . . . A5 . . . F5 . . . - - - -',
+    'D5 . . . F5 . A5 . . . . . G5 . F5 .',
+    'E5 . . . C#5 . E5 . G5 . . . F5 . E5 .',
+    'F5 . . . A5 . . . D6 . . . C6 . A5 .',
+    'G5 . . . E5 . . . C5 . D5 . E5 . . .',
+  ],
+  bass: 'R...T...F...X...',
+  drums: 'k.h.hkh.k.h.hkh.',
+  drumsB: 'k.hhhkh.k.hhhkhh',
+};
+{ // 24 bars (~51 s): the tune, a bluesy variation, the tune again
+  const A = SHOP.lead, ch = SHOP.chords;
+  const B = phrase(ch, ['x..x..x.x.......', 'x.x.x...x..x....', '..x.x.x.x...x...'], [[2, 4, 6, 7], [7, 6, 4, 2, 3], [4, 3, 2, 0, -1]], DORIAN, 24);
+  SHOP.lead = [...A, ...B, ...A]; SHOP.chords = [...ch, ...ch, ...ch]; SHOP.sev = [...SHOP.sev!, ...SHOP.sev!, ...SHOP.sev!];
+}
+export const SONGS = { shop: SHOP, main: MAIN, boss: BOSS, mega: MEGA, jungle: JUNGLE, ice: ICE, hell: HELL, abyss: ABYSS };
 export type SongName = keyof typeof SONGS;
 
 const NOTE: Record<string, number> = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
@@ -277,9 +308,9 @@ export function createMusic() {
       lpf.frequency.exponentialRampToValueAtTime(hi, t + cycle * 0.45);
       lpf.frequency.exponentialRampToValueAtTime(lo, t + cycle * 0.98);
     }
-    const v = 0.34;
+    const v = 0.27;
     g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + 0.01); g.gain.setValueAtTime(v, at + dur - 0.03); g.gain.linearRampToValueAtTime(0, at + dur);
-    sub.gain.setValueAtTime(0, at); sub.gain.linearRampToValueAtTime(0.55, at + 0.01); sub.gain.setValueAtTime(0.55, at + dur - 0.03); sub.gain.linearRampToValueAtTime(0, at + dur);
+    sub.gain.setValueAtTime(0, at); sub.gain.linearRampToValueAtTime(0.45, at + 0.01); sub.gain.setValueAtTime(0.45, at + dur - 0.03); sub.gain.linearRampToValueAtTime(0, at + dur);
     o1.connect(lpf); o2.connect(lpf); lpf.connect(sh).connect(g).connect(out); o3.connect(sub).connect(out);
     for (const o of [o1, o2, o3]) { o.start(at); o.stop(at + dur + 0.03); }
   };
@@ -314,6 +345,7 @@ export function createMusic() {
   // schedule one 16th step of the current song
   const play = (s: Song, out: AudioNode, i: number, at: number) => {
     const sp = 60 / s.bpm / 4, bars = s.chords.length, bar = Math.floor(i / 16) % bars, st = i % 16;
+    if (s.swing && st % 4 === 2) at += sp * s.swing; // swung off-beats
     const [root, minor] = s.chords[bar];
     const on = (mask: string | undefined) => !mask || mask[bar] !== '0';
     // lead: a note lasts until the next note or rest
@@ -335,9 +367,9 @@ export function createMusic() {
     }
     // bass (triangle, two octaves down)
     const b = s.bass[st];
-    if (on(s.bassMask) && b && b !== '.') { const n = root - 12 + (b === 'O' ? 12 : b === 'F' ? 7 : 0); tone(out, at, sp * 0.9, hz(n), 'triangle', 0.75); }
+    if (on(s.bassMask) && b && b !== '.') { const n = root - 12 + (b === 'O' ? 12 : b === 'F' ? 7 : b === 'T' ? (minor ? 3 : 4) : b === 'X' ? (minor ? 10 : 9) : 0); tone(out, at, sp * 0.9, hz(n), 'triangle', 0.75); }
     // arpeggio: chord tones cycling in 16ths, quiet and thin
-    if (s.arp && on(s.arpMask)) { const tri = [0, minor ? 3 : 4, 7, 12], n = root + 12 * (s.arpOct ?? 1) + tri[st % 4]; tone(fx ?? out, at, sp * 0.7, hz(n), pulse(0.125), s.arpVol ?? 0.16); }
+    if (s.arp && on(s.arpMask)) { const tri = s.jazz ? [0, minor ? 3 : 4, 7, minor ? 10 : (s.sev?.[bar] ?? 11)] : [0, minor ? 3 : 4, 7, 12], n = root + 12 * (s.arpOct ?? 1) + tri[st % 4]; tone(fx ?? out, at, sp * 0.7, hz(n), pulse(0.125), s.arpVol ?? 0.16); }
     // drums (every other 8-bar section plays the busier pattern)
     const d = (s.drumBars?.[bar] ?? (s.drumsB && Math.floor(bar / 8) % 2 ? s.drumsB : s.drums))[st];
     kick = s.kick ?? 'tight';

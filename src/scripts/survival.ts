@@ -1609,12 +1609,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (!inMenu() || shopOpen) return;
     shopOpen = true;
     renderShop(); el.shop.hidden = false;
+    music.muffle(false); if (!isGameMuted()) music.play('shop');
     el.keeperSay.textContent = KEEPER_HELLO[Math.floor(Math.random() * KEEPER_HELLO.length)];
     playPick();
   };
   const closeShop = () => {
     if (!shopOpen) return;
     shopOpen = false; el.shop.hidden = true; // back to the menu it was opened from
+    if (!isGameMuted()) music.play(boss ? (boss.super ? 'mega' : 'boss') : baseSong());
   };
   const KEEPER_HELLO = ['Coins first. Then we talk. Three purchases a run, no exceptions.', 'You bring boss coin. I bring things nobody else sells.', 'Browse. Don\'t touch the glass.', 'Every item here is one of a kind. Like me.'];
   const KEEPER_SOLD = ['A wise investment.', 'Pleasure doing business.', 'Spend it well.', 'No refunds.', 'Excellent taste.'];
@@ -4661,7 +4663,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         el.you.style.transform = `translate(${zoomOX + (h.x - zoomOX) * zoom}px, ${zoomOY + (h.y - zoomOY) * zoom}px)`;
       }
     }, 50);
-    setInterval(() => { if (open && running) music.muffle(!over && (paused || choosing || boonOpen || (!!pmode && pmode.phase === 'intro'))); }, 120);
+    setInterval(() => { if (open && running) music.muffle(!over && !shopOpen && (paused || choosing || boonOpen || (!!pmode && pmode.phase === 'intro'))); }, 120);
     muteBtn.addEventListener('click', () => setGameMuted(!isGameMuted()));
     q('.survival__pausebtn').addEventListener('click', () => (paused ? resume() : pause()));
     q('.survival__exit').addEventListener('click', closeGame);
@@ -4782,6 +4784,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       shields: () => logos.filter((l) => l.shMax > 0).map((l) => +(l.sh / l.shMax).toFixed(2)),
       hostile: () => hostile.count(),
       music: () => music.playing,
+      song: (n: 'shop' | 'boss' | 'mega' | 'main') => { music.play(n); return music.playing; },
       megaboss: (k: BossKind) => { forceMega = k; if (boss) endBoss(true, true); while ((bossCount + 1) % 5) bossCount++; spawnBoss(); },
       mega: () => (boss?.mega ? { kind: boss.kind, hp: boss.hp, max: boss.max, parts: boss.mega.parts().length, core: boss.mega.core(), walls: boss.mega.walls() } : null),
       musicProbe: () => music.probe(),
