@@ -47,6 +47,8 @@ export interface Mega {
   parts(): { x: number; y: number; r: number }[];
   /** where the boss's own (invisible) body sits: the snake's head, the spider's eye */
   core(): Pt;
+  /** can't be hurt yet (still entering the screen) */
+  immune(): boolean;
   /** play the death; done() turns true when it has finished */
   die(): void;
   done(): boolean;
@@ -85,7 +87,7 @@ export function createSnake(h: MegaHost): Mega {
   // everything scales with the screen, so it looks and plays the same on a laptop and a 2K monitor
   const SC = Math.min(W, H) / 800;
   const R = Math.max(18, Math.min(W, H) * 0.045), GAP = R * 1.85, N0 = 20, STEPPX = 3;
-  let n = N0, hp = 1, dead = false, deadAt = 0, t = 0;
+  let n = N0, hp = 1, dead = false, deadAt = 0, t = 0, entered = false;
   // the head's trail, 3 px apart: segment i sits GAP·i back along it
   const trail: Pt[] = [];
   // start just off the left or right edge, coming in
@@ -153,6 +155,7 @@ export function createSnake(h: MegaHost): Mega {
       // health → segments: each tenth lost pops a tail segment
       const want = Math.max(1, Math.ceil(hp * N0 - 1e-6));
       while (n > want) { const p = seg(n - 1); h.burst(p.x, p.y, R * 2.4, RED, 18); h.pop(1); n--; if (n === 1) { state = 'frenzy'; plan(); } }
+      if (!entered) { let all = true; for (let i = 0; i < n; i++) { const p = seg(i); if (p.x < R || p.x > W - R || p.y < R || p.y > H - R) { all = false; break; } } entered = all; }
       const sp = speedMul();
       if (state === 'frenzy') {
         if (advance(620 * SC * dt)) plan();
@@ -204,6 +207,7 @@ export function createSnake(h: MegaHost): Mega {
     },
     parts() { const out = []; for (let i = 0; i < n; i++) { const p = seg(i); out.push({ x: p.x, y: p.y, r: i ? R * (1 - (i / N0) * 0.25) : R * 1.35 }); } return out; },
     core() { return head(); },
+    immune() { return !entered; },
     die() { dead = true; deadAt = t; for (let i = 0; i < n; i++) { const p = seg(i); h.burst(p.x, p.y, R * 3, i ? RED : ORANGE, 24); } h.shake(); },
     done() { return dead && t - deadAt > 0.9; },
     walls() { return 0; },
@@ -239,6 +243,10 @@ export function createSpider(h: MegaHost): Mega {
   let nextAtk = 2, nextArea = 8, nextSwap = 20;
   const look = { x: W / 2, y: H / 2 };
   let areas: { a0: number; spin: number }[] = [], areaFire = 1.4, areaEnd = 4;
+  // eye turrets that open in the brick walls, ride the scroll, fire, and close again
+  type WallEye = { side: number; y: number; age: number; life: number; next: number };
+  let wallEyes: WallEye[] = [], nextWallEye = 3;
+  const WER = Math.max(16, ER * 0.42);
   type Bit = { x: number; y: number; vx: number; vy: number; a: number; va: number; side: number; lane: number };
   let bits: Bit[] = [];
   const footX = (side: number) => (side < 0 ? WALL : W - WALL);
@@ -329,7 +337,7 @@ export function createSpider(h: MegaHost): Mega {
         body.y += dir * walkV * dt; md = dir; scrollV = 0;
         if ((dir > 0 && body.y >= homeY()) || (dir < 0 && body.y <= homeY())) { body.y = homeY(); state = 'walk'; st = 0; }
       } else if (state === 'walk') {
-        scrollV = dir * walkV * 0.85; md = dir;
+        scrollV = dir * walkV * 1.5; md = dir;
         body.y += (homeY() - body.y) * Math.min(1, dt * 3);
         nextAtk -= dt; nextArea -= dt; nextSwap -= dt;
         if (nextAtk <= 0) { nextAtk = 0.8 + Math.random() * 0.35 - (1 - hp) * 0.3; fireAttack(); if (hp < 0.5 && Math.random() < 0.4) setTimeout(() => { if (!dead) fireAttack(); }, 350); }
@@ -361,6 +369,22 @@ export function createSpider(h: MegaHost): Mega {
       }
       scroll += scrollV * dt;
       legs(md, dt);
+      // wall eyes
+      if (state !== 'enter') {
+        nextWallEye -= dt;
+        if (nextWallEye <= 0 && wallEyes.length < 3 + Math.round((1 - hp) * 3)) {
+          nextWallEye = 2.2 - (1 - hp) * 1.1 + Math.random();
+          wallEyes.push({ side: Math.random() < 0.5 ? -1 : 1, y: H * (0.15 + Math.random() * 0.7), age: 0, life: 4.5 + Math.random() * 2, next: 0.9 });
+        }
+      }
+      for (const w of wallEyes) {
+        w.age += dt; w.y -= scrollV * dt;
+        if (w.age > 0.5 && w.age < w.life - 0.5) {
+          w.next -= dt;
+          if (w.next <= 0) { w.next = 1.3; const ex = w.side < 0 ? WALL - WER * 0.3 : W - WALL + WER * 0.3, m = h.anchor(); h.hostile.fan(ex, w.y, Math.atan2(m.y - w.y, m.x - ex), 3, 0.3, 230 * Math.sqrt(SC), { r: 5, c: PINK, sk: 'gem' }); }
+        }
+      }
+      wallEyes = wallEyes.filter((w) => w.age < w.life && w.y > -WER * 2 && w.y < H + WER * 2);
     },
     drawUnder(g) {
       if (wallK <= 0) return;
@@ -371,6 +395,14 @@ export function createSpider(h: MegaHost): Mega {
       for (const [x0, x1] of [[0, w], [W - w, W]] as [number, number][]) { g.save(); g.translate(0, -scroll); g.fillRect(x0, scroll, x1 - x0, H); g.restore(); }
       g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(Math.round(w) - 4, 0, 4, H); g.fillRect(Math.round(W - w), 0, 4, H);
       g.restore();
+      // the wall eyes: a hole in the bricks, then the eye opening in it (and closing before it goes)
+      const me = h.anchor();
+      for (const e of wallEyes) {
+        const x = e.side < 0 ? w - WER * 0.3 : W - w + WER * 0.3;
+        const open = Math.min(1, e.age / 0.5, (e.life - e.age) / 0.5);
+        disc(g, x, e.y, WER + 6, 'rgba(0,0,0,0.7)');
+        eye(g, x, e.y, WER, Math.max(0, open), me.x, me.y, PINK, open);
+      }
     },
     draw(g) {
       if (dead) {
@@ -398,7 +430,6 @@ export function createSpider(h: MegaHost): Mega {
         pline(g, hp0.x, hp0.y, kx, ky, Math.round(w1 * 0.5), back ? '#4a1424' : rgba(RIM)); pline(g, kx, ky, ex, ey, Math.round(w2 * 0.45), back ? '#4a1424' : rgba(RIM));
         if (!back) pline(g, hp0.x, hp0.y - 4, kx, ky - 4, 3, rgba(PINK, 0.5));
         disc(g, kx, ky, w1 * 0.55, rgba(DARK)); disc(g, kx, ky, w1 * 0.32, back ? '#7a1a2c' : rgba(RED));
-        pline(g, ex - f.side * ER * 0.4, ey, ex + f.side * 2, ey, 5, rgba(PINK)); // the claw gripping the wall
       }
       // the area laser: the eye turns with the beam
       let lx = look.x, ly = look.y, charge = 0;
@@ -414,14 +445,15 @@ export function createSpider(h: MegaHost): Mega {
     parts() { if (dead || state === 'gone') return []; const e = eyePos(); return [{ x: e.x, y: e.y, r: ER }]; },
     core() { return eyePos(); },
     die() {
-      dead = true; deadAt = t;
+      dead = true; deadAt = t; wallEyes = [];
       const e = eyePos();
       h.burst(e.x, e.y, ER * 4, [255, 255, 255], 40); h.burst(e.x, e.y, ER * 3, RED, 30); h.shake();
       bits = feet.map((f) => ({ x: e.x + f.side * HIP, y: e.y + f.lane * ER * 0.3, vx: f.side * (140 + Math.random() * 120) * SC, vy: (-300 - Math.random() * 160) * SC, a: 0, va: f.side * (2 + Math.random() * 2.5), side: f.side, lane: f.lane }));
     },
     done() { return dead && t - deadAt > 2.4; },
     walls() { return WALL * ease(wallK); },
-    push() { return dead || state === 'enter' ? 0 : -scrollV * 0.7; },
+    push() { return dead || state === 'enter' ? 0 : -scrollV * 1.0; },
+    immune() { return state === 'enter' || state === 'gone' || wallK < 1; },
   };
   return api;
 }

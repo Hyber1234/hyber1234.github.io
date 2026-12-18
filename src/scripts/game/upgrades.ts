@@ -99,7 +99,6 @@ export const UPGRADES: Upgrade[] = [
   { id: 'bigblast', name: 'Big Blasts', rarity: 'common', kind: 'mod', max: 4, desc: () => 'Every explosion +15% radius' },
   { id: 'aftershock', name: 'Aftershock', rarity: 'epic', kind: 'mod', max: 2, desc: (l) => `Explosions go off again 0.35s later at ${l === 1 ? 45 : 70}% damage` },
   // ---------------------------------------------------------------- defence, movement
-  { id: 'repulse', name: 'Repulse Field', rarity: 'rare', kind: 'weapon', max: 4, desc: (l) => (l === 1 ? 'Every 6s, shoves logos within 200px away, 25 damage' : '+15% radius, −0.8s') },
   { id: 'thorns', name: 'Thorns', rarity: 'common', kind: 'mod', max: 4, desc: (l) => `Logos touching the cursor take ${l * 35} damage per second` },
   { id: 'slipstream', name: 'Slipstream', rarity: 'rare', kind: 'mod', max: 3, desc: (l) => `While you move fast, weapons fire ${l * 15}% faster` },
   { id: 'afterburner', name: 'Afterburner', rarity: 'rare', kind: 'weapon', max: 4, desc: (l) => (l === 1 ? 'Moving leaves a burning trail, 30 damage per second' : '+30% trail damage, lasts longer') },
@@ -418,7 +417,7 @@ export function computeStats(L: Levels, inv: ItemInst[] = []): Stats {
     // Combo: up to 50 points, each worth `per` extra damage (×2.5 at level 1 full combo, ×4 at level 5)
     rage: ult === 'rage' ? { max: 50, per: 0.03 + 0.015 * (u - 1), keep: 2.5 + 0.5 * (u - 1) } : null,
     // stage 2 / 3 / 4 after holding still this long past the charge (upgrades shorten the wait)
-    sentinel: ult === 'sentinel' ? { charge: Math.max(0.4, 1 - 0.12 * (u - 1)), dps: 240 * (1 + 0.3 * (u - 1)) * dmgMul, width: 10 + 2 * (u - 1), stageTimes: [2.5, 5, 8].map((v) => v * (1 - 0.1 * (u - 1))) as [number, number, number] } : null,
+    sentinel: ult === 'sentinel' ? { charge: Math.max(0.4, 1 - 0.12 * (u - 1)), dps: 240 * (1 + 0.3 * (u - 1)) * dmgMul, width: 10 + 2 * (u - 1), stageTimes: [4, 8.5, 14].map((v) => v * (1 - 0.1 * (u - 1))) as [number, number, number] } : null,
     syn,
   };
 }

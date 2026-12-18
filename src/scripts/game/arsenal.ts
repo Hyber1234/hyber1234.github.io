@@ -167,7 +167,8 @@ export function createArsenal(host: Host) {
   /** Combo: the damage multiplier (every point of combo adds `per`) */
   const rageMul = () => (s.rage ? 1 + s.rage.per * Math.min(host.rage(), s.rage.max) : 1);
   /** cooldown speed right now: Slipstream while moving fast */
-  const pace = () => (s.slipstream && host.speed() > 450 ? 1 + s.slipstream : 1);
+  // fire rate: Slipstream while moving fast, and the Combo ultimate (up to +60 % at a full combo)
+  const pace = () => (s.slipstream && host.speed() > 450 ? 1 + s.slipstream : 1) * (s.rage ? 1 + 0.6 * Math.min(host.rage(), s.rage.max) / s.rage.max : 1);
   const rollHit = (tg: Target, dmg: number, x: number, y: number, dirx: number, diry: number, push: number, canCrit = true) => {
     dbgHits++;
     const frac = host.hpFrac(tg);

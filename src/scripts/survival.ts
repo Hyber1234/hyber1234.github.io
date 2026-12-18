@@ -24,7 +24,7 @@ import {
   playBossSpawn, playBossDown, playBossHit, playLifeLost, playLifeGain,
   playPowerSpawn, playPowerFail, playAlarm, playGameOver,
   playShoot, playZap, playPickup, playLevelUp, playPick, playCardHover,
-  playPortalOpen, playPortalEnter, playVictory, playChallengeFail, playJump, playPortalCrack, playStep, playEvilLaugh, playAbyss,
+  playPortalOpen, playPortalEnter, playVictory, playChallengeFail, playJump, playPortalCrack, playStep, playEvilLaugh, playAbyss, playComboUp, playComboLost,
 } from './game/sfx8';
 import { getKnobs } from './perf';
 import { createMusic } from './game/music';
@@ -58,7 +58,7 @@ const GRACE = 900; // ms (game time) of invulnerability after spawning
 
 const RULES = {
   LIVES: 3,
-  BOSS_EVERY: 500,
+  BOSS_EVERY: 900,
   BOSS_TIME: 30000,
   OVERFLOW_LIMIT: 75,
   OVERFLOW_TIME: 3000,
@@ -939,6 +939,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     nextBossAt = bossThreshold(bossCount + 1);
     playBossSpawn();
     music.play(sup ? 'mega' : 'boss');
+    arsenal.hurt(); // the Sentinel drops back to its first stage
     if (sup) { banner(kind === 'logo' ? 'MEGABOSS · KILL THE MINIONS' : 'MEGABOSS', kind === 'snake' ? 'THE SNAKE' : kind === 'spider' ? 'THE SPIDER' : 'THE SHIELDED ONE', 'is-mega'); after(250, () => playEvilLaugh()); }
     else toast(`BOSS ${bossCount} INCOMING`, 'is-boss');
     if (kind === 'logo') burst(x, y, base * 1.4, RED, 40);
@@ -993,6 +994,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   function bossDamage(amount: number) {
     if (!boss || !running) return;
     if (shielded()) { shieldHit = performance.now(); return; } // force field absorbs everything
+    if (boss.mega?.immune()) return; // still entering the screen
     boss.hp -= amount;
     const now = performance.now();
     if (now - boss.lastFlash > 90) {
@@ -1795,9 +1797,6 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const g = ctxTop;
     if (topDrawn) g.clearRect(0, 0, width, height);
     topDrawn = !!pu || running || !!abyss || holes.length > 0 || shielded() || rings.some((r) => r.top) || !!boss?.mega || megaFx.length > 0;
-    // the spider's walls go under everything
-    for (const m of megaFx) m.drawUnder(g, gt / 1000);
-    boss?.mega?.drawUnder(g, gt / 1000);
     // ages for all rings advance here (once per frame)
     for (let i = rings.length - 1; i >= 0; i--) {
       const r = rings[i];
@@ -1815,11 +1814,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       drawShields(g);
       drawEyes(g);
       drawTurrets(g);
-      for (const m of megaFx) m.draw(g, gt / 1000);
-      boss?.mega?.draw(g, gt / 1000);
       arsenal.draw(g);
       hostile.draw(g, gt / 1000);
       drawBoons(g);
+      // megabosses (and the spider's walls) render above everything else
+      for (const m of megaFx) { m.drawUnder(g, gt / 1000); m.draw(g, gt / 1000); }
+      if (boss?.mega) { boss.mega.drawUnder(g, gt / 1000); boss.mega.draw(g, gt / 1000); }
       if (portal) drawMainPortal(g);
       drawLens();
       // just hit: the cursor blinks while it can't be hurt
@@ -1880,7 +1880,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       if (comboShown >= 0 && n > comboShown) { el.comboN.classList.remove('is-bump'); void el.comboN.offsetWidth; el.comboN.classList.add('is-bump'); }
       comboShown = n; el.combo.hidden = false; html.classList.add('combo-on');
     }
-    if (tier !== comboTierShown) { comboTierShown = tier; el.combo.dataset.tier = String(tier); html.classList.toggle('combo-rainbow', tier >= 4); }
+    if (tier !== comboTierShown) { if (tier > comboTierShown && tier > 0 && comboTierShown >= 0) playComboUp(tier); comboTierShown = tier; el.combo.dataset.tier = String(tier); html.classList.toggle('combo-rainbow', tier >= 4); }
     // the time left to keep it
     el.comboBar.style.transform = `scaleX(${clamp((comboUntil - gt) / ((stats.rage?.keep ?? 2) * 1000), 0, 1).toFixed(3)})`;
     // sparks: a few from tier 1, more as it climbs (never a shower)
@@ -2068,7 +2068,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     }
     burst(x, y, r, c, 40);
   };
-  const portalR = () => Math.round(clamp(Math.min(width, height) * 0.06, 40, 62));
+  const portalR = () => Math.round(clamp(Math.min(width, height) * 0.12, 80, 124));
   const updateBoonBar = () => {
     if (!el.boonbar) return;
     el.boonbar.innerHTML = boons.map((b) => `<span class="survival__boon" style="--bc:${hexOf(CH_INFO[BOON[b].kind].color)}" title="${BOON[b].name}">${BOON[b].name.toUpperCase()}</span>`).join('');
@@ -2189,7 +2189,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const drawLens = () => {
     if (!lensEls.length) return;
     const P = portal;
-    if (!P || reduceFx()) { for (let i = 0; i < 3; i++) lensSet(i, 0, 0, 0, 0); return; }
+    if (!P) { for (let i = 0; i < 3; i++) lensSet(i, 0, 0, 0, 0); return; } // shown on every device
     const R = portalR(), age = gt - P.born, t = gt / 1000;
     // the cracks: a small pinch on each, kicking on its beat ("tum tum"), gone once it has broken open
     P.cracks.forEach((pts, i) => {
@@ -3282,7 +3282,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       if (!regenAt) regenAt = gt + stats.regen * 1000;
       else if (gt >= regenAt) { regenAt = 0; gainLife(); }
     } else regenAt = 0;
-    if (combo && gt >= comboUntil) combo = 0;
+    if (combo && gt >= comboUntil) { if (combo >= 5) playComboLost(); combo = 0; }
   };
   const confine = () => {
     const all = boss ? [...logos, boss.logo] : logos;

@@ -20,7 +20,6 @@ export const SYNERGIES: Synergy[] = [
   { id: 'storm', name: 'Storm Front', parts: ['chain', 'laser'], color: '#50ecff', desc: (t) => `Laser hits arc lightning to ${1 + t} enemies per beam` },
   { id: 'firestorm', name: 'Firestorm', parts: ['explosive', 'mines'], color: '#ff8a2a', desc: (t) => `Mines throw ${1 + t} extra blasts, explosions +${10 + 5 * t}% radius` },
   { id: 'toxic', name: 'Toxic Cloud', parts: ['venom', 'aura'], color: '#46f08c', desc: () => 'The aura also poisons everything it touches' },
-  { id: 'iron', name: 'Iron Curtain', parts: ['repulse', 'thorns'], color: '#b8c2cc', desc: (t) => `Repulse hits ${2 + t}× harder, thorns reach ${30 + 10 * t}% further` },
   { id: 'bullethell', name: 'Bullet Hell', parts: ['multi', 'rapid', 'back'], color: '#ffd84a', desc: (t) => `Every 6th volley also fires a ring of ${6 + 2 * t} bullets` },
   { id: 'hunter', name: 'Hunter’s Mark', parts: ['homing', 'seeker'], color: '#ff5fd2', desc: (t) => `+1 missile, missiles +${20 + 10 * t}% damage, bullets steer harder` },
   { id: 'rang', name: 'Return to Sender', parts: ['boomerang', 'bounce'], color: '#ffd84a', desc: (t) => `+1 boomerang, boomerangs +${20 * t}% damage and bigger` },

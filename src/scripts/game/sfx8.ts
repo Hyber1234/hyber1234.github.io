@@ -61,6 +61,8 @@ const BANK: Record<string, [Patch, number]> = {
   laserHum: [{ wave_type: SQUARE, p_base_freq: 0.19, p_env_sustain: 0.55, p_env_decay: 0, p_duty: 0.5, p_vib_strength: 0.55, p_vib_speed: 0.8, p_lpf_freq: 0.55, p_lpf_resonance: 0.3 }, 0.06],
   laserWarn: [{ wave_type: SQUARE, p_base_freq: 0.42, p_freq_ramp: 0.2, p_env_sustain: 0.12, p_env_decay: 0.1, p_duty: 0.125, p_repeat_speed: 0.7 }, 0.05],
   thud: [{ wave_type: NOISE, p_base_freq: 0.12, p_freq_ramp: -0.2, p_env_sustain: 0.06, p_env_punch: 0.5, p_env_decay: 0.2, p_lpf_freq: 0.45 }, 0.14],
+  comboUp: [{ wave_type: SQUARE, p_base_freq: 0.4, p_freq_ramp: 0.2, p_env_sustain: 0.12, p_env_decay: 0.2, p_duty: 0.2, p_arp_mod: 0.5, p_arp_speed: 0.7 }, 0.15],
+  comboLost: [{ wave_type: SQUARE, p_base_freq: 0.42, p_freq_ramp: -0.3, p_env_sustain: 0.15, p_env_decay: 0.25, p_duty: 0.4, p_duty_ramp: -0.4, p_lpf_freq: 0.7 }, 0.15],
   jump: [{ wave_type: SQUARE, p_base_freq: 0.3, p_freq_ramp: 0.24, p_env_sustain: 0.15, p_env_decay: 0.2, p_duty: 0.3 }, 0.1],
 };
 
@@ -240,3 +242,8 @@ export function playAbyss() {
   }
   gameOut(D);
 }
+
+/** the combo reaches a new tier (higher tiers pitch up) */
+export const playComboUp = (tier: number) => play('comboUp', { rate: 1 + tier * 0.12, vary: 0 });
+/** a combo of 5+ runs out */
+export const playComboLost = () => play('comboLost', { vary: 0 });
