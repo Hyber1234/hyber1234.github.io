@@ -18,7 +18,7 @@ const DUR = 700;
 export function createAbout(onClose: () => void): ViewController | null {
   document.querySelectorAll<HTMLElement>('.about__eyebrow, .about__title, .about__lead, .about__body, .about__facts dt, .about__facts dd')
     .forEach((el) => splitLetters(el, el.matches(WORD_SELECTOR)));
-  // skill tags: a soft xylophone note that climbs the scale with every hover
+  // skill tags: an electric guitar power chord that climbs a pentatonic riff with every hover
   document.querySelectorAll<HTMLElement>('.about__skills li').forEach((li) => {
     li.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') playBlip(); });
   });

@@ -549,35 +549,56 @@ export function playNuke() {
 }
 
 /**
- * Soft xylophone note for the About skill tags: climbs one step of a major scale on every
- * hover (C5 → C6), then starts over from the bottom. A wooden bar = a sine fundamental
- * plus a quick, quieter inharmonic overtone (≈3.9×) and a tiny mallet click; kept quiet.
+ * Electric guitar for the About skill tags: every hover plays the next note of an E minor
+ * pentatonic riff as a power chord (root + fifth + octave), climbing, then starting over.
+ * The strings are Karplus-Strong plucks rendered into a buffer (exact pitch, a real string's
+ * decay), then an overdrive and a speaker-cabinet low-pass make it electric. Kept quiet.
  */
-const SCALE = [0, 2, 4, 5, 7, 9, 11, 12]; // semitones above C5
-const XYLO_VOL = 0.1; // (master was halved; this keeps the xylophone where it was)
+const RIFF = [0, 3, 5, 7, 10, 12, 15, 17]; // semitones above E3: E G A B D E G A
+const GTR_VOL = 0.09;
 let blipStep = 0;
+const strings = new Map<number, AudioBuffer>();
+let drive: Float32Array | null = null;
+/** a plucked string (Karplus-Strong): a noise burst circling a delay line that softens each pass */
+function pluck(c: AudioContext, f: number, dur = 1.4): Float32Array {
+  const sr = c.sampleRate, n = Math.floor(sr * dur), N = Math.max(2, Math.round(sr / f));
+  const y = new Float32Array(n);
+  let prev = 0;
+  for (let i = 0; i < N && i < n; i++) { const r = Math.random() * 2 - 1; prev = prev * 0.5 + r * 0.5; y[i] = prev; } // pick: slightly soft attack
+  for (let i = N; i < n; i++) y[i] = 0.5 * (y[i - N] + y[i - N - 1 < 0 ? 0 : i - N - 1]) * 0.9965;
+  return y;
+}
+function chord(c: AudioContext, f: number) {
+  const key = Math.round(f);
+  let b = strings.get(key);
+  if (!b) {
+    const root = pluck(c, f), fifth = pluck(c, f * 1.4983), oct = pluck(c, f * 2);
+    b = c.createBuffer(1, root.length, c.sampleRate);
+    const d = b.getChannelData(0), lag = Math.floor(c.sampleRate * 0.008); // a quick downstroke: low string first
+    for (let i = 0; i < d.length; i++) d[i] = root[i] * 0.5 + (i >= lag ? fifth[i - lag] : 0) * 0.4 + (i >= lag * 2 ? oct[i - lag * 2] : 0) * 0.3;
+    strings.set(key, b);
+  }
+  return b;
+}
 export function playBlip() {
   const c = ready();
   if (!c || !master) return;
-  voice(0.5);
-  const f = 523.25 * Math.pow(2, SCALE[blipStep] / 12);
-  blipStep = (blipStep + 1) % SCALE.length;
+  voice(1.2);
+  const f = 164.81 * Math.pow(2, RIFF[blipStep] / 12); // E3 upwards
+  blipStep = (blipStep + 1) % RIFF.length;
   const t = c.currentTime;
-  const partial = (freq: number, vol: number, decay: number) => {
-    const o = c.createOscillator();
-    o.type = 'sine';
-    o.frequency.value = freq;
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
-    o.connect(g).connect(master!);
-    o.start(t);
-    o.stop(t + decay + 0.02);
-  };
-  partial(f, XYLO_VOL, 0.55); // the bar's ring
-  partial(f * 3.93, XYLO_VOL * 0.25, 0.09); // bright overtone, gone almost at once
-  partial(f * 9.2, XYLO_VOL * 0.08, 0.025); // mallet click
+  const src = c.createBufferSource(); src.buffer = chord(c, f);
+  // overdrive: soft-clipped, a bit asymmetric (warm, like a tube amp)
+  if (!drive) { drive = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = (i / 1023) * 2 - 1; drive[i] = Math.tanh(x * 6 + 0.15) - Math.tanh(0.15); } }
+  const sh = c.createWaveShaper(); sh.curve = drive as Float32Array<ArrayBuffer>; sh.oversample = '4x';
+  const pre = c.createGain(); pre.gain.value = 2.2;
+  const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 90;
+  const mid = c.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 900; mid.Q.value = 0.8; mid.gain.value = 4;
+  const cab = c.createBiquadFilter(); cab.type = 'lowpass'; cab.frequency.value = 3400; cab.Q.value = 0.9;
+  const g = c.createGain();
+  g.gain.setValueAtTime(GTR_VOL, t); g.gain.setValueAtTime(GTR_VOL, t + 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.35);
+  src.connect(pre).connect(sh).connect(hp).connect(mid).connect(cab).connect(g).connect(master);
+  src.start(t); src.stop(t + 1.4);
 }
 
 /* ---------- Survival mode cues (short synthesized blips, routed through the limiter) ---------- */
