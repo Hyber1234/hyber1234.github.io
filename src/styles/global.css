@@ -2049,8 +2049,9 @@ html.combo-on .survival__syns { top: calc(max(14px, env(safe-area-inset-top)) + 
 .survival[data-biome] { background-image: none; }
 
 /* ---------- survival: shop ---------- */
-.survival__shopbtn { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 44px); z-index: 6; display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px 6px 7px; font-family: 'Press Start 2P', var(--font-mono); font-size: 10px; color: #ffd84a; background: rgb(0 0 0 / 0.55); border: 0; box-shadow: inset 0 0 0 2px #6a4cff80; cursor: pointer; image-rendering: pixelated; }
+.survival__shopbtn { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 44px); z-index: 12; display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px 6px 7px; font-family: 'Press Start 2P', var(--font-mono); font-size: 10px; color: #ffd84a; background: rgb(0 0 0 / 0.55); border: 0; box-shadow: inset 0 0 0 2px #6a4cff80; cursor: pointer; image-rendering: pixelated; }
 .survival__shopbtn:hover, .survival__shopbtn:focus-visible { box-shadow: inset 0 0 0 2px #b066ff, 0 0 18px -4px #7a5cff; }
+.survival__shopbtn[hidden] { display: none; }
 .survival__shopbtn.has-coins { animation: sv-shopglow 1.6s steps(8) infinite; }
 @keyframes sv-shopglow { 50% { box-shadow: inset 0 0 0 2px #ffd84a, 0 0 18px -4px #ffd84a; } }
 .survival__coins::before { content: '● '; }
@@ -2065,8 +2066,35 @@ html.combo-on .survival__syns { top: calc(max(14px, env(safe-area-inset-top)) + 
 .survival__shop-left { color: rgb(255 255 255 / 0.55); }
 .survival__shop-body { display: grid; grid-template-columns: 150px 1fr; gap: 18px; align-items: end; }
 .survival__keeper { display: grid; justify-items: center; gap: 0; }
-.survival__keeper-head { width: 74px; height: 74px; display: grid; place-items: center; color: #fff; animation: sv-keeper 2.4s steps(4) infinite; position: relative; z-index: 1; margin-bottom: -6px; }
-.survival__keeper-head svg, .survival__keeper-head img { width: 100%; height: 100%; }
+.survival__keeper { position: relative; }
+.survival__keeper-head { position: relative; z-index: 1; width: 130px; height: 155px; animation: sv-keeper 3.2s steps(2) infinite; }
+.survival__keeper-h { width: 100%; height: 100%; image-rendering: pixelated; filter: drop-shadow(0 4px 0 #000); }
+.survival__keeper-eye { animation: sv-blink 5s steps(1) infinite; transform-origin: center; }
+@keyframes sv-blink { 96% { opacity: 1; } 97%, 99% { opacity: 0; } }
+.survival__keeper-hat { position: absolute; left: 50%; top: -14px; width: 40px; height: 14px; translate: -50% 0; background: linear-gradient(#0b0b10 0 0) 6px 0 / 28px 10px no-repeat, linear-gradient(#b066ff 0 0) 6px 7px / 28px 3px no-repeat, linear-gradient(#0b0b10 0 0) 0 10px / 40px 4px no-repeat; image-rendering: pixelated; }
+.survival__keeper.is-sale .survival__keeper-head { animation: sv-keeper-nod 0.9s steps(6); }
+@keyframes sv-keeper-nod { 0% { translate: 0 0; } 20% { translate: 0 -8px; rotate: -4deg; } 45% { translate: 0 4px; rotate: 0deg; } 60% { translate: 0 0; } 75% { translate: 0 -3px; } 100% { translate: 0 0; } }
+@keyframes sv-keeper-bow { 30% { translate: 0 3px; } }
+.survival__keeper.is-sale .survival__keeper-say { animation: sv-say 0.5s steps(4); }
+@keyframes sv-say { from { clip-path: inset(0 100% 0 0); } }
+.survival__keeper-fx { position: absolute; left: 50%; top: 96px; width: 0; height: 0; pointer-events: none; z-index: 2; }
+.survival__keeper-fx i { position: absolute; width: 6px; height: 6px; margin: -3px; background: #ffd84a; box-shadow: 0 0 0 2px #b07a12; opacity: 0; animation: sv-coinburst 0.8s steps(8) var(--t) forwards; }
+.survival__keeper-fx i:nth-child(3n) { background: #fff6c0; }
+@keyframes sv-coinburst { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0); } 60% { opacity: 1; transform: rotate(var(--a)) translateY(calc(-1 * var(--d))); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(-1 * var(--d) - 10px)) scale(0.4); } }
+.survival__flyware { position: fixed; z-index: 99999; width: 48px; height: 48px; pointer-events: none; image-rendering: pixelated; animation: sv-flyware 0.85s cubic-bezier(0.5, -0.4, 0.6, 1) forwards; }
+@keyframes sv-flyware { 0% { transform: translate(0, 0) scale(1); } 40% { transform: translate(calc(var(--dx) * 0.4), calc(var(--dy) * 0.4 - 60px)) scale(1.5) rotate(-12deg); } 100% { transform: translate(var(--dx), var(--dy)) scale(0.2) rotate(20deg); opacity: 0.2; } }
+.survival__ware.is-stamped .survival__tag { animation: sv-stamp 0.45s cubic-bezier(0.2, 1.8, 0.4, 1); }
+@keyframes sv-stamp { from { transform: scale(3) rotate(-14deg); opacity: 0; } }
+.survival__ware.is-stamped { animation: sv-shelfshake 0.4s steps(4); }
+@keyframes sv-shelfshake { 25% { translate: -3px 0; } 50% { translate: 3px 0; } 75% { translate: -2px 0; } }
+/* where you'll be when the menu closes */
+.survival__you { position: absolute; left: 0; top: 0; z-index: 9; width: 0; height: 0; pointer-events: none; }
+.survival__you[hidden] { display: none; }
+.survival__you::before { content: ''; position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgb(0 0 0 / 0.5), 0 0 14px 2px rgb(255 255 255 / 0.6); }
+.survival__you::after { content: ''; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.7); animation: sv-you 1.4s ease-out infinite; }
+@keyframes sv-you { from { transform: scale(0.5); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+.survival__you span { position: absolute; left: 0; top: 16px; translate: -50% 0; font-family: 'Press Start 2P', var(--font-mono); font-size: 7px; color: #fff; text-shadow: 0 1px 0 #000, 0 0 6px #000; letter-spacing: 1px; }
+@media (prefers-reduced-motion: reduce) { .survival__you::after, .survival__keeper-head, .survival__keeper.is-sale * { animation: none !important; } }
 @keyframes sv-keeper { 50% { translate: 0 -3px; } }
 .survival__keeper-suit { width: 96px; height: 72px; }
 .survival__keeper-say { margin: 8px 0 0; padding: 8px; font-size: 7px; line-height: 1.8; text-align: left; color: rgb(255 255 255 / 0.8); background: #1a1436; box-shadow: inset 0 0 0 2px #3a2c7a; }

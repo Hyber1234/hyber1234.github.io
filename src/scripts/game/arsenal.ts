@@ -774,14 +774,10 @@ export function createArsenal(host: Host) {
         g.fillRect(Math.round(p.x - z / 2 + Math.sin(p.born * 40) * 2), Math.round(p.y - z / 2), z, z);
       }
     }
-    // meteors on their way: a shrinking target ring, then the rock coming down
+    // meteors on their way: just the rock coming down
     for (const m of meteors) {
       const k = Math.min(1, (now - m.born) / Math.max(0.05, m.land - m.born));
-      g.strokeStyle = col(ORANGE, 0.35 + 0.4 * k);
-      g.lineWidth = 2;
-      g.setLineDash([6, 6]);
-      g.beginPath(); g.arc(m.x, m.y, m.r * (1.15 - 0.15 * k), 0, Math.PI * 2); g.stroke();
-      g.setLineDash([]);
+      // no target ring: meteors can't hurt you, so a warning would only mislead
       const fx = m.x - 140 * (1 - k), fy = m.y - 260 * (1 - k);
       g.fillStyle = col([255, 230, 160]); sq(g, fx, fy, 10);
       g.fillStyle = col(ORANGE, 0.6); sq(g, fx - 8 * (1 - k) - 4, fy - 14 * (1 - k) - 6, 7);
