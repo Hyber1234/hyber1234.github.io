@@ -55,7 +55,7 @@ export const UPGRADES: Upgrade[] = [
   { id: 'homing', name: 'Homing Missile', rarity: 'rare', kind: 'weapon', max: 5, desc: (l) => (l === 1 ? 'A seeking missile every 2.5s, 60 damage blast' : l === 3 || l === 5 ? '+1 missile per volley' : '+15% damage, −0.2s reload') },
   { id: 'chain', name: 'Chain Lightning', rarity: 'epic', kind: 'weapon', max: 5, desc: (l) => (l === 1 ? 'Every 3s a bolt jumps between 3 enemies, 40 damage' : `Jumps between ${l + 2} enemies`) },
   { id: 'explosive', name: 'Explosive Rounds', rarity: 'epic', kind: 'mod', max: 3, desc: (l) => `${pct(l * 0.25)} of bullets explode (35% damage, ${50 + l * 10}px)` },
-  { id: 'drone', name: 'Drone', rarity: 'rare', kind: 'weapon', max: 5, desc: (l) => ['A drone orbits you and shoots (15 dmg/s)', '+1 drone', 'Drones fire 50% faster', 'Drone damage 15 → 25', '+1 drone'][l - 1] },
+  { id: 'drone', name: 'Drone', rarity: 'rare', kind: 'weapon', max: 5, desc: (l) => ['A drone orbits you and shoots (45 damage a shot)', '+1 drone', 'Drones fire 50% faster', 'Drone damage 45 → 75', '+1 drone'][l - 1] },
   { id: 'bang', name: 'Bigger Bang', rarity: 'common', kind: 'mod', max: 5, desc: () => 'Click explosion: +15% radius, −0.3s cooldown' },
   // ---------------------------------------------------------------- extras (B)
   { id: 'velocity', name: 'Velocity', rarity: 'common', kind: 'mod', max: 3, desc: () => '+25% bullet speed and range' },
@@ -223,6 +223,8 @@ export const xpNeed = (n: number) => Math.round(5 + 3 * n + 0.11 * n * n);
 
 export interface Stats {
   dmgMul: number; // all weapons
+  /** a final multiplier on every hit (shop boosts) */
+  extraDmg: number;
   fireInterval: number; // s between Blaster volleys
   cdMul: number; // every other weapon's cooldown
   bulletDmg: number;
@@ -320,11 +322,12 @@ export function computeStats(L: Levels, inv: ItemInst[] = []): Stats {
   const drone = droneLv || spare ? {
     n: (droneLv ? 1 + (droneLv >= 2 ? 1 : 0) + (droneLv >= 5 ? 1 : 0) : 0) + inv.filter((x) => x.id === 'sparedrone').length,
     every: (droneLv >= 3 ? 1 / 1.5 : 1) * (sy('orbital') ? 1 / (1.3 + 0.1 * sy('orbital')) : 1),
-    dmg: (droneLv ? (droneLv >= 4 ? 25 : 15) : spare / Math.max(1, inv.filter((x) => x.id === 'sparedrone').length)) * dmgMul,
+    dmg: (droneLv ? (droneLv >= 4 ? 75 : 45) : spare * 3 / Math.max(1, inv.filter((x) => x.id === 'sparedrone').length)) * dmgMul,
     missiles: !!g('gunship'),
   } : null;
   return {
     dmgMul,
+    extraDmg: 1,
     fireInterval: (0.45 * Math.pow(0.9, g('rapid'))) / Math.pow(0.9, g('heavy')) / (1 + it('battery')),
     cdMul,
     bulletDmg: 34 * dmgMul,

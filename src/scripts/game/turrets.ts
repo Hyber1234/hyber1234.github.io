@@ -29,6 +29,32 @@ const K = {
   wing: rgba(90, 26, 48), maw: rgba(44, 6, 16),
 };
 
+/* ---------- zone colours: the eye turrets take on the biome they live in ---------- */
+export type TurretZone = 'base' | 'jungle' | 'ice' | 'hell';
+const ZONE_K: Record<Exclude<TurretZone, 'base'>, Partial<Record<keyof typeof K, number>>> = {
+  // leafy green flesh, a yellow-green iris
+  jungle: { line: rgba(6, 16, 6), socket: rgba(16, 40, 14), socket2: rgba(26, 70, 22), flesh: rgba(46, 110, 36), flesh2: rgba(84, 160, 52),
+    red: rgba(196, 220, 40), red2: rgba(90, 120, 10), red3: rgba(240, 250, 120), vein: rgba(150, 230, 70), glow: rgba(190, 255, 110),
+    lid: rgba(40, 92, 30), lid2: rgba(26, 62, 20), wing: rgba(40, 96, 34), maw: rgba(10, 30, 8), white: rgba(244, 248, 226), white2: rgba(200, 214, 176) },
+  // pale ice blue, a white-cyan iris
+  ice: { line: rgba(8, 18, 34), socket: rgba(22, 48, 80), socket2: rgba(40, 80, 120), flesh: rgba(80, 140, 190), flesh2: rgba(140, 200, 236),
+    red: rgba(120, 230, 255), red2: rgba(30, 110, 170), red3: rgba(226, 250, 255), vein: rgba(170, 236, 255), glow: rgba(200, 248, 255),
+    lid: rgba(70, 120, 170), lid2: rgba(44, 86, 130), wing: rgba(70, 126, 176), maw: rgba(10, 24, 44), void2: rgba(40, 120, 200) },
+  // molten orange and red, a black slit in a gold iris
+  hell: { line: rgba(20, 4, 0), socket: rgba(50, 14, 4), socket2: rgba(90, 28, 6), flesh: rgba(170, 52, 10), flesh2: rgba(236, 110, 20),
+    red: rgba(255, 170, 30), red2: rgba(170, 50, 0), red3: rgba(255, 236, 120), vein: rgba(255, 120, 20), glow: rgba(255, 200, 60),
+    lid: rgba(120, 34, 6), lid2: rgba(80, 22, 4), wing: rgba(130, 40, 8), maw: rgba(30, 6, 0), white: rgba(255, 236, 200), white2: rgba(230, 190, 150) },
+};
+let zoneMap: Map<number, number> | null = null;
+/** set by the game when the biome changes; every turret painted afterwards uses its colours */
+export function setTurretZone(z: TurretZone) {
+  if (z === 'base') { zoneMap = null; return; }
+  const m = new Map<number, number>();
+  for (const [k, v] of Object.entries(ZONE_K[z])) m.set(K[k as keyof typeof K], v!);
+  zoneMap = m;
+}
+const recolor = (buf: Uint32Array) => { if (!zoneMap) return; for (let i = 0; i < buf.length; i++) { const v = buf[i]; if (v) { const r = zoneMap.get(v); if (r !== undefined) buf[i] = r; } } };
+
 function canvas(n: number) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = n;
@@ -145,6 +171,7 @@ export function createTurretPainter(tier: Tier) {
       // about to fire: the outline pulses red
       if (charge > 0 && Math.floor(t * 12) % 2 === 0) for (let i = 0; i < p.buf.length; i++) if (p.buf[i] === K.line) p.buf[i] = K.glow;
       if (flash > 0) for (let i = 0; i < p.buf.length; i++) if (p.buf[i] && (p.buf[i] === K.socket || p.buf[i] === K.flesh || p.buf[i] === K.socket2) && i % 3 === 0) p.buf[i] = K.flash;
+      recolor(p.buf);
       p.g.putImageData(p.img, 0, 0);
     },
   };
@@ -163,6 +190,7 @@ export function createOrbiterPainter() {
       disc(p, c, c, 4.6, K.white, charge > 0 ? K.glow : K.line);
       eye(p, c, c, 4, 3.2, lid, lookX * 1.3, lookY * 1.1, {});
       if (flash > 0) for (let i = 0; i < p.buf.length; i++) if (p.buf[i] && i % 2 === 0) p.buf[i] = K.flash;
+      recolor(p.buf);
       p.g.putImageData(p.img, 0, 0);
     },
   };

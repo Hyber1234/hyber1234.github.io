@@ -40,7 +40,7 @@ export const ITEMS: Item[] = [
   { id: 'rod', name: 'Lightning Rod', v: [6, 4.5, 3.5, 2.5], desc: (v) => `A free lightning chain every ${v}s` },
   { id: 'locket', name: 'Heart Locket', v: [0, 1, 1, 2], desc: (v) => (v ? `+${v} max ${v > 1 ? 'lives' : 'life'}, heals 1 when found` : 'Heals 1 life when found') },
   { id: 'vial', name: 'Venom Vial', v: [10, 16, 24, 35], desc: (v) => `Hits poison for ${p(v)} of their damage over 3s` },
-  { id: 'sparedrone', name: 'Spare Drone', v: [12, 16, 22, 30], desc: (v) => `An extra drone that shoots (${v} damage)` },
+  { id: 'sparedrone', name: 'Spare Drone', v: [12, 16, 22, 30], desc: (v) => `An extra drone that shoots (${v * 3} damage a shot)` },
   { id: 'clover', name: 'Four-Leaf Clover', v: [1, 1, 2, 2], desc: (v) => `+${v} reroll${v > 1 ? 's' : ''}, better odds of rare cards` },
 ];
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i])) as Record<ItemId, Item>;

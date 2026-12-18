@@ -29,6 +29,7 @@ import {
 import { getKnobs } from './perf';
 import { createMusic } from './game/music';
 import { pixelize } from './game/pixelize';
+import { SHOP_ITEMS, SHOP_BY_ID, SHOP_BUYS, rollStock, applyShop, type ShopId } from './game/shop';
 import { biomeFor, paintBiome, BIOME_COLOR, BIOME_NAME, type Biome } from './game/biomes';
 import { createSnake, createSpider, type Mega } from './game/megabosses';
 import { setCursorResist } from './cursor';
@@ -39,7 +40,7 @@ import { ITEM_BY_ID, ITEM_RARITY, INV_MAX, rollItem, itemDesc, type ItemInst, ty
 import { SYNERGIES, SYN_BY_ID, partTier, synergyTiers, type SynId } from './game/synergies';
 import { createHostile, RED as H_RED, PINK as H_PINK, ORANGE as H_ORANGE, VIOLET as H_VIOLET } from './game/hostile';
 import { createEldritch, GW as ELD_W, GH as ELD_H } from './game/eldritch';
-import { createTurretPainter, createOrbiterPainter, tierOf, TIER, type Tier } from './game/turrets';
+import { setTurretZone, createTurretPainter, createOrbiterPainter, tierOf, TIER, type Tier } from './game/turrets';
 import { createWatcherPainter, createSeerPainter, createBurner, WATCHER_N, SEER_N, WATCH_ROT, WATCH_STILL } from './game/eyes';
 import { iconSvg } from './game/icons';
 import { pixelateLogo } from './game/pixel-logo';
@@ -209,6 +210,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const byBody = new Map<number, Logo>();
   let boss: Boss | null = null;
   let elites: Logo[] = [];
+  /* the shop: coins dropped by bosses, six exclusive boosts per run, three purchases */
+  let coins = 0, purchases = 0, shopOpen = false, stock: ShopId[] = rollStock();
+  const shopOwned = new Set<ShopId>();
+  let coinDrops: { x: number; y: number; vx: number; vy: number; born: number }[] = [];
   /* relative mouse control: while you play, the pointer is locked and only its MOVEMENT drives your
      cursor (a virtual pointer vX/vY, in client coords). Menus release the lock so the real mouse can
      click; your cursor stays exactly where it was and carries on from there when play resumes. */
@@ -1001,6 +1006,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       addScore(100 + b.index * 50, x, y, true);
       toast('BOSS DEFEATED', 'is-good');
       after(600, () => { if (!over) spawnChest(x, y, true); }); // every boss drops a chest (with a rarer item and an upgrade)
+      dropCoins(x, y, (b.super ? 10 : 3 + Math.floor(b.index / 2)) * (shopOwned.has('midas') ? 2 : 1));
       // defeating a boss eradicates every enemy, and each one pays its points
       if (!quiet) purge(true);
     } else if (!quiet) {
@@ -1320,7 +1326,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
 
   /* ======================================================= levelling */
   const refreshStats = () => {
-    stats = computeStats(levels, inv);
+    stats = applyShop(computeStats(levels, inv), shopOwned);
     arsenal.setStats(stats);
     if (lives > stats.maxLives) lives = stats.maxLives;
     // announce synergies that just switched on, or grew
@@ -1563,12 +1569,86 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (!el.build) return;
     const u = ultOf(levels);
     const parts: string[] = [];
+    const owned = UPGRADES.filter((c) => lv(levels, c.id) > 0 && c.id !== u);
+    parts.push(`<p class="survival__build-h">CARDS ${owned.length + (u ? 1 : 0)}</p>${owned.length ? `<div class="survival__deck">${owned.map((c) => { const L = lv(levels, c.id); return `<div class="survival__dcard"><div class="survival__dcard-top">${iconSvg(c.id, 32)}<span><b>${c.name}</b><i>LV ${L}${c.max ? ` / ${c.max}` : ''}</i></span></div><ul>${Array.from({ length: L }, (_, k) => `<li>${c.desc(k + 1)}</li>`).join('')}</ul></div>`; }).join('')}</div>` : '<p class="survival__build-row is-faint">Level up to pick cards</p>'}`);
+    if (shopOwned.size) parts.push(`<p class="survival__build-h">SHOP ${shopOwned.size}/${SHOP_BUYS}</p>${[...shopOwned].map((id) => `<p class="survival__build-row" style="--rc:#b066ff">${iconSvg(`shop-${id}`, 20)}<span><b>${SHOP_BY_ID[id].name}</b> ${SHOP_BY_ID[id].desc}</span></p>`).join('')}`);
     if (u) parts.push(`<p class="survival__build-h">ULTIMATE</p><p class="survival__build-row">${iconSvg(u, 20)}<span><b>${BY_ID[u].name} LV ${lv(levels, u)}</b> ${BY_ID[u].desc(1)}</span></p>`);
     parts.push(`<p class="survival__build-h">ITEMS ${inv.length}/${INV_MAX}</p>${inv.length ? inv.map((it) => `<p class="survival__build-row" style="--rc:${ITEM_RARITY[it.rarity].color}">${iconSvg(`item-${it.id}`, 20)}<span><b>${ITEM_BY_ID[it.id].name}</b> <i>${ITEM_RARITY[it.rarity].label}</i> ${itemDesc(it)}</span></p>`).join('') : '<p class="survival__build-row is-faint">Open chests to find items</p>'}`);
     const ids = Object.keys(synKnown) as SynId[];
     parts.push(`<p class="survival__build-h">SYNERGIES</p>${ids.length ? ids.map((id) => `<p class="survival__build-row" style="--rc:${SYN_BY_ID[id].color}">${SYN_BY_ID[id].parts.map((p) => partIcon(p, 16)).join('')}<span><b>${SYN_BY_ID[id].name} ${roman(synKnown[id]!)}</b> ${SYN_BY_ID[id].desc(synKnown[id]!)}</span></p>`).join('') : '<p class="survival__build-row is-faint">Own the right upgrades together — cards marked ◆ / ★ lead to one</p>'}`);
     el.build.innerHTML = parts.join('');
   };
+  /* ========================================================= the shop */
+  const shopInfo = (id: ShopId | null) => {
+    if (!id) { el.shopInfo.innerHTML = '<span class="is-faint">Hover an item to see what it does · click to buy</span>'; return; }
+    const it = SHOP_BY_ID[id], owned = shopOwned.has(id);
+    const why = owned ? 'YOURS' : purchases >= SHOP_BUYS ? 'NO PURCHASES LEFT THIS RUN' : coins < it.price ? `NEED ${it.price - coins} MORE COIN${it.price - coins > 1 ? 'S' : ''}` : 'CLICK TO BUY';
+    el.shopInfo.innerHTML = `${iconSvg(`shop-${id}`, 36)}<span><b>${it.name}</b> <i>● ${it.price}</i><br>${it.desc}</span><em class="${why === 'CLICK TO BUY' ? 'is-ok' : ''}">${why}</em>`;
+  };
+  const renderShop = () => {
+    el.shopWallet.textContent = `● ${coins}`;
+    el.shopLeft.textContent = `${SHOP_BUYS - purchases}/${SHOP_BUYS} PURCHASES LEFT`;
+    const tile = (id: ShopId) => {
+      const it = SHOP_BY_ID[id], owned = shopOwned.has(id), can = !owned && purchases < SHOP_BUYS && coins >= it.price;
+      return `<button class="survival__ware${owned ? ' is-sold' : ''}${can ? '' : ' is-dim'}" type="button" data-ware="${id}" aria-label="${it.name}, ${it.price} coins: ${it.desc}">${iconSvg(`shop-${id}`, 48)}<span class="survival__tag">${owned ? 'SOLD' : `● ${it.price}`}</span></button>`;
+    };
+    el.shelves.innerHTML = [stock.slice(0, 3), stock.slice(3, 6)].map((row) => `<div class="survival__shelf">${row.map(tile).join('')}</div>`).join('');
+    shopInfo(null);
+  };
+  const updateCoins = () => { el.coins.textContent = String(coins); el.shopBtn.classList.toggle('has-coins', coins > 0); };
+  const openShop = () => {
+    if (!open || !running || over || paused || choosing || boonOpen || pmode || shopOpen) return;
+    holdAnchor();
+    shopOpen = true; paused = true;
+    cancelAnimationFrame(raf); raf = 0;
+    renderShop(); el.shop.hidden = false;
+    playPick();
+  };
+  const closeShop = () => {
+    if (!shopOpen) return;
+    shopOpen = false; el.shop.hidden = true; paused = false;
+    startLoop();
+  };
+  const buyWare = (id: ShopId) => {
+    const it = SHOP_BY_ID[id];
+    if (shopOwned.has(id) || purchases >= SHOP_BUYS || coins < it.price) { playPowerFail(); shopInfo(id); return; }
+    coins -= it.price; purchases++; shopOwned.add(id);
+    refreshStats(); updateCoins(); playChestOpen();
+    toast(`BOUGHT · ${it.name.toUpperCase()}`, 'is-good');
+    renderShop(); shopInfo(id);
+  };
+  /** a boss falls: coins burst out of it and have to be picked up */
+  const dropCoins = (x: number, y: number, n: number) => {
+    for (let k = 0; k < n; k++) { const a = Math.random() * Math.PI * 2, sp = 180 + Math.random() * 260; coinDrops.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, born: gt + k * 30 }); }
+  };
+  const stepCoins = (dt: number) => {
+    const s = dt / 1000;
+    for (let i = coinDrops.length - 1; i >= 0; i--) {
+      const c = coinDrops[i];
+      if (gt < c.born) continue;
+      c.vx *= Math.pow(0.04, s); c.vy *= Math.pow(0.04, s);
+      const dx = anchorX - c.x, dy = anchorY - c.y, d = Math.hypot(dx, dy) || 1;
+      if (gt - c.born > 500 && d < 170 * sizeScale()) { c.vx += (dx / d) * 2600 * s; c.vy += (dy / d) * 2600 * s; }
+      c.x = clamp(c.x + c.vx * s, 20, width - 20); c.y = clamp(c.y + c.vy * s, 60, height - 20);
+      if (d < 34) { coinDrops.splice(i, 1); coins++; updateCoins(); playPickup(); continue; }
+      if (gt - c.born > 30000) coinDrops.splice(i, 1);
+    }
+  };
+  const drawCoins = (g: CanvasRenderingContext2D) => {
+    const P = 3;
+    for (const c of coinDrops) {
+      if (gt < c.born) continue;
+      const age = gt - c.born;
+      if (age > 26000 && Math.floor(age / 120) % 2) continue; // blinking: about to vanish
+      const spin = Math.abs(Math.cos(age / 180 + c.x)), w = Math.max(1, Math.round(4 * spin));
+      const x = Math.round(c.x / P) * P, y = Math.round(c.y / P) * P;
+      g.fillStyle = 'rgba(255,216,74,0.25)'; g.fillRect(x - 6 * P, y - 6 * P, 12 * P, 12 * P);
+      g.fillStyle = '#b07a12'; g.fillRect(x - (w + 1) * P, y - 4 * P, (w + 1) * 2 * P, 8 * P);
+      g.fillStyle = '#ffd84a'; g.fillRect(x - w * P, y - 4 * P, w * 2 * P, 8 * P);
+      if (w > 1) { g.fillStyle = '#fff6c0'; g.fillRect(x - (w - 1) * P, y - 3 * P, P, 3 * P); }
+    }
+  };
+
   /* ========================================================= chests */
   // an upgrade chest waits much longer than a power-up; reaching it opens the 3-card picker
   // (no XP, no level): one chest = one upgrade
@@ -1837,6 +1917,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       hostile.draw(g, gt / 1000);
       drawBoons(g);
       drawShieldDrop(g);
+      drawCoins(g);
       drawBiomeWave(g);
       // megabosses (and the spider's walls) render above everything else
       for (const m of megaFx) { m.drawUnder(g, gt / 1000); m.draw(g, gt / 1000); }
@@ -2044,7 +2125,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       if (r >= far) {
         base.style.backgroundImage = reveal.style.backgroundImage; base.style.opacity = '1';
         reveal.style.opacity = '0'; reveal.style.clipPath = '';
-        biome = w.kind; biomeWave = null; root.dataset.biome = biome;
+        biome = w.kind; biomeWave = null; root.dataset.biome = biome; setTurretZone(biome);
         if (!boss && !abyss) music.play(biome); // the environment brings its own music
       } else reveal.style.clipPath = `circle(${Math.round(r / 4) * 4}px at ${w.x}px ${w.y}px)`;
     }
@@ -2072,7 +2153,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     g.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},0.35)`; g.lineWidth = 16; g.beginPath(); g.arc(w.x, w.y, Math.max(0, r - 20), 0, Math.PI * 2); g.stroke();
   };
   const resetBiome = () => {
-    biome = null; biomeWave = null; nextErupt = 0; delete root.dataset.biome;
+    biome = null; biomeWave = null; nextErupt = 0; delete root.dataset.biome; setTurretZone('base');
     for (const e of biomeEls()) { e.style.backgroundImage = ''; e.style.opacity = '0'; e.style.clipPath = ''; }
   };
   /** megaboss controllers: step, keep the core and the hittable parts where they are drawn, push the cursor */
@@ -2705,9 +2786,11 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
   const orbiterCount = () => logos.reduce((n, l) => n + (l.orb ? 1 : 0), 0);
   /** volleys of n bullets aimed at where the player is now */
+  /** the eye turrets' shot colour follows the zone */
+  const turC = (): [number, number, number] => (abyss ? H_RED : biome === 'jungle' ? [150, 230, 60] : biome === 'ice' ? [120, 220, 255] : biome === 'hell' ? [255, 160, 30] : H_RED);
   const volley = (x: number, y: number, n: number, spread: number, sp: number) => {
     const a = Math.atan2(anchorY - y, anchorX - x);
-    hostile.fan(x, y, a, n, spread, sp, { r: 5, c: H_RED, sk: 'shuriken' });
+    hostile.fan(x, y, a, n, spread, sp, { r: 5, c: turC(), sk: 'shuriken' });
   };
   const stepTurrets = (dt: number) => {
     if (abyss) return;
@@ -2777,7 +2860,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       t.atkAt = gt + every;
     }
     if (t.tier >= 5 && gt >= t.laserAt) {
-      hostile.laser({ x, y, a: Math.atan2(anchorY - y, anchorX - x), track: true, lock: 0.35, warn: 1.0, dur: 0.45, w: t.tier === 10 ? 20 : 14, c: H_RED, owner: l, follow: () => (byBody.has(l.body.id) ? l.body.position : null) });
+      hostile.laser({ x, y, a: Math.atan2(anchorY - y, anchorX - x), track: true, lock: 0.35, warn: 1.0, dur: 0.45, w: t.tier === 10 ? 20 : 14, c: turC(), owner: l, follow: () => (byBody.has(l.body.id) ? l.body.position : null) });
       t.laserAt = gt + (t.tier === 10 ? 3800 : 4600);
     }
     // the final form breeds: an eye crawls out of the cavity every few seconds
@@ -2822,7 +2905,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       o.charge = gt >= o.atkAt - 380 ? 1 : 0;
       if (gt >= o.atkAt) {
         const a = Math.atan2(anchorY - p.y, anchorX - p.x);
-        hostile.shot(p.x, p.y, a, Math.min(300, 210 + 3 * L1()), { r: 4.5, c: H_PINK, sk: 'dart' });
+        hostile.shot(p.x, p.y, a, Math.min(300, 210 + 3 * L1()), { r: 4.5, c: biome ? turC() : H_PINK, sk: 'dart' });
         Body.setVelocity(l.body, { x: l.body.velocity.x - Math.cos(a) * 8, y: l.body.velocity.y - Math.sin(a) * 8 }); // recoil
         o.atkAt = gt + 1700 + Math.random() * 900;
       }
@@ -3589,6 +3672,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       stepOrbiters(dt);
       stepAbyss(dt);
       stepShieldDrop(dt);
+      stepCoins(dt);
       stepBiome(dt);
       if (gt < bulletImmuneUntil) { hostile.step(dt / 1000, anchorX, anchorY, 5); hostile.clearNear(anchorX, anchorY, 34); }
       else if (hostile.step(dt / 1000, anchorX, anchorY, 5)) hurt(abyss ? 'THE ABYSS' : boss ? 'BOSS ATTACK' : 'EYE ATTACK');
@@ -3672,6 +3756,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     inv = []; itemQueue = []; synKnown = {}; recent.clear(); ultDrought = 0;
     hurtUntil = 0; lateAnnounced = false; nextEyeAt = 0; bossAtk = { at: 0, n: 0 };
     resetBiome();
+    coins = 0; purchases = 0; shopOwned.clear(); stock = rollStock(); coinDrops = []; shopOpen = false; if (el.shop) el.shop.hidden = true; updateCoins();
     turret = null; elites = []; eyelings = []; nextEyelingAt = 0; shieldDrop = null; nextShieldAt = 0; bulletImmuneUntil = 0;
     combo = 0; comboUntil = 0; comboShown = -1; comboTierShown = -1; document.documentElement.classList.remove('combo-on', 'combo-rainbow'); reaperCount = 0; regenAt = 0; speedPx = 0; lastSpX = lastSpY = -1; shocks = []; poisonTick = 0;
     chests = []; nextChestAt = RULES.CHEST_FIRST; inPUWas = false; root.classList.remove('is-disarmed');
@@ -3763,10 +3848,13 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     else { el.best.hidden = false; el.best.textContent = `WORLD RECORD ${String(res.record).padStart(5, '0')}`; }
   };
 
+  let pausedAt = 0;
+  /** resuming from a click or key is a user gesture: grab the pointer again right away */
+  let lockSoon = () => {};
   const pause = () => {
     if (!open || paused || over) return;
     holdAnchor();
-    paused = true;
+    paused = true; pausedAt = performance.now();
     pu?.holds.clear();
     cancelAnimationFrame(raf);
     raf = 0;
@@ -3774,12 +3862,13 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el.pause.hidden = false;
   };
   const resume = () => {
-    if (!open || !paused) return;
+    if (!open || !paused || shopOpen) return;
     if (document.hidden) return;
     paused = false;
     el.pause.hidden = true;
     if (enteredFs && !document.fullscreenElement) requestFs();
     if (!choosing && !boonOpen) startLoop();
+    if (lockUsed) lockSoon();
   };
 
   const requestFs = () => {
@@ -3907,6 +3996,23 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       <div class="survival__megabanner" aria-live="assertive"></div>
       <div class="survival__owned" aria-label="Your upgrades"></div>
       <div class="survival__inv" role="img" aria-label="Items: none"></div>
+      <button class="survival__shopbtn" type="button" aria-label="Open the shop (B)">${iconSvg('shop', 30)}<span class="survival__coins">0</span><kbd>B</kbd></button>
+      <div class="survival__shop" hidden role="dialog" aria-modal="true" aria-label="Shop">
+        <div class="survival__shop-panel">
+          <div class="survival__shop-awning" aria-hidden="true"></div>
+          <div class="survival__shop-head"><span class="survival__shop-name">THE H MART</span><span class="survival__shop-wallet"></span><span class="survival__shop-left"></span></div>
+          <div class="survival__shop-body">
+            <div class="survival__keeper" aria-hidden="true">
+              <div class="survival__keeper-head">${logoMarkup}</div>
+              <svg class="survival__keeper-suit" viewBox="0 0 16 12" shape-rendering="crispEdges"><path fill="#16161c" d="M2 2h12v10H2z"/><path fill="#26262e" d="M0 4h2v8H0zM14 4h2v8h-2z"/><path fill="#ffffff" d="M6 0h4v7H6z"/><path fill="#d01a32" d="M7 1h2v1H7zM7 2h2v4H7zM6.5 6h3v1h-3z"/><path fill="#0c0c10" d="M5 0h1v8H5zM10 0h1v8h-1z"/><path fill="#ffd84a" d="M3 8h1v1H3zM12 8h1v1h-1z"/></svg>
+              <p class="survival__keeper-say">Welcome, friend! Boss coins buy you things nobody else sells. Three per run, choose well.</p>
+            </div>
+            <div class="survival__shelves"></div>
+          </div>
+          <div class="survival__shop-info" aria-live="polite"></div>
+          <button class="survival__action survival__shop-close" type="button">LEAVE · B</button>
+        </div>
+      </div>
       <div class="survival__syns" aria-label="Active synergies"></div>
       <div class="survival__banner" hidden role="status"></div>
       <div class="survival__abyss" hidden aria-live="off"><span class="survival__abyss-label">SURVIVE</span><span class="survival__abyss-t">0:00.0</span><span class="survival__abyss-b"></span></div>
@@ -3978,7 +4084,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       xpFill: q('.survival__xp-fill'), lvl: q('.survival__lvl'), xpN: q('.survival__xp-n'), bestN: q('.survival__best-n'), bestWrap: q('.survival__bestline'),
       owned: q('.survival__owned'), levelup: q('.survival__levelup'), cards: q('.survival__cards'), reroll: q('.survival__reroll'), lvSub: q('.survival__lvsub'), lvTitle: q('.survival__lvtitle'),
       newBest: q('.survival__newbest'), bestLine: q('.survival__mybest'),
-      inv: q('.survival__inv'), syns: q('.survival__syns'), banner: q('.survival__banner'), bag: q('.survival__bag'), bagHint: q('.survival__baghint'),
+      inv: q('.survival__inv'), shop: q('.survival__shop'), shopBtn: q('.survival__shopbtn'), coins: q('.survival__coins'), shelves: q('.survival__shelves'), shopInfo: q('.survival__shop-info'), shopWallet: q('.survival__shop-wallet'), shopLeft: q('.survival__shop-left'), syns: q('.survival__syns'), banner: q('.survival__banner'), bag: q('.survival__bag'), bagHint: q('.survival__baghint'),
       slots: q('.survival__slots'), take: q('.survival__take'), lvHint: q('.survival__lvhint'), build: q('.survival__build'),
       abyss: q('.survival__abyss'), abyssT: q('.survival__abyss-t'), abyssB: q('.survival__abyss-b'), overTitle: q('.survival__overtitle'), overAbyss: q('.survival__overabyss'),
       record: q('.survival__record'), recordN: q('.survival__record-n'), newRec: q('.survival__newrec'), best: q('.survival__best'), lives: q('.survival__lives'), boss: q('.survival__boss'),
@@ -4069,7 +4175,6 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     root.addEventListener('pointerdown', (e) => {
       if (!stage.contains(e.target as Node) && !(pmode && e.target === el.ch)) return;
       const lk = locked() && vX >= 0, ex = lk ? vX : e.clientX, ey = lk ? vY : e.clientY;
-      if (!lk && lockUsed && wantsLock()) return; // this click (re)locks the pointer; it doesn't fire
       clientX = ex; clientY = ey;
       if (pmode) { if (e.button === 0 && !paused) portalClick(); return; }
       if (!running || paused || choosing || boonOpen || e.button !== 0) return;
@@ -4083,7 +4188,13 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         if (vX < 0) { vX = ev.clientX; vY = ev.clientY; }
         vX = clamp(vX + ev.movementX, 0, window.innerWidth - 1); vY = clamp(vY + ev.movementY, 0, window.innerHeight - 1);
         e = { clientX: vX, clientY: vY };
-      } else if (lockUsed && running && !over) return; // menus: the real mouse is for clicking; your cursor stays put
+      } else if (lockUsed && running && !over) {
+        // menus: the real mouse is for clicking; your cursor stays put
+        if (!wantsLock()) return;
+        // playing but the lock is gone (another window, the browser refused to re-lock): follow the real
+        // mouse instead of freezing, and carry on relative from here once the lock is back
+        vX = ev.clientX; vY = ev.clientY; retX = retY = 0;
+      }
       // the offset left by a menu melts away as the mouse moves (standing still keeps it exact)
       if ((retX || retY) && running && !paused && !choosing && !boonOpen && !pmode && clientX >= 0) {
         const m = Math.hypot(e.clientX - clientX, e.clientY - clientY), mag = Math.hypot(retX, retY);
@@ -4107,6 +4218,20 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     });
 
     /* ---------- HUD buttons & menus ---------- */
+    el.shopBtn.addEventListener('click', (e) => { e.stopPropagation(); shopOpen ? closeShop() : openShop(); });
+    el.shopBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    q('.survival__shop-close').addEventListener('click', (e) => { e.stopPropagation(); closeShop(); });
+    el.shop.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.shop.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const w = (e.target as HTMLElement).closest<HTMLElement>('[data-ware]');
+      if (w) buyWare(w.dataset.ware as ShopId);
+      else if (e.target === el.shop) closeShop();
+    });
+    const hoverWare = (e: Event) => { const w = (e.target as HTMLElement).closest<HTMLElement>('[data-ware]'); shopInfo(w ? (w.dataset.ware as ShopId) : null); if (w && e.type === 'pointerover') playCardHover(); };
+    el.shelves.addEventListener('pointerover', hoverWare);
+    el.shelves.addEventListener('focusin', hoverWare);
+    el.shelves.addEventListener('pointerleave', () => shopInfo(null));
     const muteBtn = q('.survival__mute');
     const showMute = (mu: boolean) => {
       muteBtn.classList.toggle('is-muted', mu);
@@ -4123,6 +4248,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       if (vX < 0) { vX = clientX >= 0 ? clientX : window.innerWidth / 2; vY = clientY >= 0 ? clientY : window.innerHeight / 2; }
       try { const pr = root.requestPointerLock() as unknown as Promise<void> | undefined; pr?.catch?.(() => {}); } catch { /* not allowed now */ }
     };
+    lockSoon = () => { vX = clientX; vY = clientY; tryLock(); };
     window.addEventListener('click', tryLock);
     window.addEventListener('keyup', tryLock);
     document.addEventListener('pointerlockchange', () => {
@@ -4171,6 +4297,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
         if (e.key === '1' || e.key === '2' || e.key === '3') { e.preventDefault(); choose(Number(e.key) - 1); return; }
         if (e.key === 'r' || e.key === 'R') { e.preventDefault(); reroll(); return; }
       }
+      if (shopOpen && (e.key === 'b' || e.key === 'B' || e.key === 'Escape')) { e.preventDefault(); closeShop(); return; }
+      if ((e.key === 'b' || e.key === 'B') && !paused) { e.preventDefault(); openShop(); return; }
+      // Esc while paused resumes (but not the same Esc that just paused by leaving pointer lock / fullscreen)
+      if (e.key === 'Escape' && paused && !over && !shopOpen && performance.now() - pausedAt > 400) { e.preventDefault(); resume(); return; }
       if ((e.key === 'p' || e.key === 'P') && !over) { paused ? resume() : pause(); }
     });
 
@@ -4248,6 +4378,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       mega: () => (boss?.mega ? { kind: boss.kind, hp: boss.hp, max: boss.max, parts: boss.mega.parts().length, core: boss.mega.core(), walls: boss.mega.walls() } : null),
       musicProbe: () => music.probe(),
       shoot: (x: number, y: number, a: number, sp: number, o: Parameters<typeof hostile.shot>[4]) => hostile.shot(x, y, a, sp, o),
+      coins: (n = 20) => { coins += n; updateCoins(); },
+      shop: () => openShop(),
+      dropCoins: (n = 6) => dropCoins(anchorX + 120, anchorY, n),
+      turretZone: (z: 'base' | Biome) => setTurretZone(z),
       zap: (o: Parameters<typeof hostile.laser>[0]) => hostile.laser(o),
       bomb: (x: number, y: number, r: number) => hostile.bomb(x, y, r, 0.6),
       abyss: () => (abyss ? { t: Math.round(gt - abyss.fightAt), fighting: gt >= abyss.fightAt, off: [Math.round(abyss.offX), Math.round(abyss.offY)], anchor: [Math.round(anchorX), Math.round(anchorY)] } : null),

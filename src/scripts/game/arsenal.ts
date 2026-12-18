@@ -172,7 +172,7 @@ export function createArsenal(host: Host) {
   const rollHit = (tg: Target, dmg: number, x: number, y: number, dirx: number, diry: number, push: number, canCrit = true) => {
     dbgHits++;
     const frac = host.hpFrac(tg);
-    let d = dmg * rageMul();
+    let d = dmg * rageMul() * s.extraDmg;
     if (s.executioner && frac < 0.5) d *= 1 + s.executioner;
     if (s.berserk) d *= 1 + s.berserk * host.lostLives();
     const rite = !!syn('rite') && frac < 0.35 + 0.05 * syn('rite');

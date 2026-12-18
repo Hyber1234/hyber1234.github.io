@@ -2047,3 +2047,60 @@ html.combo-on .survival__syns { top: calc(max(14px, env(safe-area-inset-top)) + 
 /* environments (biomes.ts): the current one, and the next one being revealed by a wave */
 .survival__biome { position: absolute; inset: 0; pointer-events: none; opacity: 0; background-size: 100% 100%; image-rendering: pixelated; }
 .survival[data-biome] { background-image: none; }
+
+/* ---------- survival: shop ---------- */
+.survival__shopbtn { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 44px); z-index: 6; display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px 6px 7px; font-family: 'Press Start 2P', var(--font-mono); font-size: 10px; color: #ffd84a; background: rgb(0 0 0 / 0.55); border: 0; box-shadow: inset 0 0 0 2px #6a4cff80; cursor: pointer; image-rendering: pixelated; }
+.survival__shopbtn:hover, .survival__shopbtn:focus-visible { box-shadow: inset 0 0 0 2px #b066ff, 0 0 18px -4px #7a5cff; }
+.survival__shopbtn.has-coins { animation: sv-shopglow 1.6s steps(8) infinite; }
+@keyframes sv-shopglow { 50% { box-shadow: inset 0 0 0 2px #ffd84a, 0 0 18px -4px #ffd84a; } }
+.survival__coins::before { content: '● '; }
+.survival__shopbtn kbd { font: inherit; font-size: 7px; color: rgb(255 255 255 / 0.45); }
+.survival__shop { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: rgb(4 4 12 / 0.6); backdrop-filter: blur(3px); }
+.survival__shop[hidden] { display: none; }
+.survival__shop-panel { position: relative; display: grid; gap: 14px; width: min(94vw, 720px); padding: 0 22px 18px; font-family: 'Press Start 2P', var(--font-mono); color: #fff; background: #0e0b1c; box-shadow: inset 0 0 0 4px #2a1f5c, 0 0 0 4px #000, 0 24px 80px rgb(0 0 0 / 0.7); animation: sv-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); image-rendering: pixelated; }
+.survival__shop-awning { height: 46px; margin: 0 -22px; background: repeating-linear-gradient(90deg, #8a4dff 0 48px, #3a7bff 48px 96px); clip-path: polygon(0 0, 100% 0, 100% 70%, 97% 100%, 93% 70%, 90% 100%, 86% 70%, 83% 100%, 79% 70%, 76% 100%, 72% 70%, 69% 100%, 65% 70%, 62% 100%, 58% 70%, 55% 100%, 51% 70%, 48% 100%, 44% 70%, 41% 100%, 37% 70%, 34% 100%, 30% 70%, 27% 100%, 23% 70%, 20% 100%, 16% 70%, 13% 100%, 9% 70%, 6% 100%, 2% 70%, 0 90%); box-shadow: inset 0 6px 0 rgb(255 255 255 / 0.18); }
+.survival__shop-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 9px; }
+.survival__shop-name { font-size: 14px; letter-spacing: 2px; background: linear-gradient(90deg, #b066ff, #50a8ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.survival__shop-wallet { color: #ffd84a; }
+.survival__shop-left { color: rgb(255 255 255 / 0.55); }
+.survival__shop-body { display: grid; grid-template-columns: 150px 1fr; gap: 18px; align-items: end; }
+.survival__keeper { display: grid; justify-items: center; gap: 0; }
+.survival__keeper-head { width: 74px; height: 74px; display: grid; place-items: center; color: #fff; animation: sv-keeper 2.4s steps(4) infinite; position: relative; z-index: 1; margin-bottom: -6px; }
+.survival__keeper-head svg, .survival__keeper-head img { width: 100%; height: 100%; }
+@keyframes sv-keeper { 50% { translate: 0 -3px; } }
+.survival__keeper-suit { width: 96px; height: 72px; }
+.survival__keeper-say { margin: 8px 0 0; padding: 8px; font-size: 7px; line-height: 1.8; text-align: left; color: rgb(255 255 255 / 0.8); background: #1a1436; box-shadow: inset 0 0 0 2px #3a2c7a; }
+.survival__shelves { display: grid; gap: 14px; }
+.survival__shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 0 8px 0; border-bottom: 10px solid #5a3a22; box-shadow: 0 6px 0 #2c1b0f; }
+.survival__ware { position: relative; display: grid; justify-items: center; gap: 6px; padding: 10px 4px 8px; background: #17122c; border: 0; box-shadow: inset 0 0 0 2px #2e2460; cursor: pointer; transition: translate 0.12s steps(2); color: inherit; font: inherit; }
+.survival__ware:hover, .survival__ware:focus-visible { translate: 0 -4px; box-shadow: inset 0 0 0 2px #b066ff, 0 0 20px -6px #8a4dff; outline: none; }
+.survival__ware.is-dim svg { opacity: 0.5; }
+.survival__ware.is-sold { cursor: default; }
+.survival__ware.is-sold svg { opacity: 0.2; }
+.survival__tag { font-size: 8px; color: #ffd84a; }
+.survival__ware.is-sold .survival__tag { color: #46f08c; }
+.survival__shop-info { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 12px; font-size: 8px; line-height: 1.8; background: #120e24; box-shadow: inset 0 0 0 2px #3a2c7a; text-align: left; }
+.survival__shop-info span { flex: 1; }
+.survival__shop-info b { font-weight: 400; color: #fff; }
+.survival__shop-info i { font-style: normal; color: #ffd84a; }
+.survival__shop-info em { font-style: normal; font-size: 7px; color: #ff6a72; white-space: nowrap; }
+.survival__shop-info em.is-ok { color: #46f08c; }
+.survival__shop-info .is-faint { color: rgb(255 255 255 / 0.45); }
+.survival__shop-close { justify-self: center; }
+@media (max-width: 639px) {
+  .survival__shop-body { grid-template-columns: 1fr; }
+  .survival__keeper { grid-template-columns: 60px 1fr; align-items: center; gap: 10px; }
+  .survival__keeper-head { width: 52px; height: 52px; margin: 0; }
+  .survival__keeper-suit { display: none; }
+  .survival__shopbtn { bottom: auto; top: 160px; }
+}
+/* pause: the full deck */
+.survival__build { width: min(92vw, 760px); max-height: 56vh; }
+.survival__deck { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.survival__dcard { padding: 8px; background: rgb(255 255 255 / 0.05); box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.12); font-size: 7px; line-height: 1.7; color: rgb(255 255 255 / 0.8); }
+.survival__dcard-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.survival__dcard-top svg { flex: none; }
+.survival__dcard-top span { display: grid; gap: 4px; }
+.survival__dcard-top b { font-weight: 400; color: #fff; font-size: 8px; }
+.survival__dcard-top i { font-style: normal; color: #ffd84a; }
+.survival__dcard ul { margin: 0; padding-left: 12px; }
