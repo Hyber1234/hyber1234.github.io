@@ -4230,7 +4230,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     else { el.best.hidden = false; el.best.textContent = `WORLD RECORD ${String(res.record).padStart(5, '0')}`; }
   };
 
-  let pausedAt = 0, escResumeAt = -1e9;
+  let pausedAt = 0, escResumeAt = -1e9, resumedAt = -1e9, fsPending = false;
   /** resuming from a click or key is a user gesture: grab the pointer again right away */
   let lockSoon = () => {};
   const pause = () => {
@@ -4243,21 +4243,27 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     raf = 0;
     renderBuild();
     el.pause.hidden = false;
+    // pausing leaves fullscreen; resuming goes back into it
+    if (document.fullscreenElement) exitFs();
   };
   const resume = () => {
     if (!open || !paused || shopOpen) return;
     if (document.hidden) return;
     paused = false;
     el.pause.hidden = true;
-    if (enteredFs && !document.fullscreenElement) requestFs();
+    resumedAt = performance.now();
     if (!choosing && !boonOpen) startLoop();
-    if (lockUsed) lockSoon();
+    // back into fullscreen first: entering it drops any pointer lock, so the lock is taken once
+    // fullscreen is in (fsChange); without fullscreen, lock right away
+    if (enteredFs && !document.fullscreenElement) requestFs();
+    else if (lockUsed) lockSoon();
   };
 
   const requestFs = () => {
     const d = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
     try {
-      if (d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).then(() => { enteredFs = true; }, () => {});
+      if (fsPending) return;
+      if (d.requestFullscreen) { fsPending = true; d.requestFullscreen({ navigationUI: 'hide' }).then(() => { enteredFs = true; fsPending = false; }, () => { fsPending = false; }); }
       else if (d.webkitRequestFullscreen) { d.webkitRequestFullscreen(); enteredFs = true; }
     } catch { /* not supported: the fixed overlay still fills the viewport */ }
   };
@@ -4631,7 +4637,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     onGameMuteChange((m) => { if (m) music.stop(0.2); else if (open && running && !over) { music.play(boss ? (boss.super ? 'mega' : 'boss') : baseSong()); } });
     // any menu over the game (level-up cards, items, portal powers, pause, a challenge's intro) muffles the music
     const tryLock = () => {
-      if (wantsLock() && enteredFs && !document.fullscreenElement) requestFs();
+      if (wantsLock() && enteredFs && !document.fullscreenElement && performance.now() - resumedAt > 300) requestFs();
       if (!wantsLock() || locked() || !root.requestPointerLock) return;
       if (vX < 0) { vX = clientX >= 0 ? clientX : window.innerWidth / 2; vY = clientY >= 0 ? clientY : window.innerHeight / 2; }
       try { const pr = root.requestPointerLock() as unknown as Promise<void> | undefined; pr?.catch?.(() => {}); } catch { /* not allowed now */ }
@@ -4641,7 +4647,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     window.addEventListener('keyup', tryLock);
     document.addEventListener('pointerlockchange', () => {
       if (locked()) { lockUsed = true; return; }
-      if (wantsLock()) pause(); // Esc released it mid-play: pause, a click resumes and locks again
+      // Esc released it mid-play: pause (a click resumes and locks again). Not when it was dropped by
+      // the fullscreen switch right after resuming: that opened a second pause menu
+      if (wantsLock() && performance.now() - resumedAt > 1500) pause();
     });
     setInterval(() => { if (locked() && !wantsLock()) document.exitPointerLock(); }, 60);
     setInterval(() => {
@@ -4708,10 +4716,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const fsChange = () => {
       const d = document as Document & { webkitFullscreenElement?: Element };
       const fs = d.fullscreenElement || d.webkitFullscreenElement;
-      if (fs) enteredFs = true;
-      // user left fullscreen (Esc / gesture): pause, let them choose. Not when that same Esc just
-      // resumed from the pause menu (the browser also drops fullscreen on Esc): that paused twice
-      else if (open && enteredFs && performance.now() - escResumeAt > 800) pause();
+      if (fs) { enteredFs = true; if (lockUsed && wantsLock() && !locked()) lockSoon(); }
+      // left fullscreen mid-play (Esc / gesture): that is a pause. pause() itself leaves fullscreen
+      // too, so this does nothing then; nor right after a resume
+      else if (open && enteredFs && !paused && performance.now() - resumedAt > 1500 && performance.now() - escResumeAt > 800) pause();
     };
     document.addEventListener('fullscreenchange', fsChange);
     document.addEventListener('webkitfullscreenchange', fsChange);
