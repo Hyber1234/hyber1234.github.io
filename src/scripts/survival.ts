@@ -209,6 +209,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const byBody = new Map<number, Logo>();
   let boss: Boss | null = null;
   let elites: Logo[] = [];
+  /* relative mouse control: while you play, the pointer is locked and only its MOVEMENT drives your
+     cursor (a virtual pointer vX/vY, in client coords). Menus release the lock so the real mouse can
+     click; your cursor stays exactly where it was and carries on from there when play resumes. */
+  let vX = -1, vY = -1, lockUsed = false;
+  const locked = () => !!root && document.pointerLockElement === root;
+  const wantsLock = () => open && running && !paused && !choosing && !boonOpen && !over;
   /** a shield that drifts down from the top now and then: catch it for 10 s of immunity to every shot and beam */
   let shieldDrop: { x: number; y: number; born: number } | null = null, nextShieldAt = 0, bulletImmuneUntil = 0;
   // megabosses: which kind came last (never twice in a row), a forced kind (dev), dying ones still animating
@@ -3611,6 +3617,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (running || lowDrawn || topDrawn || rings.length || zoom !== 1) raf = requestAnimationFrame(tick);
   };
   const startLoop = () => {
+    if (lockUsed) heldAnchor = null; // relative control: the cursor never moved, nothing to restore
     if (heldAnchor && !pmode) {
       const h = heldAnchor;
       heldAnchor = null;
@@ -3812,6 +3819,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (!open) return;
     open = false;
     music.stop(0.3);
+    if (locked()) document.exitPointerLock();
+    vX = vY = -1; lockUsed = false;
     document.documentElement.classList.remove('combo-on', 'combo-rainbow');
     running = false;
     paused = false;
@@ -4016,7 +4025,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // x, y are viewport coords (the overlay sits at 0,0); free movement while paused / over
     // menus (level-up cards, items, portal powers): the cursor is exactly the mouse, so you can click what you see
     const resistAt = (x: number, y: number) => {
-      const o = resistBase(x, y);
+      const lk = locked() && vX >= 0;
+      const o = resistBase(lk ? vX : x, lk ? vY : y);
+      // locked: the real pointer is frozen at x, y; the cursor is drawn at the virtual pointer
+      if (lk) { o.dx += vX - x; o.dy += vY - y; }
       // the spider's brick walls are solid: the cursor stops at them (drawn and played alike)
       const wl = megaWalls();
       if (wl && running && !paused && !choosing && !boonOpen && !pmode) {
@@ -4056,14 +4068,22 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // a click anywhere on the stage is the explosion (power-ups and chests work by standing in them)
     root.addEventListener('pointerdown', (e) => {
       if (!stage.contains(e.target as Node) && !(pmode && e.target === el.ch)) return;
-      clientX = e.clientX; clientY = e.clientY;
+      const lk = locked() && vX >= 0, ex = lk ? vX : e.clientX, ey = lk ? vY : e.clientY;
+      if (!lk && lockUsed && wantsLock()) return; // this click (re)locks the pointer; it doesn't fire
+      clientX = ex; clientY = ey;
       if (pmode) { if (e.button === 0 && !paused) portalClick(); return; }
       if (!running || paused || choosing || boonOpen || e.button !== 0) return;
-      const { x, y } = local(e.clientX, e.clientY);
+      const { x, y } = local(ex, ey);
       bang(x, y);
     }, { capture: true });
-    window.addEventListener('pointermove', (e) => {
+    window.addEventListener('pointermove', (ev) => {
       if (!open) return;
+      let e: { clientX: number; clientY: number } = ev;
+      if (locked()) {
+        if (vX < 0) { vX = ev.clientX; vY = ev.clientY; }
+        vX = clamp(vX + ev.movementX, 0, window.innerWidth - 1); vY = clamp(vY + ev.movementY, 0, window.innerHeight - 1);
+        e = { clientX: vX, clientY: vY };
+      } else if (lockUsed && running && !over) return; // menus: the real mouse is for clicking; your cursor stays put
       // the offset left by a menu melts away as the mouse moves (standing still keeps it exact)
       if ((retX || retY) && running && !paused && !choosing && !boonOpen && !pmode && clientX >= 0) {
         const m = Math.hypot(e.clientX - clientX, e.clientY - clientY), mag = Math.hypot(retX, retY);
@@ -4098,6 +4118,18 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // muting stops the music; unmuting mid-run picks the right song up again
     onGameMuteChange((m) => { if (m) music.stop(0.2); else if (open && running && !over) { music.play(boss ? (boss.super ? 'mega' : 'boss') : baseSong()); } });
     // any menu over the game (level-up cards, items, portal powers, pause, a challenge's intro) muffles the music
+    const tryLock = () => {
+      if (!wantsLock() || locked() || !root.requestPointerLock) return;
+      if (vX < 0) { vX = clientX >= 0 ? clientX : window.innerWidth / 2; vY = clientY >= 0 ? clientY : window.innerHeight / 2; }
+      try { const pr = root.requestPointerLock() as unknown as Promise<void> | undefined; pr?.catch?.(() => {}); } catch { /* not allowed now */ }
+    };
+    window.addEventListener('click', tryLock);
+    window.addEventListener('keyup', tryLock);
+    document.addEventListener('pointerlockchange', () => {
+      if (locked()) { lockUsed = true; return; }
+      if (wantsLock()) pause(); // Esc released it mid-play: pause, a click resumes and locks again
+    });
+    setInterval(() => { if (locked() && !wantsLock()) document.exitPointerLock(); }, 60);
     setInterval(() => { if (open && running) music.muffle(!over && (paused || choosing || boonOpen || (!!pmode && pmode.phase === 'intro'))); }, 120);
     muteBtn.addEventListener('click', () => setGameMuted(!isGameMuted()));
     q('.survival__pausebtn').addEventListener('click', () => (paused ? resume() : pause()));

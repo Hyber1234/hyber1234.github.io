@@ -734,10 +734,21 @@ export function createArsenal(host: Host) {
       // with the Event Horizon the pull reaches much further (grows with its level) and is far stronger
       const hz = !!s.horizon && horizonX >= 0;
       if (hz && !o.pull && dist2(o.x, o.y, horizonX, horizonY) < (s.horizon!.r * (6 + 1.2 * s.horizon!.lv)) ** 2) o.pull = true;
-      if (s.gravity || o.pull || d < mr) {
-        const pull = (hz && o.pull ? 3600 : s.gravity || o.pull ? 1400 : 1900) * dt;
+      // Event Horizon: anything passing close is swallowed at once (no orbiting round you)
+      if (hz && o.pull && d < 70) { host.collectXP(o.n + s.xpBonus); host.sound.pickup(); orbs.splice(i, 1); continue; }
+      if (hz && o.pull) {
+        // the closer it is, the harder it's pulled, and it flies straight in: sideways drift is damped away
+        const pull = 3600 * (1 + 400 / Math.max(60, d)) * dt;
+        const ux = dx / d, uy = dy / d, along = o.vx * ux + o.vy * uy;
+        const side = 1 - Math.min(1, 12 * dt);
+        o.vx = ux * along + (o.vx - ux * along) * side; o.vy = uy * along + (o.vy - uy * along) * side;
+        o.vx += ux * pull; o.vy += uy * pull;
+        const sp = Math.hypot(o.vx, o.vy), max = 1800 + 2400 * Math.max(0, 1 - d / 400);
+        if (sp > max) { o.vx = (o.vx / sp) * max; o.vy = (o.vy / sp) * max; }
+      } else if (s.gravity || o.pull || d < mr) {
+        const pull = (s.gravity || o.pull ? 1400 : 1900) * dt;
         o.vx += (dx / d) * pull; o.vy += (dy / d) * pull;
-        const sp = Math.hypot(o.vx, o.vy), max = hz && o.pull ? 1800 : s.gravity ? 1300 : 900;
+        const sp = Math.hypot(o.vx, o.vy), max = s.gravity ? 1300 : 900;
         if (sp > max) { o.vx = (o.vx / sp) * max; o.vy = (o.vy / sp) * max; }
       } else { o.vx *= Math.pow(0.02, dt); o.vy *= Math.pow(0.02, dt); }
       o.x += o.vx * dt; o.y += o.vy * dt;
