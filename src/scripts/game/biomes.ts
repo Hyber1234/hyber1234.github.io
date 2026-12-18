@@ -66,5 +66,7 @@ export function paintBiome(kind: Biome, W: number, H: number): string {
     }
     for (let k = 0; k < (w * h) / 300; k++) px(rnd() * w, rnd() * h, 'rgba(255,140,60,0.18)');
   }
+  // jungle and ice sit 30 % darker, so logos and shots stand out against them
+  if (kind !== 'hell') { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(0, 0, w, h); }
   return cv.toDataURL();
 }
