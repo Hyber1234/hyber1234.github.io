@@ -1977,7 +1977,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   };
 
   const stepShieldDrop = (dt: number) => {
-    if (!nextShieldAt) nextShieldAt = gt + 40000 + Math.random() * 20000;
+    // shields only fall in the abyss
+    if (!abyss || gt < abyss.fightAt) { shieldDrop = null; return; }
+    if (!nextShieldAt) nextShieldAt = gt + 20000 + Math.random() * 15000;
     if (!shieldDrop && gt >= nextShieldAt && !choosing && !boonOpen) shieldDrop = { x: 120 + Math.random() * (width - 240), y: -40, born: gt };
     const d = shieldDrop;
     if (!d) return;
@@ -2989,7 +2991,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // a clean slate: nothing from the normal game carries in (shots, XP orbs, mines, boon bolts …)
     arsenal.clearField(); bolts = []; turret = null; holes = [];
     if (portal) portal = null;
-    nextPortalAt = gt + 25000 + Math.random() * 15000; abyssWon.clear(); abyssScore = 0;
+    nextPortalAt = gt + 25000 + Math.random() * 15000; abyssWon.clear(); abyssScore = 0; nextShieldAt = 0; shieldDrop = null;
     overflowEnd = null;
     choosing = false; el.levelup.hidden = true; root.classList.remove('is-choosing');
     abyss = { start: gt, fightAt: gt + ABYSS_INTRO + 600, nextAt: [0, 0, 0], eld: createEldritch(), offX: 0, offY: 0, hurtFlash: 0, minions: [], nextSwap: 0, minionKind: null, swaps: 0, restUntil: 0, finale: 0, hearts: [], nextHeart: 0 };
