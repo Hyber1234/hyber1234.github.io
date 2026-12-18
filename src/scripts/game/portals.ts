@@ -25,7 +25,7 @@ export type ChKind = 'seer' | 'lava' | 'maze';
 export const CH_KINDS: ChKind[] = ['seer', 'lava', 'maze'];
 export const CH_INFO: Record<ChKind, { name: string; color: RGB; glow: RGB; intro: string; goal: string }> = {
   seer: { name: 'PURPLE SEER GAUNTLET', color: [170, 80, 255], glow: [226, 180, 255], goal: 'SURVIVE 60 SECONDS', intro: 'The Seers roll round the arena and split until there are six. Every wall hit fires a ring of shots that only the walls can stop. Three hits and you are out.' },
-  lava: { name: 'RISING LAVA ASCENT', color: [255, 122, 30], glow: [255, 214, 120], goal: 'REACH THE EXIT AT THE TOP', intro: 'Gravity is on. Move with the mouse, jump with a click or Space. The lava keeps rising; fireballs fall, darts fly from the walls.' },
+  lava: { name: 'RISING LAVA ASCENT', color: [255, 122, 30], glow: [255, 214, 120], goal: 'REACH THE EXIT AT THE TOP', intro: 'Gravity is on. Move with ← → (or A D), jump with ↑, W or Space. Cracked platforms crumble under you. The lava keeps rising; fireballs fall, darts fly from the walls.' },
   maze: { name: 'BRICK MAZE', color: [40, 220, 150], glow: [170, 255, 210], goal: 'FIND THE EXIT IN 3:00', intro: 'Bring the cursor to your marker, then guide it through. Movement is slow and steady. A wall touch costs a try and sends you back to the start.' },
 };
 
@@ -266,64 +266,94 @@ function createSeerGauntlet(W: number, H: number): Challenge {
 }
 
 /* ================================================================== 2 · Rising Lava Ascent */
+/* keyboard for the platformer: ← → / A D move, ↑ / W / Space jump (the jump itself comes in through jump()) */
+const keys = { left: false, right: false };
+let keysOn = false;
+const keyListen = () => {
+  if (keysOn) return;
+  keysOn = true;
+  const set = (e: KeyboardEvent, v: boolean) => {
+    const k = e.key;
+    // only while a lava climb is being played (the Lab and the page use the arrows too)
+    if (!lavaLive || !document.documentElement.classList.contains('survival-open')) { keys.left = keys.right = false; return; }
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') { keys.left = v; e.preventDefault(); }
+    else if (k === 'ArrowRight' || k === 'd' || k === 'D') { keys.right = v; e.preventDefault(); }
+  };
+  window.addEventListener('keydown', (e) => set(e, true));
+  window.addEventListener('keyup', (e) => set(e, false));
+  window.addEventListener('blur', () => { keys.left = keys.right = false; });
+};
+let lavaLive = false;
+
 function createLava(W: number, H: number): Challenge {
   const INFO = CH_INFO.lava;
   const T = 36;
   const LH = Math.round(Math.max(H * 3.2, 2400));
   const tile = brickTile([120, 50, 30], [30, 12, 8], [255, 170, 90]);
   let pat: CanvasPattern | null = null;
-  type Plat = { x: number; y: number; w: number; bx: number; by: number; mode: number; amp: number; sp: number; ph: number; dx: number; dy: number };
+  keyListen(); lavaLive = true; keys.left = keys.right = false;
+  /* platforms come in rows. A row is either still or slides sideways as a whole, wrapping round
+     (off one side, back in from the other). Some platforms are fakes: cracked, and they crumble a
+     moment after you land on them (they come back a few seconds later). */
+  type Plat = { x: number; y: number; w: number; vx: number; dx: number; dy: number; fake: boolean; crumble: number; gone: number };
   const plats: Plat[] = [];
-  const s = clamp(Math.min(W, H) / 800, 0.8, 1.2);
-  const G = 2300, JV = 930, VX = 500;
-  // ground and the climb
-  plats.push({ x: W / 2, y: LH - 40, w: W - 2 * T, bx: W / 2, by: LH - 40, mode: 0, amp: 0, sp: 0, ph: 0, dx: 0, dy: 0 });
-  let y = LH - 40 - 150, lastX = W / 2, i = 0;
-  while (y > 260) {
-    const w = Math.round(rand(120, 175) * s);
-    const span = Math.min(260, (W - 2 * T - w) / 2);
-    const x = clamp(lastX + rand(-span, span), T + w / 2 + 10, W - T - w / 2 - 10);
-    const mode = i < 2 ? 0 : [0, 1, 1, 2, 3][Math.floor(Math.random() * 5)];
-    const amp = mode === 1 ? rand(60, 130) : mode === 2 ? rand(22, 36) : mode === 3 ? rand(40, 60) : 0;
-    const bx = mode === 1 || mode === 3 ? clamp(x, T + w / 2 + amp + 6, W - T - w / 2 - amp - 6) : x;
-    plats.push({ x: bx, y, w, bx, by: y, mode, amp, sp: rand(0.7, 1.25), ph: rand(0, 6.28), dx: 0, dy: 0 });
-    lastX = bx; y -= rand(118, 145); i++;
+  const s = clamp(Math.min(W, H) / 800, 0.8, 1.3);
+  const G = 2300, JV = 930, VX = 520;
+  const inner = W - 2 * T;
+  plats.push({ x: W / 2, y: LH - 40, w: inner, vx: 0, dx: 0, dy: 0, fake: false, crumble: 0, gone: 0 });
+  let y = LH - 40 - 135, row = 0;
+  while (y > 280) {
+    const moving = row >= 2 && Math.random() < 0.45;
+    const vx = moving ? (Math.random() < 0.5 ? -1 : 1) * rand(70, 150) * s : 0;
+    const n = inner > 900 ? 3 : 2;
+    const w = Math.round(rand(190, 250) * s);
+    const gap = (inner - n * w) / n, off = rand(0, gap + w);
+    const fakeAt = row >= 3 && Math.random() < 0.5 ? Math.floor(Math.random() * n) : -1;
+    for (let k = 0; k < n; k++) {
+      let x = T + off + k * (w + gap) + w / 2;
+      if (!moving) x = clamp(T + (k + 0.5) * (inner / n) + rand(-gap * 0.3, gap * 0.3), T + w / 2 + 8, W - T - w / 2 - 8);
+      plats.push({ x, y, w, vx, dx: 0, dy: 0, fake: k === fakeAt, crumble: 0, gone: 0 });
+    }
+    y -= rand(122, 140); row++;
   }
   const topY = 170;
-  plats.push({ x: W / 2, y: topY, w: Math.min(360, W - 2 * T), bx: W / 2, by: topY, mode: 0, amp: 0, sp: 0, ph: 0, dx: 0, dy: 0 });
+  plats.push({ x: W / 2, y: topY, w: Math.min(420, inner), vx: 0, dx: 0, dy: 0, fake: false, crumble: 0, gone: 0 });
   const exit = { x: W / 2, y: topY - 60 };
-  // dart traps, alternating sides, every ~280 px of height
   type Trap = { y: number; side: -1 | 1; t: number; warn: boolean };
   const traps: Trap[] = [];
-  for (let ty = LH - 330; ty > topY + 120; ty -= rand(250, 320)) traps.push({ y: ty, side: traps.length % 2 ? 1 : -1, t: rand(0, 1.5), warn: false });
+  for (let ty = LH - 330; ty > topY + 120; ty -= rand(260, 340)) traps.push({ y: ty, side: traps.length % 2 ? 1 : -1, t: rand(0, 1.5), warn: false });
   type Dart = { x: number; y: number; vx: number };
   let darts: Dart[] = [];
   type Fire = { x: number; y: number; vy: number; warn: number };
   let fires: Fire[] = [];
   let nextFire = 2.5;
-  const p = { x: W / 2, y: LH - 40 - 6 - 9, vx: 0, vy: 0, r: 9, ground: plats[0] as Plat | null, coyote: 0, buffer: 0 };
+  const p = { x: W / 2, y: LH - 40 - 6 - 9, vx: 0, vy: 0, r: 10, ground: plats[0] as Plat | null, coyote: 0, buffer: 0 };
   let cam = LH - H, lava = LH + 140, time = 0, best = 0, wonAt = 0, deadAt = 0;
+  const solid = (q: Plat) => q.gone <= 0;
+  const end = (st: 'won' | 'lost') => { api.state = st; lavaLive = false; };
   const api: Challenge = {
     kind: 'lava', state: 'intro',
     start() { api.state = 'play'; },
     resize(w, h) { W = w; H = h; },
     jump() { p.buffer = 0.13; },
-    step(dt, px) {
+    step(dt) {
       if (api.state === 'won' || api.state === 'lost') { time += dt; return null; }
-      // platforms move even during the intro (the world is alive); hazards wait
       for (const q of plats) {
-        const ox = q.x, oy = q.y, a = (time + (api.state === 'intro' ? 0 : 0)) * q.sp + q.ph;
-        if (q.mode === 1) q.x = q.bx + Math.sin(a) * q.amp;
-        else if (q.mode === 2) q.y = q.by + Math.sin(a) * q.amp;
-        else if (q.mode === 3) { q.x = q.bx + Math.cos(a) * q.amp; q.y = q.by + Math.sin(a) * q.amp * 0.6; }
-        q.dx = q.x - ox; q.dy = q.y - oy;
+        const ox = q.x;
+        if (q.vx) {
+          q.x += q.vx * dt;
+          const span = inner + q.w;
+          if (q.x - q.w / 2 > W - T) q.x -= span; else if (q.x + q.w / 2 < T) q.x += span;
+        }
+        q.dx = q.vx ? q.vx * dt : q.x - ox; q.dy = 0;
+        if (q.crumble > 0) { q.crumble -= dt; if (q.crumble <= 0) { q.gone = 4; if (p.ground === q) p.ground = null; } }
+        if (q.gone > 0) q.gone -= dt;
       }
       time += dt;
-      // horizontal: towards the pointer, capped
-      const want = clamp((px - p.x) * 7, -VX, VX);
-      p.vx += clamp(want - p.vx, -4200 * dt, 4200 * dt);
-      // carried by the platform you stand on
-      if (p.ground) { p.x += p.ground.dx; p.y += p.ground.dy; }
+      // the keyboard steers
+      const want = (keys.right ? VX : 0) - (keys.left ? VX : 0);
+      p.vx += clamp(want - p.vx, -5200 * dt, 5200 * dt);
+      if (p.ground) p.x += p.ground.dx;
       p.coyote = p.ground ? 0.1 : Math.max(0, p.coyote - dt);
       p.buffer = Math.max(0, p.buffer - dt);
       if (p.buffer > 0 && (p.ground || p.coyote > 0) && api.state === 'play') { p.vy = -JV; p.ground = null; p.coyote = 0; p.buffer = 0; }
@@ -331,24 +361,26 @@ function createLava(W: number, H: number): Challenge {
       const prevBottom = p.y + p.r;
       p.x = clamp(p.x + p.vx * dt, T + p.r, W - T - p.r);
       p.y += p.vy * dt;
-      // one-way platforms: land when the feet cross the top while falling
       p.ground = null;
       if (p.vy >= 0) for (const q of plats) {
+        if (!solid(q)) continue;
         const top = q.y - 6;
         if (p.x < q.x - q.w / 2 - p.r * 0.5 || p.x > q.x + q.w / 2 + p.r * 0.5) continue;
-        if (prevBottom <= top - Math.min(0, q.dy) + 1 && p.y + p.r >= top) { p.y = top - p.r; p.vy = 0; p.ground = q; break; }
+        if (prevBottom <= top + 1 && p.y + p.r >= top) {
+          p.y = top - p.r; p.vy = 0; p.ground = q;
+          if (q.fake && q.crumble <= 0 && api.state === 'play') q.crumble = 0.32;
+          break;
+        }
       }
-      // camera keeps the player a bit below the middle
       const tc = clamp(p.y - H * 0.58, 0, LH - H);
       cam += (tc - cam) * (1 - Math.pow(0.004, dt));
       best = Math.max(best, 1 - (p.y - topY) / (LH - 40 - topY));
       if (api.state !== 'play') return null;
-      // lava: steady, a little faster over time, never too far behind
-      const v = Math.min(78, 30 + time * 1.4);
+      // lava: rises faster than before, and keeps speeding up
+      const v = Math.min(118, 46 + time * 2.1);
       lava -= v * dt;
-      if (lava > cam + H * 1.35) lava = cam + H * 1.35;
-      if (p.y + p.r * 0.6 > lava) { api.state = 'lost'; deadAt = time; return 'lost'; }
-      // fireballs: a flashing marker at the top of the view, then it drops
+      if (lava > cam + H * 1.3) lava = cam + H * 1.3;
+      if (p.y + p.r * 0.6 > lava) { end('lost'); deadAt = time; return 'lost'; }
       nextFire -= dt;
       if (nextFire <= 0) {
         nextFire = rand(1.6, 2.6) - Math.min(0.6, best * 0.8);
@@ -360,14 +392,12 @@ function createLava(W: number, H: number): Challenge {
         if (f.warn > 0) { f.warn -= dt; f.y = cam - 30; continue; }
         f.vy = Math.min(820, f.vy + 1200 * dt); f.y += f.vy * dt;
         if (f.y > cam + H + 60 || f.y > lava) { fires.splice(k, 1); continue; }
-        if (Math.hypot(f.x - p.x, f.y - p.y) < 13 + p.r) { api.state = 'lost'; deadAt = time; return 'lost'; }
+        if (Math.hypot(f.x - p.x, f.y - p.y) < 13 + p.r) { end('lost'); deadAt = time; return 'lost'; }
       }
-      // dart traps near the player cycle: idle → glow (warning) → fire across
       for (const tr of traps) {
         if (Math.abs(tr.y - p.y) > H * 0.75) { tr.warn = false; continue; }
         tr.t += dt;
-        const cyc = 2.4;
-        const ph = tr.t % cyc;
+        const cyc = 2.4, ph = tr.t % cyc;
         tr.warn = ph > cyc - 0.75;
         if (ph < dt) darts.push({ x: tr.side < 0 ? T : W - T, y: tr.y, vx: -tr.side * 640 });
       }
@@ -375,31 +405,37 @@ function createLava(W: number, H: number): Challenge {
         const d = darts[k];
         d.x += d.vx * dt;
         if (d.x < T - 10 || d.x > W - T + 10) { darts.splice(k, 1); continue; }
-        if (Math.abs(d.x - p.x) < 16 + p.r && Math.abs(d.y - p.y) < 4 + p.r) { api.state = 'lost'; deadAt = time; return 'lost'; }
+        if (Math.abs(d.x - p.x) < 16 + p.r && Math.abs(d.y - p.y) < 4 + p.r) { end('lost'); deadAt = time; return 'lost'; }
       }
-      if (Math.hypot(p.x - exit.x, p.y - exit.y) < 40) { api.state = 'won'; wonAt = time; return 'won'; }
+      if (Math.hypot(p.x - exit.x, p.y - exit.y) < 44) { end('won'); wonAt = time; return 'won'; }
       return null;
     },
     draw(g, t) {
       if (!pat) pat = g.createPattern(tile, 'repeat');
-      // background: deep red to black with drifting embers
       const bgk = clamp(1 - cam / LH, 0, 1);
       g.fillStyle = `rgb(${18 + 20 * (1 - bgk)},${6 + 4 * (1 - bgk)},6)`; g.fillRect(0, 0, W, H);
       g.save(); g.translate(0, -Math.round(cam));
       g.fillStyle = 'rgba(255,140,60,0.5)';
       for (let k = 0; k < 40; k++) { const ex = T + ((k * 173.3) % (W - 2 * T)), ey = (LH - ((k * 97 + t * (30 + k % 5 * 12)) % LH)); if (ey > cam - 10 && ey < cam + H + 10) g.fillRect(Math.round(ex), Math.round(ey), 3, 3); }
-      // platforms: pixel stone slabs
+      // platforms: pixel stone slabs; fakes are cracked and paler, and shake before they crumble
       for (const q of plats) {
-        if (q.y < cam - 40 || q.y > cam + H + 40) continue;
-        const x0 = Math.round(q.x - q.w / 2), y0 = Math.round(q.y - 6);
-        g.fillStyle = '#5a2a1c'; g.fillRect(x0, y0, Math.round(q.w), 14);
-        g.fillStyle = '#c0703c'; g.fillRect(x0, y0, Math.round(q.w), 4);
-        g.fillStyle = '#2a120c'; g.fillRect(x0, y0 + 12, Math.round(q.w), 2);
-        if (q.mode) { g.fillStyle = 'rgba(255,214,120,0.5)'; for (let k = 4; k < q.w - 4; k += 16) g.fillRect(x0 + k, y0 + 7, 4, 3); }
+        if (q.y < cam - 40 || q.y > cam + H + 40 || q.gone > 0) continue;
+        const shake = q.crumble > 0 ? Math.round(Math.sin(t * 90) * 2) : 0;
+        const x0 = Math.round(q.x - q.w / 2) + shake, y0 = Math.round(q.y - 6), w = Math.round(q.w);
+        if (q.fake) {
+          g.fillStyle = '#4a3a34'; g.fillRect(x0, y0, w, 16);
+          g.fillStyle = '#8a7060'; g.fillRect(x0, y0, w, 4);
+          g.fillStyle = '#1a100c';
+          for (let k = 10; k < w - 8; k += 26) { g.fillRect(x0 + k, y0 + 2, 2, 6); g.fillRect(x0 + k + 2, y0 + 7, 2, 5); g.fillRect(x0 + k - 2, y0 + 11, 2, 4); }
+          if (q.crumble > 0) { g.fillStyle = '#8a7060'; for (let k = 0; k < w; k += 9) g.fillRect(x0 + k, y0 + 18 + ((k * 7 + Math.floor(t * 40)) % 10), 3, 3); }
+        } else {
+          g.fillStyle = '#5a2a1c'; g.fillRect(x0, y0, w, 16);
+          g.fillStyle = '#c0703c'; g.fillRect(x0, y0, w, 4);
+          g.fillStyle = '#2a120c'; g.fillRect(x0, y0 + 14, w, 2);
+          if (q.vx) { g.fillStyle = 'rgba(255,214,120,0.55)'; const d = q.vx > 0 ? 1 : -1; for (let k = 8; k < w - 8; k += 20) { g.fillRect(x0 + k, y0 + 7, 6, 2); g.fillRect(x0 + k + (d > 0 ? 6 : -2), y0 + 6, 2, 4); } }
+        }
       }
-      // exit portal on the top platform
-      drawPortal(g, exit.x, exit.y, 40, INFO.color, INFO.glow, t);
-      // darts and traps
+      drawPortal(g, exit.x, exit.y, 44, INFO.color, INFO.glow, t);
       for (const tr of traps) {
         if (tr.y < cam - 30 || tr.y > cam + H + 30) continue;
         const x = tr.side < 0 ? T - 10 : W - T;
@@ -408,24 +444,29 @@ function createLava(W: number, H: number): Challenge {
       }
       g.fillStyle = '#e8e0d0';
       for (const d of darts) { g.fillRect(Math.round(d.x - 14), Math.round(d.y - 2), 28, 4); g.fillStyle = '#ff5030'; g.fillRect(Math.round(d.vx > 0 ? d.x + 10 : d.x - 14), Math.round(d.y - 3), 4, 6); g.fillStyle = '#e8e0d0'; }
-      // fireballs (falling) — their warnings are drawn in screen space below
       for (const f of fires) {
         if (f.warn > 0) continue;
         g.fillStyle = 'rgba(255,120,30,0.35)'; g.fillRect(Math.round(f.x - 10), Math.round(f.y - 34), 20, 30);
         g.fillStyle = '#ff7a1e'; g.fillRect(Math.round(f.x - 10), Math.round(f.y - 10), 20, 20);
         g.fillStyle = '#ffe070'; g.fillRect(Math.round(f.x - 5), Math.round(f.y - 5), 10, 10);
       }
-      // lava
-      if (lava < cam + H + 20) {
-        const ly = Math.round(lava);
+      // lava: a churning surface, bubbles that swell and pop, darker currents below
+      if (lava < cam + H + 30) {
+        const ly = Math.round(lava), P = 4;
         g.fillStyle = '#ff5a14'; g.fillRect(0, ly, W, cam + H - ly + 40);
+        g.fillStyle = '#d8360c';
+        for (let k = 0; k < 14; k++) { const cx = ((k * 211 + t * (18 + (k % 4) * 9)) % (W + 160)) - 80, cy = ly + 30 + (k % 5) * 26; g.fillRect(Math.round(cx / P) * P, Math.round(cy / P) * P, 60 + (k % 3) * 24, 8); }
         g.fillStyle = '#ffb020';
-        for (let x = 0; x < W; x += 8) { const h = 6 + Math.round(4 * Math.sin(x * 0.05 + t * 4)); g.fillRect(x, ly - h, 8, h); }
+        for (let x = 0; x < W; x += P * 2) { const hh = 6 + Math.round(4 * Math.sin(x * 0.05 + t * 4) + 3 * Math.sin(x * 0.013 - t * 2.3)); g.fillRect(x, ly - hh, P * 2, hh); }
+        for (let k = 0; k < 18; k++) {
+          const cyc = 1.4 + (k % 5) * 0.35, ph = ((t + k * 0.77) % cyc) / cyc, bx = Math.round(((k * 137.7) % W) / P) * P;
+          if (ph < 0.75) { const r = Math.round((2 + ph * 8) / 2) * 2; g.fillStyle = '#ffe070'; g.fillRect(bx - r, ly - 6 - r * 2, r * 2, r * 2); g.fillStyle = '#ff8a20'; g.fillRect(bx - r + 2, ly - 4 - r * 2, r * 2 - 4, r * 2 - 4); }
+          else { const k2 = (ph - 0.75) / 0.25; g.fillStyle = `rgba(255,224,112,${1 - k2})`; for (let a = 0; a < 6; a++) g.fillRect(bx + Math.round(Math.cos(a) * 14 * k2), ly - 14 - Math.round(Math.abs(Math.sin(a)) * 16 * k2), 4, 4); }
+        }
         g.fillStyle = '#ffe070'; for (let x = 0; x < W; x += 40) g.fillRect(x + Math.round(10 * Math.sin(t * 2 + x)), ly + 10, 8, 4);
       }
       drawPlayer(g, p.x, p.y, p.r, 0, INFO.color);
       g.restore();
-      // side walls (screen space so they tile cleanly; pattern scrolls with the camera)
       g.save(); g.translate(0, -Math.round(cam) % 32); g.fillStyle = pat!;
       g.fillRect(0, 0, T, H + 32); g.fillRect(W - T, 0, T, H + 32); g.restore();
       for (const f of fires) {
@@ -438,7 +479,7 @@ function createLava(W: number, H: number): Challenge {
       if (api.state === 'won') { g.fillStyle = `rgba(60,24,0,${clamp((time - wonAt) / 0.4, 0, 0.5)})`; g.fillRect(0, 0, W, H); }
     },
     hud() {
-      return { main: api.state === 'won' ? 'ESCAPED!' : `${Math.floor(best * 100)}%`, sub: `LAVA ${Math.max(0, Math.round((lava - p.y) / 10))} m BELOW`, danger: lava - p.y < H * 0.35 };
+      return { main: api.state === 'won' ? 'ESCAPED!' : `${Math.floor(best * 100)}%`, sub: `← → MOVE · ↑ / SPACE JUMP · LAVA ${Math.max(0, Math.round((lava - p.y) / 10))} m BELOW`, danger: lava - p.y < H * 0.35 };
     },
   };
   return api;
