@@ -178,7 +178,7 @@ export function drawBoom(g: CanvasRenderingContext2D, x: number, y: number, r: n
   const f = k < 0.14 ? 0 : k < 0.38 ? 1 : k < 0.66 ? 2 : 3;
   const img = boomFrame(f, c);
   // whole-pixel scaling keeps it crisp: each sheet pixel becomes s × s screen pixels
-  const want = (r * 2.3) / img.width, s = want >= 1 ? Math.max(1, Math.round(want)) : want;
+  const want = (r * 2.7) / img.width, s = want >= 1 ? Math.max(1, Math.round(want)) : want;
   const w = Math.round(img.width * s), h = Math.round(img.height * s);
   g.save();
   g.imageSmoothingEnabled = false;

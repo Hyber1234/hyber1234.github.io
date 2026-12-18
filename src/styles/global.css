@@ -2041,3 +2041,6 @@ a.labx-edit { text-decoration: none; }
 @keyframes sv-spark { to { transform: translate(var(--dx), var(--dy)); opacity: 0; } }
 /* the cursor takes the combo's colour (rainbow tiers cycle through it) */
 html.survival-open.combo-on .cursor__dot { background: var(--combo-c, #fff); box-shadow: 0 0 10px var(--combo-c, #fff); }
+/* the combo counter sits above the synergy list: while it shows, the list moves down under it */
+.survival__syns { transition: top 0.25s ease; }
+html.combo-on .survival__syns { top: calc(max(14px, env(safe-area-inset-top)) + 128px); }

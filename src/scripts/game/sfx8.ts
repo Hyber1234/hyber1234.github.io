@@ -204,3 +204,39 @@ export function playEvilLaugh() {
   for (let k = 0; k < 5; k++) syl(t0 + 0.5 + k * 0.17, 175 - k * 12, 160 - k * 14, 0.15, 0.8 - k * 0.08); // HA HA HA HA HA
   gameOut(1.5);
 }
+
+/**
+ * The abyss opens: a sub-bass drone of two detuned saws sinking under a closing filter, a dissonant
+ * cluster (root, tritone, minor second) that swells in, a reversed noise rush, and a slow heartbeat.
+ */
+export function playAbyss() {
+  const out = gameOut(0);
+  if (!out) return;
+  const { c } = out, t = c.currentTime + 0.03, D = 5.5;
+  const bus = c.createGain(); bus.gain.value = 0.7; bus.connect(out.out);
+  const env = (g: GainNode, peak: number, a: number, hold: number, rel: number) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.setValueAtTime(peak, t + a + hold); g.gain.exponentialRampToValueAtTime(0.0001, t + a + hold + rel); };
+  // the drone
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 6; lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(90, t + D);
+  const dg = c.createGain(); env(dg, 0.55, 0.6, 2.8, 2); lp.connect(dg).connect(bus);
+  for (const [f, to] of [[55, 36], [55.9, 36.6], [27.5, 18]] as [number, number][]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + D); o.connect(lp); o.start(t); o.stop(t + D + 0.1); }
+  // the cluster: square waves a tritone and a minor second apart, wobbling
+  const cg = c.createGain(); env(cg, 0.12, 1.6, 1.4, 1.8); cg.connect(bus);
+  for (const f of [220, 311.1, 233.1, 329.6]) {
+    const o = c.createOscillator(); o.type = 'square'; o.frequency.value = f;
+    const v = c.createOscillator(), vg = c.createGain(); v.frequency.value = 4 + Math.random() * 3; vg.gain.value = f * 0.02; v.connect(vg).connect(o.frequency);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 2; bp.Q.value = 2;
+    o.connect(bp).connect(cg); o.start(t + 0.4); o.stop(t + D); v.start(t + 0.4); v.stop(t + D);
+  }
+  // a reversed rush of noise that cuts off as the drone lands
+  const n = c.createBuffer(1, c.sampleRate * 1.6, c.sampleRate), nd = n.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * (i / nd.length) ** 2;
+  const ns = c.createBufferSource(); ns.buffer = n; const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 700; nf.Q.value = 0.7;
+  const ngain = c.createGain(); ngain.gain.value = 0.5; ns.connect(nf).connect(ngain).connect(bus); ns.start(t); ns.stop(t + 1.6);
+  // the heartbeat: two low thumps, twice
+  for (const at of [1.7, 1.95, 3.1, 3.35]) {
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(70, t + at); o.frequency.exponentialRampToValueAtTime(30, t + at + 0.18);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(0.8, t + at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.22);
+    o.connect(g).connect(bus); o.start(t + at); o.stop(t + at + 0.25);
+  }
+  gameOut(D);
+}

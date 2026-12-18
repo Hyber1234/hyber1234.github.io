@@ -962,6 +962,8 @@ export function createArsenal(host: Host) {
 
   return {
     setStats(next: Stats) { s = next; },
+    /** wipe everything in flight (projectiles, XP orbs, mines, wells, embers) without touching timers or stats */
+    clearField() { bullets = []; missiles = []; bolts = []; beams = []; mines = []; orbs = []; novas = []; rangs = []; meteors = []; trail = []; wells = []; embers = []; },
     reset() {
       bullets = []; missiles = []; bolts = []; beams = []; mines = []; orbs = []; novas = []; rangs = []; meteors = []; trail = [];
       horizonX = horizonY = -1; stillFor = 0; sentCharge = 0; sentTarget = null; sentStage = 0; sentLine = null; wells = []; trailLastX = trailLastY = -1;

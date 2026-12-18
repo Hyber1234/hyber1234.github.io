@@ -24,7 +24,7 @@ import {
   playBossSpawn, playBossDown, playBossHit, playLifeLost, playLifeGain,
   playPowerSpawn, playPowerFail, playAlarm, playGameOver,
   playShoot, playZap, playPickup, playLevelUp, playPick, playCardHover,
-  playPortalOpen, playPortalEnter, playVictory, playChallengeFail, playJump, playPortalCrack, playStep, playEvilLaugh,
+  playPortalOpen, playPortalEnter, playVictory, playChallengeFail, playJump, playPortalCrack, playStep, playEvilLaugh, playAbyss,
 } from './game/sfx8';
 import { getKnobs } from './perf';
 import { createMusic } from './game/music';
@@ -255,6 +255,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   type Portal = { kind: ChKind; x: number; y: number; born: number; hold: number; closing: number; cracks: { x: number; y: number }[][]; beat: number };
   const CRACK1 = 0, CRACK2 = 480, BREAK = 1050, OPEN = 1900; // ms after the portal is born
   let portal: Portal | null = null, nextPortalAt = 0, lastPortalKind: ChKind | null = null;
+  const abyssWon = new Set<ChKind>(); let abyssScore = 0;
   /** the challenge in progress; while set the main game is frozen (gt does not move) */
   type PMode = { phase: 'in' | 'intro' | 'play' | 'end' | 'out' | 'back'; t: number; kind: ChKind; ch: Challenge | null; won: boolean; px: number; py: number; ax: number; ay: number; endAt: number };
   let pmode: PMode | null = null;
@@ -915,7 +916,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const y = height / 2 + (Math.random() - 0.5) * height * 0.2;
     const l = makeLogo(base, x, y, { boss: true });
     if (sup && kind === 'logo') l.el.classList.add('is-super');
-    const max = Math.round((28 + (bossCount - 1) * 10) * 1.5 * (sup ? 2.5 : 1) * (1 + 0.08 * (plvl - 1)));
+    const max = Math.round((28 + (bossCount - 1) * 10) * 1.5 * (sup ? 2.5 : 1) * (1 + 0.08 * (plvl - 1)) * (kind === 'snake' ? 1.8 : kind === 'spider' ? 1.4 : 1));
     boss = { logo: l, hp: max, max, end: gt + (kind !== 'logo' ? 80000 : sup ? 60000 : RULES.BOSS_TIME), index: bossCount, lastFlash: 0, lastTick: -1, super: sup, kind, mega: null, stubs: [] };
     if (kind !== 'logo') {
       // the snake and spider are drawn; the logo stays as their invisible, unmovable core
@@ -2073,7 +2074,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el.boonbar.innerHTML = boons.map((b) => `<span class="survival__boon" style="--bc:${hexOf(CH_INFO[BOON[b].kind].color)}" title="${BOON[b].name}">${BOON[b].name.toUpperCase()}</span>`).join('');
   };
   const spawnPortal = () => {
-    const kinds = CH_KINDS.filter((k) => k !== lastPortalKind);
+    // in the abyss each kind of portal pays out once: a kind already beaten there never comes back
+    const open = CH_KINDS.filter((k) => !(abyss && abyssWon.has(k)));
+    if (!open.length) { nextPortalAt = Infinity; return; }
+    const kinds = open.length > 1 ? open.filter((k) => k !== lastPortalKind) : open;
     const kind = kinds[Math.floor(Math.random() * kinds.length)];
     let x = width / 2, y = height / 2;
     for (let k = 0; k < 24; k++) {
@@ -2295,7 +2299,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       }
       case 'end': {
         P.ch!.step(dt / 1000, ptr.x, ptr.y);
-        if (P.t >= P.endAt) { P.phase = 'out'; P.t = 0; if (P.won) playVictory(); }
+        if (P.t >= P.endAt) { P.phase = 'out'; P.t = 0; if (P.won) { playVictory(); if (abyss) abyssWon.add(P.kind); } }
         break;
       }
       case 'out': {
@@ -2870,6 +2874,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     if (pu) { pu.resolved = true; unlockSpin(pu); pu = null; }
     chests = []; itemQueue = []; picks = []; shocks = []; eyelings = [];
     hostile.clear();
+    // a clean slate: nothing from the normal game carries in (shots, XP orbs, mines, boon bolts …)
+    arsenal.clearField(); bolts = []; turret = null; holes = [];
+    if (portal) portal = null;
+    nextPortalAt = gt + 25000 + Math.random() * 15000; abyssWon.clear(); abyssScore = 0;
     overflowEnd = null;
     choosing = false; el.levelup.hidden = true; root.classList.remove('is-choosing');
     abyss = { start: gt, fightAt: gt + ABYSS_INTRO + 600, nextAt: [0, 0, 0], eld: createEldritch(), offX: 0, offY: 0, hurtFlash: 0, minions: [], nextSwap: 0, minionKind: null, finale: 0, hearts: [], nextHeart: 0 };
@@ -2877,8 +2885,8 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     root.classList.add('is-abyss');
     el.abyss.hidden = false;
     el.toasts.textContent = ''; // no "click to explode" here
-    playBossSpawn(); playNuke(); shake(); music.play('boss');
-    toast('LEVEL 100 · THE ABYSS OPENS', 'is-boss');
+    playAbyss(); shake(); music.play('mega');
+    banner('LEVEL 100', 'THE ABYSS', 'is-mega');
     window.setTimeout(() => { if (abyss && running) toast('NO WEAPONS · SURVIVE', 'is-bad'); }, 1600);
   };
   /** the abomination's parts on screen */
@@ -3139,6 +3147,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     A.hurtFlash = Math.max(0, A.hurtFlash - dt / 600);
     if (gt < A.fightAt) return;
     const T = (gt - A.fightAt) / 1000;
+    // surviving pays: the score ticks up the whole time, faster the longer you last
+    abyssScore += (dt / 1000) * (20 + T * 1.5);
+    if (abyssScore >= 1) { const n = Math.floor(abyssScore); abyssScore -= n; score += n; }
     if (T >= FINALE_AT && !A.finale) {
       // five minutes: the screen clears, the minions and the head burn away, the eye comes down
       A.finale = gt;
@@ -3836,8 +3847,20 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     // a swarm pins the pointer to its centre; shoves (recoil, swarm bounces) nudge it.
     // The stage fills the viewport, so stage coords == cursor viewport coords.
     // x, y are viewport coords (the overlay sits at 0,0); free movement while paused / over
+    // menus (level-up cards, items, portal powers): the cursor is exactly the mouse, so you can click what you see
     const resistAt = (x: number, y: number) => {
-      if (!running || paused || over) return { dx: 0, dy: 0 };
+      const o = resistBase(x, y);
+      // the spider's brick walls are solid: the cursor stops at them (drawn and played alike)
+      const wl = megaWalls();
+      if (wl && running && !paused && !choosing && !boonOpen && !pmode) {
+        const lo = toView(wl + 12, 0).x, hi = toView(width - wl - 12, 0).x;
+        const tx = clamp(x + o.dx, lo, hi);
+        o.dx = tx - x;
+      }
+      return o;
+    };
+    const resistBase = (x: number, y: number) => {
+      if (!running || paused || over || choosing || boonOpen) return { dx: 0, dy: 0 };
       if (abyss) return abyssOffset(x, y);
       if (swarmCenter) {
         // confined inside the ring: you can move (and get bounced) but not leave it
@@ -3877,8 +3900,15 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       // the offset left by a menu melts away as the mouse moves (standing still keeps it exact)
       if ((retX || retY) && running && !paused && !choosing && !boonOpen && !pmode && clientX >= 0) {
         const m = Math.hypot(e.clientX - clientX, e.clientY - clientY), mag = Math.hypot(retX, retY);
-        const k = Math.max(0, mag - m * 0.45) / (mag || 1);
+        const k = Math.max(0, mag - m * 0.9) / (mag || 1);
         retX *= k; retY *= k; if (Math.abs(retX) + Math.abs(retY) < 0.5) retX = retY = 0;
+      }
+      // the mouse reached an edge of the screen: it can't go further, so the cursor must not be held
+      // back from that edge either. Drop the offset on that axis (mouse and cursor stay in sync)
+      if (running && !pmode) {
+        const E = 3, vw = window.innerWidth, vh = window.innerHeight;
+        if ((e.clientX <= E && retX > 0) || (e.clientX >= vw - 1 - E && retX < 0)) retX = 0;
+        if ((e.clientY <= E && retY > 0) || (e.clientY >= vh - 1 - E && retY < 0)) retY = 0;
       }
       // after the reveal the carried-down offset melts away as you move (never a jump)
       if (abyss && running && gt - abyss.start >= ABYSS_INTRO && clientX >= 0) {

@@ -121,14 +121,16 @@ function createSeerGauntlet(W: number, H: number): Challenge {
   const hostile = createHostile();
   const tile = brickTile([92, 46, 150], [26, 12, 40], [200, 150, 255]);
   let pat: CanvasPattern | null = null;
-  type S = { x: number; y: number; vx: number; vy: number; r: number; paint: ReturnType<typeof createSeerPainter>; cd: number; born: number; blink: number; roll: number };
+  /** a rolling ball: `n` is the normal of its red stripe (a great circle), turned as it rolls; `sp` its speed, kept through every bounce */
+  type S = { x: number; y: number; vx: number; vy: number; r: number; cd: number; born: number; n: [number, number, number]; sp: number };
   let seers: S[] = [];
   let time = 0, hearts = 3, graceUntil = 0, flash = 0, splitAt = 5, wonAt = 0;
   const p = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: 7 };
   const box = () => ({ x0: T, y0: T, x1: W - T, y1: H - T });
   const mkSeer = (x: number, y: number, a: number): S => {
-    const sp = 220 + seers.length * 14;
-    return { x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: Math.round(clamp(Math.min(W, H) * 0.075, 44, 70)), paint: createSeerPainter(), cd: 0, born: time, blink: rand(2, 5), roll: rand(0, 6) };
+    const sp = 240 + seers.length * 16;
+    const n: [number, number, number] = [rand(-1, 1), rand(-1, 1), rand(-1, 1)]; const l = Math.hypot(...n) || 1;
+    return { x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: Math.round(clamp(Math.min(W, H) * 0.075, 44, 90)), cd: 0, born: time, n: [n[0] / l, n[1] / l, n[2] / l], sp };
   };
   const api: Challenge = {
     kind: 'seer', state: 'intro',
@@ -160,12 +162,16 @@ function createSeerGauntlet(W: number, H: number): Challenge {
         const n = mkSeer(src.x, src.y, a + Math.PI / 2 + rand(-0.4, 0.4));
         src.vx = Math.cos(a - 0.5) * Math.hypot(src.vx, src.vy); src.vy = Math.sin(a - 0.5) * Math.hypot(src.vx, src.vy);
         seers.push(n);
-        hostile.ring(src.x, src.y, 8, 120, Math.random(), { r: 4, c: PINK, sk: 'star' });
+        hostile.ring(src.x, src.y, 8, 210, Math.random(), { r: 4, c: PINK, sk: 'star' });
         splitAt = time + 6;
       }
       for (const s of seers) {
         s.x += s.vx * dt; s.y += s.vy * dt; s.cd -= dt;
-        s.roll += (Math.hypot(s.vx, s.vy) * dt) / s.r; // a ball rolls one radian per radius travelled
+        // rolling without slipping: it turns about (ẑ × v) by one radian per radius travelled
+        { const v = Math.hypot(s.vx, s.vy) || 1, ax = -s.vy / v, ay = s.vx / v, th = (v * dt) / s.r, c = Math.cos(th), sn = Math.sin(th);
+          const [nx, ny, nz] = s.n, d = ax * nx + ay * ny; // Rodrigues, axis (ax, ay, 0)
+          const cx = ay * nz, cy = -ax * nz, cz = ax * ny - ay * nx;
+          s.n = [nx * c + cx * sn + ax * d * (1 - c), ny * c + cy * sn + ay * d * (1 - c), nz * c + cz * sn]; }
         let hitWall = false;
         if (s.x - s.r < b.x0) { s.x = b.x0 + s.r; s.vx = Math.abs(s.vx); hitWall = true; }
         if (s.x + s.r > b.x1) { s.x = b.x1 - s.r; s.vx = -Math.abs(s.vx); hitWall = true; }
@@ -175,7 +181,7 @@ function createSeerGauntlet(W: number, H: number): Challenge {
           s.cd = 0.25;
           const n = 10 + Math.min(4, Math.floor(time / 12));
           // no time limit: the shots live until they reach a wall
-          hostile.ring(s.x, s.y, n, 140 + time * 1.2, Math.random() * Math.PI, { r: 5, c: VIOLET, life: 1e9, sk: 'ring' });
+          hostile.ring(s.x, s.y, n, 250 + time * 2, Math.random() * Math.PI, { r: 5, c: VIOLET, life: 1e9, sk: 'ring' });
         }
       }
       // Seers bounce off each other (equal mass, elastic)
@@ -187,6 +193,8 @@ function createSeerGauntlet(W: number, H: number): Challenge {
         A.x -= nx * push; A.y -= ny * push; B.x += nx * push; B.y += ny * push;
         const va = A.vx * nx + A.vy * ny, vb = B.vx * nx + B.vy * ny;
         if (va - vb > 0) { A.vx += (vb - va) * nx; A.vy += (vb - va) * ny; B.vx += (va - vb) * nx; B.vy += (va - vb) * ny; }
+        // bounces change direction, never speed: each ball keeps its own pace
+        for (const S of [A, B]) { const v = Math.hypot(S.vx, S.vy) || 1; S.vx = (S.vx / v) * S.sp; S.vy = (S.vy / v) * S.sp; }
       }
       let hit = hostile.step(dt, p.x, p.y, p.r - 2);
       for (const s of seers) if (Math.hypot(s.x - p.x, s.y - p.y) < s.r * 0.85 + p.r) hit = true;
@@ -207,17 +215,34 @@ function createSeerGauntlet(W: number, H: number): Challenge {
       for (let y = T; y < H - T; y += 32) g.fillRect(T, y, W - 2 * T, 2);
       hostile.draw(g, t);
       for (const s of seers) {
-        // a rolling ball: the eye travels round the sphere in the direction of motion and turns
-        // away (lid shut = the back of the ball) for half of every turn
-        const dir = Math.atan2(s.vy, s.vx), front = Math.cos(s.roll), side = Math.sin(s.roll);
-        const bl = front < -0.15 ? 1 : (time % s.blink) < 0.14 ? 1 : Math.max(0, -front * 1.2);
-        s.paint.paint(bl, Math.cos(dir) * side * 1.6, Math.sin(dir) * side * 1.6, 0, 0);
-        const z = s.r * 2;
-        g.imageSmoothingEnabled = false;
-        // new Seers pop in with a little scale-up
-        const k = clamp((time - s.born) / 0.35, 0, 1), zz = z * (0.4 + 0.6 * k);
-        g.fillStyle = col(INFO.color, 0.18); g.beginPath(); g.arc(s.x, s.y, s.r * 1.25, 0, Math.PI * 2); g.fill();
-        g.drawImage(s.paint.canvas, Math.round(s.x - zz / 2), Math.round(s.y - zz / 2), Math.round(zz), Math.round(zz));
+        // a smooth black ball with a red rim, and a red stripe round it: a great circle turned by the
+        // rolling, so the stripe always shows which way it rolls (drawn with native curves: not pixelated)
+        const k = clamp((time - s.born) / 0.35, 0, 1), R = s.r * (0.4 + 0.6 * k);
+        g.save();
+        g.fillStyle = col(INFO.color, 0.16); g.beginPath(); g.ellipse(s.x, s.y, R * 1.28, R * 1.28, 0, 0, Math.PI * 2); g.fill();
+        const sh = g.createRadialGradient(s.x - R * 0.35, s.y - R * 0.4, R * 0.05, s.x, s.y, R);
+        sh.addColorStop(0, '#3a3440'); sh.addColorStop(0.35, '#121016'); sh.addColorStop(1, '#020203');
+        g.fillStyle = sh; g.beginPath(); g.ellipse(s.x, s.y, R, R, 0, 0, Math.PI * 2); g.fill();
+        // the stripe: points of the great circle facing the viewer (z > 0)
+        const [nx, ny, nz] = s.n;
+        let ux = -ny, uy = nx, uz = 0; const ul = Math.hypot(ux, uy);
+        if (ul < 1e-3) { ux = 1; uy = 0; } else { ux /= ul; uy /= ul; }
+        const wx = ny * uz - nz * uy, wy = nz * ux - nx * uz, wz = nx * uy - ny * ux;
+        g.strokeStyle = '#ff2d55'; g.lineWidth = Math.max(2, R * 0.11); g.lineCap = 'round';
+        g.beginPath(); let on = false;
+        for (let i = 0; i <= 72; i++) {
+          const a = (i / 72) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+          const px = ux * c + wx * sn, py = uy * c + wy * sn, pz = uz * c + wz * sn;
+          if (pz < 0) { on = false; continue; }
+          const X = s.x + px * R * 0.97, Y = s.y + py * R * 0.97;
+          if (on) g.lineTo(X, Y); else { g.moveTo(X, Y); on = true; }
+        }
+        g.stroke();
+        g.strokeStyle = '#ff2d55'; g.lineWidth = Math.max(2, R * 0.06);
+        g.beginPath(); g.ellipse(s.x, s.y, R, R, 0, 0, Math.PI * 2); g.stroke();
+        // a soft specular glint
+        g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.ellipse(s.x - R * 0.38, s.y - R * 0.42, R * 0.22, R * 0.14, -0.6, 0, Math.PI * 2); g.fill();
+        g.restore();
       }
       // walls
       g.fillStyle = pat!;

@@ -149,7 +149,7 @@ export function createHostile() {
         flashes.push({ x: b.x, y: b.y, r: b.r, age: 0, c: b.c });
         bombs.splice(i, 1);
       }
-      for (let i = flashes.length - 1; i >= 0; i--) { flashes[i].age += dt; if (flashes[i].age > 0.55) flashes.splice(i, 1); }
+      for (let i = flashes.length - 1; i >= 0; i--) { flashes[i].age += dt; if (flashes[i].age > 0.8) flashes.splice(i, 1); }
       for (let i = embers.length - 1; i >= 0; i--) { const e = embers[i]; e.age += dt; if (e.age > e.life) { embers.splice(i, 1); continue; } e.x += e.vx * dt; e.y += e.vy * dt; e.vx *= 0.96; e.vy *= 0.96; }
       return hit;
     },
@@ -172,7 +172,7 @@ export function createHostile() {
         g.fillRect(bx - 6, by - 1, 12, 3); g.fillRect(bx - 1, by - 6, 3, 12);
       }
       // bombs going off: the explosion sheet, sized to the blast
-      for (const f of flashes) drawBoom(g, f.x, f.y, f.r, f.age / 0.55);
+      for (const f of flashes) drawBoom(g, f.x, f.y, f.r, f.age / 0.8);
       // lasers: a thin blinking line while warning, then the beam
       for (const l of lasers) {
         const dx = Math.cos(l.a), dy = Math.sin(l.a);
