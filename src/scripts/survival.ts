@@ -216,7 +216,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   /** everything of the boss that can be hit: the logo, or a megaboss's parts */
   const bossAll = (): Logo[] => (!boss ? [] : boss.mega ? boss.stubs : [boss.logo]);
   const music = createMusic();
-  let bossCount = 0, nextBossAt = RULES.BOSS_EVERY;
+  let bossCount = 0, nextBossAt = RULES.BOSS_EVERY, bossCalmUntil = 0, calmScore = 0;
   let pu: PU | null = null;
   // progression
   let levels: Levels = {};
@@ -979,6 +979,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const b = boss;
     if (!b) return;
     boss = null; // free first: no second resolution from the same event
+    bossCalmUntil = gt + 10000; calmScore = score;
     if (!over) music.play(baseSong());
     // everything it was still preparing dies with it: queued attacks, laser telegraphs, beams, bombs
     cancelLater(b); hostile.cancel(b); bossAtk = { at: 0, n: bossAtk.n };
@@ -3502,7 +3503,10 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     }
     // never let the arena go quiet
     if (logos.length < floorPop()) spawnOne();
-    if (!boss && score >= nextBossAt) spawnBoss();
+    // for 10 s after a boss falls, score doesn't count towards the next one (no back-to-back bosses)
+    if (gt < bossCalmUntil) nextBossAt += score - calmScore;
+    calmScore = score;
+    if (!boss && gt >= bossCalmUntil && score >= nextBossAt) spawnBoss();
     if (!warden && plvl >= RULES.WARDEN_LEVEL && gt >= nextWardenAt && logos.length < RULES.HARD_CAP) spawnWarden();
   };
   const stepTimers = () => {
@@ -3671,7 +3675,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     updateInv();
     updateAnchor();
     runToken = gameRecord.startRun(); // ask the record server for a one-time run ticket
-    bossCount = 0; nextBossAt = bossThreshold(1); checkIndex = 1; nextSpawn = 1200; zoom = 1; applyZoom(); root.classList.remove('is-trapped');
+    bossCount = 0; nextBossAt = bossThreshold(1); bossCalmUntil = 0; calmScore = 0; checkIndex = 1; nextSpawn = 1200; zoom = 1; applyZoom(); root.classList.remove('is-trapped');
     over = false; paused = false; running = true;
     music.play(baseSong()); music.duck(1);
     for (const k in hudCache) delete hudCache[k];
