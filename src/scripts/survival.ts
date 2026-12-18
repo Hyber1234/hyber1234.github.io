@@ -4230,11 +4230,12 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     else { el.best.hidden = false; el.best.textContent = `WORLD RECORD ${String(res.record).padStart(5, '0')}`; }
   };
 
-  let pausedAt = 0;
+  let pausedAt = 0, escResumeAt = -1e9;
   /** resuming from a click or key is a user gesture: grab the pointer again right away */
   let lockSoon = () => {};
   const pause = () => {
-    if (!open || paused || over) return;
+    // a level-up / item / boon screen already holds the game: no pause menu stacked on top of it
+    if (!open || paused || over || choosing || boonOpen) return;
     holdAnchor();
     paused = true; pausedAt = performance.now();
     pu?.holds.clear();
@@ -4630,6 +4631,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     onGameMuteChange((m) => { if (m) music.stop(0.2); else if (open && running && !over) { music.play(boss ? (boss.super ? 'mega' : 'boss') : baseSong()); } });
     // any menu over the game (level-up cards, items, portal powers, pause, a challenge's intro) muffles the music
     const tryLock = () => {
+      if (wantsLock() && enteredFs && !document.fullscreenElement) requestFs();
       if (!wantsLock() || locked() || !root.requestPointerLock) return;
       if (vX < 0) { vX = clientX >= 0 ? clientX : window.innerWidth / 2; vY = clientY >= 0 ? clientY : window.innerHeight / 2; }
       try { const pr = root.requestPointerLock() as unknown as Promise<void> | undefined; pr?.catch?.(() => {}); } catch { /* not allowed now */ }
@@ -4696,7 +4698,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       if (shopOpen && (e.key === 'b' || e.key === 'B' || e.key === 'Escape')) { e.preventDefault(); closeShop(); return; }
       if (e.key === 'b' || e.key === 'B') { e.preventDefault(); openShop(); return; }
       // Esc while paused resumes (but not the same Esc that just paused by leaving pointer lock / fullscreen)
-      if (e.key === 'Escape' && paused && !over && !shopOpen && performance.now() - pausedAt > 400) { e.preventDefault(); resume(); return; }
+      if (e.key === 'Escape' && paused && !over && !shopOpen && performance.now() - pausedAt > 400) { e.preventDefault(); escResumeAt = performance.now(); resume(); return; }
       if ((e.key === 'p' || e.key === 'P') && !over) { paused ? resume() : pause(); }
     });
 
@@ -4707,7 +4709,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       const d = document as Document & { webkitFullscreenElement?: Element };
       const fs = d.fullscreenElement || d.webkitFullscreenElement;
       if (fs) enteredFs = true;
-      else if (open && enteredFs) pause(); // user left fullscreen (Esc / gesture): pause, let them choose
+      // user left fullscreen (Esc / gesture): pause, let them choose. Not when that same Esc just
+      // resumed from the pause menu (the browser also drops fullscreen on Esc): that paused twice
+      else if (open && enteredFs && performance.now() - escResumeAt > 800) pause();
     };
     document.addEventListener('fullscreenchange', fsChange);
     document.addEventListener('webkitfullscreenchange', fsChange);
