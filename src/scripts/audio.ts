@@ -3,7 +3,9 @@
  * Browsers only allow audio after a user gesture, so the context is unlocked
  * on the first click / tap / key press anywhere on the page.
  */
-const MASTER = 0.175; // overall ceiling (game + wheel at half their earlier level) — nothing gets loud
+// overall ceiling for every sound effect (site + game): a quarter of the earlier 0.175, so even at
+// full system volume nothing is loud or startling (music has its own bus)
+const MASTER = 0.175 * 0.25;
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;

@@ -33,8 +33,22 @@ export const rich = (s: string) => (isRich(s) ? sanitize(s) : `<p>${paras(s)}</p
 
 /* ---------- images ---------- */
 const isUnsplash = (u: string) => /images\.unsplash\.com/.test(u);
-export const sized = (url: string, w: number) => (isUnsplash(url) ? url.replace(/([?&])w=\d+/, `$1w=${w}`) : url);
-export const srcset = (url: string, ws = [480, 800, 1200, 1800]) => (isUnsplash(url) ? ws.map((w) => `${sized(url, w)} ${w}w`).join(', ') : '');
+/* uploaded images have smaller WebP copies made at build time (scripts/variants.mjs); new uploads
+   not built yet simply use the original */
+const VARIANTS: Record<string, { w: number; ws: number[] }> = (Object.values(import.meta.glob('./variants.json', { eager: true, import: 'default' }))[0] as Record<string, { w: number; ws: number[] }> | undefined) ?? {};
+const variant = (url: string, w: number) => url.replace(/^\/media\/(.+)\.[^.]+$/, `/media/_w/$1-${w}.webp`);
+export const sized = (url: string, w: number) => {
+  if (isUnsplash(url)) return url.replace(/([?&])w=\d+/, `$1w=${w}`);
+  const v = VARIANTS[url];
+  if (!v) return url;
+  const pick = v.ws.find((x) => x >= w);
+  return pick ? variant(url, pick) : url;
+};
+export const srcset = (url: string, ws = [480, 800, 1200, 1800]) => {
+  if (isUnsplash(url)) return ws.map((w) => `${sized(url, w)} ${w}w`).join(', ');
+  const v = VARIANTS[url];
+  return v ? [...v.ws.map((w) => `${variant(url, w)} ${w}w`), `${url} ${v.w}w`].join(', ') : '';
+};
 /** media resolver: the CMS swaps not-yet-published uploads for local blob URLs */
 let resolve: (u: string) => string = (u) => u;
 export const setMediaResolver = (fn: (u: string) => string) => { resolve = fn; };

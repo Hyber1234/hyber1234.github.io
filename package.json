@@ -6,7 +6,9 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "predev": "node scripts/variants.mjs",
     "dev": "astro dev",
+    "prebuild": "node scripts/variants.mjs",
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro"
