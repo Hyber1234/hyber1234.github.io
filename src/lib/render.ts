@@ -131,6 +131,7 @@ const HX_PATHS: Record<string, string> = {
   back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
   fwd: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
   reload: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+  hand: '<path d="M14 4.1 12 6"/><path d="m5.1 8-2.9-.8"/><path d="m6 12-1.9 2"/><path d="M7.2 2.2 8 5.1"/><path d="M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z"/>',
   focus: '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>',
 };
 const HX_ICON = (n: string) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HX_PATHS[n]}</svg>`;
@@ -276,7 +277,7 @@ export function renderBlock(b: Block): string {
     case 'html': {
       const { w, h } = htmlSize(b);
       const btn = (act: string, label: string, ic: string) => `<button type="button" class="hx__btn" data-act="${act}" title="${label}" aria-label="${label}">${HX_ICON(ic)}</button>`;
-      const stage = b.src ? `<div class="hx__stage" data-src="${esc(R(b.src))}"></div>` : '<div class="hx__stage"><span class="hx__msg">Upload an HTML file</span></div>';
+      const stage = b.src ? `<div class="hx__stage" data-src="${esc(R(b.src))}"><button type="button" class="hx__cover" aria-label="Interact with the embedded page"><span class="hx__cta">${HX_ICON('hand')}<span class="hx__cta-t">Click to interact</span></span></button></div>` : '<div class="hx__stage"><span class="hx__msg">Upload an HTML file</span></div>';
       return `${open()}<div class="hx" data-w="${w}" data-h="${h}" style="--hw:${w};--hh:${h}"><div class="hx__layer"><div class="hx__shade"></div><div class="hx__win"><div class="hx__bar"><span class="hx__nav">${btn('back', 'Back', 'back')}${btn('fwd', 'Forward', 'fwd')}${btn('reload', 'Refresh', 'reload')}</span>${btn('focus', 'Focus', 'focus')}</div>${stage}</div></div></div></section>`;
     }
     case 'spacer':

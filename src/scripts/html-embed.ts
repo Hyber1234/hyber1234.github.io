@@ -34,6 +34,8 @@ interface Hx {
   max: number;
   pending: 'back' | 'fwd' | 'reload' | null;
   focused: boolean;
+  /** the page takes the pointer (wheel, clicks); otherwise it's a picture the page scrolls past */
+  live: boolean;
   blobUrl: string;
 }
 const reduce = (win: Window) => win.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -52,7 +54,7 @@ function setup(el: HTMLElement) {
   const doc = el.ownerDocument, win = doc.defaultView!;
   const hx: Hx = {
     el, win: el.querySelector<HTMLElement>('.hx__win')!, stage: el.querySelector<HTMLElement>('.hx__stage')!, frame: null,
-    w: Number(el.dataset.w) || 1440, h: Number(el.dataset.h) || 900, pos: 0, max: 0, pending: null, focused: false, blobUrl: '',
+    w: Number(el.dataset.w) || 1440, h: Number(el.dataset.h) || 900, pos: 0, max: 0, pending: null, focused: false, live: false, blobUrl: '',
   };
   all.set(el, hx);
   // contentRect is the layout width (fractional, and not affected by the CMS canvas zoom)
@@ -75,9 +77,59 @@ function setup(el: HTMLElement) {
     else if (act === 'reload') go(hx, 'reload');
     else if (act === 'focus') (hx.focused ? unfocus(hx) : focus(hx));
   });
-  // the site's custom cursor can't follow the pointer inside the page — hide it while it's there
-  hx.stage.addEventListener('pointerenter', () => doc.querySelector('.cursor')?.classList.remove('is-on'));
+  /* The page is inert until the visitor chooses to use it ("Click to interact"), so scrolling the
+     project never gets caught by it. It stays live while the pointer is over the window and
+     goes back to sleep once the pointer leaves it (or, on touch, a tap lands elsewhere). */
+  const cover = hx.stage.querySelector<HTMLElement>('.hx__cover');
+  cover?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setLive(hx, true); });
+  const outside = (x: number, y: number) => { const r = hx.win.getBoundingClientRect(); return x < r.left || x > r.right || y < r.top || y > r.bottom; };
+  // moves inside the page never reach this document, so any move seen here outside the window means it left
+  doc.addEventListener('pointermove', (e) => { if (hx.live && !hx.focused && outside(e.clientX, e.clientY)) setLive(hx, false); }, { passive: true });
+  doc.addEventListener('pointerdown', (e) => { if (hx.live && !hx.focused && outside(e.clientX, e.clientY)) setLive(hx, false); }, { passive: true });
+  doc.documentElement.addEventListener('pointerleave', () => { if (hx.live && !hx.focused) setLive(hx, false); });
   buttons(hx);
+}
+
+function setLive(hx: Hx, on: boolean) {
+  hx.live = on;
+  hx.el.classList.toggle('is-live', on);
+}
+
+/* ---------------------------------------------------------------- inside the page
+   The embedded file is ours (same origin), so it gets the site's thin scrollbar, and — when the
+   site's custom cursor is on — no system cursor: its moves are passed up to the site's cursor
+   (scaled from the page's own pixels to where they are on screen), so the one cursor carries on
+   across the embed, ring and all over links and buttons. */
+const INNER_CSS = `
+html { scrollbar-width: thin; scrollbar-color: rgb(128 128 128 / 0.45) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(128 128 128 / 0.45); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-corner { background: transparent; }
+html.hx-nocursor, html.hx-nocursor * { cursor: none !important; }
+`;
+const LINKY = 'a[href], button:not(:disabled), summary, select, label[for], input:is([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"], [onclick]';
+function dressInner(hx: Hx, f: HTMLIFrameElement) {
+  let d: Document | null = null;
+  try { d = f.contentDocument; } catch { return; }
+  if (!d || !d.documentElement || d.getElementById('hx-inner-css')) return;
+  const st = d.createElement('style');
+  st.id = 'hx-inner-css';
+  st.textContent = INNER_CSS;
+  (d.head ?? d.documentElement).appendChild(st);
+  const top = hx.el.ownerDocument, topWin = top.defaultView!;
+  const send = (e: PointerEvent, kind: 'move' | 'down' | 'up') => {
+    if (e.pointerType !== 'mouse') return;
+    const custom = top.documentElement.classList.contains('has-cursor');
+    d!.documentElement.classList.toggle('hx-nocursor', custom);
+    if (!custom) return;
+    const r = f.getBoundingClientRect();
+    const k = r.width / hx.w;
+    const t = e.target as Element | null;
+    topWin.dispatchEvent(new CustomEvent('hx-pointer', { detail: { kind, x: r.left + e.clientX * k, y: r.top + e.clientY * k, link: !!t?.closest?.(LINKY) } }));
+  };
+  d.addEventListener('pointermove', (e) => send(e, 'move'), { passive: true });
+  d.addEventListener('pointerdown', (e) => send(e, 'down'), { passive: true });
+  d.addEventListener('pointerup', (e) => send(e, 'up'), { passive: true });
 }
 
 /** the scale that makes the fixed-size page fill the stage's width */
@@ -115,11 +167,12 @@ async function load(hx: Hx) {
     else if (hx.pending !== 'reload') hx.max = ++hx.pos;
     hx.pending = null;
     watchInner(hx, f);
+    dressInner(hx, f);
     buttons(hx);
   });
   f.src = src;
   hx.frame = f;
-  hx.stage.appendChild(f);
+  hx.stage.insertBefore(f, hx.stage.firstChild);
 }
 
 /** same-page navigation inside the file (#hash links, pushState apps) doesn't fire 'load' */
@@ -204,6 +257,7 @@ function focus(hx: Hx) {
   layer.setAttribute('popover', 'manual');
   try { layer.showPopover(); } catch { layer.removeAttribute('popover'); }
   hx.el.classList.add('is-focused');
+  setLive(hx, true);
   doc.documentElement.classList.add('hx-open');
   place(hx);
   const to = hx.win.getBoundingClientRect();
@@ -249,6 +303,7 @@ function unfocus(hx: Hx, instant = false) {
     if (layer.hasAttribute('popover')) { try { layer.hidePopover(); } catch { /* already closed */ } layer.removeAttribute('popover'); }
     Object.assign(hx.win.style, { left: '', top: '', width: '', height: '' });
     hx.el.style.height = '';
+    setLive(hx, false);
     fit(hx);
   };
   if (instant || reduce(win)) { done(); return; }

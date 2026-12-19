@@ -472,4 +472,29 @@ html.glass-live .pview .blk-stats.st-glass .blk-stat { background: transparent; 
 html.hx-open, html.hx-open body { overflow: hidden; }
 
 /* CMS builder: the page inside is a picture you select and drag, until it's focused */
-.cms-editing .hx:not(.is-focused) .hx__stage { pointer-events: none; }
+.cms-editing .hx:not(.is-focused) .hx__stage, .cms-editing .hx:not(.is-focused) .hx__frame { pointer-events: none; }
+
+/* HTML embed: asleep until chosen. The cover catches clicks (the page scrolls right past it);
+   once clicked the page takes the pointer until it leaves the window. */
+.hx__cover {
+  position: absolute; inset: 0; z-index: 2; width: 100%; padding: 0; border: 0;
+  display: grid; place-items: center; background: transparent; cursor: pointer;
+  transition: background 0.3s ease;
+}
+.hx__cover:hover { background: rgb(0 0 0 / 0.12); }
+.hx__cta {
+  display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px 11px 15px; border-radius: 999px;
+  background: rgb(8 12 13 / 0.72); color: #fff; font: 500 14px var(--font-ui); letter-spacing: -0.01em;
+  -webkit-backdrop-filter: blur(12px) saturate(1.1); backdrop-filter: blur(12px) saturate(1.1);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s;
+}
+.hx__cover:hover .hx__cta { transform: scale(1.05); background: rgb(8 12 13 / 0.84); }
+.hx__cover:focus-visible { outline: none; }
+.hx__cover:focus-visible .hx__cta { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (hover: none) { .hx__cta-t { font-size: 0; } .hx__cta-t::after { content: 'Tap to interact'; font-size: 14px; } }
+.hx__frame { pointer-events: none; }
+.hx.is-live .hx__frame { pointer-events: auto; }
+.hx.is-live .hx__cover { opacity: 0; pointer-events: none; transition: opacity 0.25s ease; }
+.hx__cover { transition: background 0.3s ease, opacity 0.25s ease; }
+.hx.is-focused .hx__cover { display: none; }

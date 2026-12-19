@@ -67,9 +67,11 @@ export function initCursor() {
   ].join(', ');
   const GAME = '.playground, .survival__stage';
   let lastEl: Element | null = null;
+  let frameLink = false; // what's under the pointer inside an HTML embed (reported by the embed)
   const classify = (t: Element | null) => {
     if (t === lastEl) return;
     lastEl = t;
+    if (t?.classList?.contains('hx__frame')) { dot.classList.remove('is-game'); dot.classList.toggle('is-link', frameLink); return; }
     const game = !!t?.closest?.(GAME) && !t?.closest?.('button, a[href]');
     dot.classList.toggle('is-game', game);
     dot.classList.toggle('is-link', !game && !!t?.closest?.(INTERACTIVE));
@@ -81,6 +83,21 @@ export function initCursor() {
   document.addEventListener('pointerover', () => probe(), { passive: true });
   window.addEventListener('scroll', () => probe(), { passive: true, capture: true });
   setInterval(probe, 160);
+  // HTML embeds (scripts/html-embed.ts) hide the system cursor inside their page and pass its
+  // moves up here, already mapped to this window's coordinates, so the same cursor carries on
+  window.addEventListener('hx-pointer', (e) => {
+    const d = (e as CustomEvent<{ x: number; y: number; link: boolean }>).detail;
+    if (!html.classList.contains('has-cursor')) return;
+    x = d.x; y = d.y; moved = true;
+    frameLink = d.link;
+    lastEl = document.elementFromPoint(x, y);
+    dot.classList.add('is-on');
+    dot.classList.remove('is-game');
+    dot.classList.toggle('is-link', d.link);
+    kick();
+  });
+  const inEmbed = () => !!(document.activeElement as Element | null)?.classList?.contains('hx__frame');
   html.addEventListener('pointerleave', () => dot.classList.remove('is-on'));
-  window.addEventListener('blur', () => dot.classList.remove('is-on'));
+  // clicking into an embed moves focus into its page (the window "blurs"): keep the cursor
+  window.addEventListener('blur', () => setTimeout(() => { if (!inEmbed()) dot.classList.remove('is-on'); }, 0));
 }

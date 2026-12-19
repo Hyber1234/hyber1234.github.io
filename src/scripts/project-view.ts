@@ -61,12 +61,39 @@ export function createProjectView(): ProjectViewController | null {
      not window — so scrolling inside the view itself stays off the main thread. */
   const page = document.querySelector<HTMLElement>('.page');
   const live = () => view.classList.contains('is-active') && !view.classList.contains('is-staging');
+  /* Forwarded wheel input is applied once per frame, not once per event: wheel events don't
+     line up with frames, so moving the scroller on every event made it lurch (two moves in one
+     frame, none in the next). Mouse-wheel notches (big steps) also glide like native scrolling
+     instead of jumping 100 px at a time. Any scroll that isn't ours (the scroller itself under
+     the pointer, the scrollbar, keys) takes over at once. */
+  let wTarget = 0, wRaf = 0, wSmooth = false, wLast = 0, wOurs = -1;
+  const maxTop = () => scroller.scrollHeight - scroller.clientHeight;
+  const wStop = () => { cancelAnimationFrame(wRaf); wRaf = 0; };
+  const wTick = (now: number) => {
+    // frames elapsed (the first frame's timestamp can be older than the wheel event: count it as one)
+    const k = wLast ? Math.min(4, Math.max(0.25, (now - wLast) / (1000 / 60))) : 1;
+    wLast = now;
+    const cur = scroller.scrollTop, diff = wTarget - cur;
+    if (Math.abs(diff) < 0.5) { wRaf = 0; return; }
+    const next = wSmooth && !reduce ? cur + diff * (1 - Math.pow(1 - 0.2, k)) : wTarget;
+    scroller.scrollTop = next;
+    wOurs = scroller.scrollTop;
+    // pinned at an end (or the browser rounded us onto the target): done
+    if (Math.abs(scroller.scrollTop - cur) < 0.01 && Math.abs(next - cur) >= 0.5) { wRaf = 0; return; }
+    wRaf = requestAnimationFrame(wTick);
+  };
+  scroller.addEventListener('scroll', () => { if (wRaf && Math.abs(scroller.scrollTop - wOurs) > 1) wStop(); }, { passive: true });
+  scroller.addEventListener('wheel', wStop, { passive: true });
   page?.addEventListener('wheel', (e) => {
     if (!live() || e.ctrlKey) return;
     const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * scroller.clientHeight : e.deltaY;
     if (!dy) return;
     e.preventDefault();
-    scroller.scrollBy({ top: dy, left: 0 });
+    const from = wRaf ? wTarget : scroller.scrollTop;
+    wTarget = Math.max(0, Math.min(maxTop(), from + dy));
+    // a notch-sized step glides; trackpad streams (small, frequent deltas) follow 1:1
+    wSmooth = Math.abs(dy) >= 40 || (wRaf !== 0 && wSmooth);
+    if (!wRaf) { wLast = 0; wRaf = requestAnimationFrame(wTick); }
   }, { passive: false });
   let ty = 0, tv = 0, tt = 0, coast = 0;
   page?.addEventListener('touchstart', (e) => {
