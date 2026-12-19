@@ -377,7 +377,7 @@
     "year": "2025",
     "status": "published",
     "homeCover": true,
-    "cover": "/media/rudescore-cover.webp",
+    "cover": "/media/meigen-6c878140-0c1f-4451-aaa8-c25c33c7a-zoucc.webp",
     "coverFocus": "50% 50%",
     "tags": [
       "Dashboard",
@@ -465,7 +465,7 @@
         "rowHeight": "m"
       }
     ],
-    "updated": "2026-12-11T13:36:21.497Z",
+    "updated": "2026-12-19T08:20:05.597Z",
     "logo": "/media/rudescore-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
