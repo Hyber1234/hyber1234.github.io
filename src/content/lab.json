@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-17T22:05:38.102Z",
+  "updated": "2026-12-19T07:53:33.829Z",
   "items": [
     {
       "id": "xcno6yb",
@@ -114,21 +114,6 @@
       "color": "#a3f4ff",
       "align": "left",
       "leading": 155
-    },
-    {
-      "id": "s2ga73k",
-      "kind": "text",
-      "x": -492,
-      "y": -1224,
-      "w": 661,
-      "h": 67,
-      "text": "Text",
-      "size": 28,
-      "weight": 600,
-      "font": "ui",
-      "color": "#f2f2f0",
-      "align": "left",
-      "sizing": "fixed"
     }
   ]
 }
