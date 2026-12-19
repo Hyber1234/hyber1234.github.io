@@ -2150,3 +2150,7 @@ html.combo-on .survival__syns { top: calc(max(14px, env(safe-area-inset-top)) + 
 .labx-measure.is-v { width: 1px; height: auto; }
 .labx-mlabel { position: absolute; translate: -50% -50%; padding: 1px 5px; border-radius: 4px; background: #ff3d5a; color: #fff; font: 600 11px var(--font-mono); pointer-events: none; white-space: nowrap; }
 .labx-mbox { position: absolute; box-shadow: 0 0 0 1px #ff3d5a; pointer-events: none; }
+
+/* the Lab card's tilting miniature stays one GPU layer for good: making / dropping it on every hover
+   re-rasterised the whole drifting board and its tiled copies (the hover lag) */
+.lab-card__view { will-change: transform; }

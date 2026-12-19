@@ -32,7 +32,7 @@ export function initPointerEffects() {
     return { el, s, g: 0, f: 0, wg: '0', wf: '0', wm: '', lit: false };
   });
   const tilts = reduceMotion ? [] : Array.from(document.querySelectorAll<HTMLElement>(TILT.SELECTOR))
-    .map((el) => ({ el, img: el.querySelector<HTMLElement>('[data-tilt-img]'), rx: 0, ry: 0, s: 1, at: true }))
+    .map((el) => ({ el, img: el.querySelector<HTMLElement>('[data-tilt-img]'), rx: 0, ry: 0, s: 1, at: true, keep: el.classList.contains('lab-card') }))
     .filter((t) => t.img);
 
   let mx = -1e5, my = -1e5; // cursor (off-screen until it moves)
@@ -105,9 +105,12 @@ export function initPointerEffects() {
       else { t.rx = trx; t.ry = try_; t.s = ts; }
       const rest = !inside && t.s === 1 && t.rx === 0 && t.ry === 0;
       if (rest) {
-        if (!t.at) { t.at = true; t.img!.style.transform = ''; t.img!.style.willChange = ''; } // layer released at rest
+        // layer released at rest. Not the Lab card's: its miniature board (and the copies tiling it)
+        // re-rasterised whenever that layer was made or dropped, which stalled every hover in and out;
+        // it keeps one permanent layer instead (CSS)
+        if (!t.at) { t.at = true; t.img!.style.transform = ''; if (!t.keep) t.img!.style.willChange = ''; }
       } else {
-        if (t.at) { t.at = false; t.img!.style.willChange = 'transform'; } // its own layer only while it moves
+        if (t.at) { t.at = false; if (!t.keep) t.img!.style.willChange = 'transform'; } // its own layer only while it moves
         t.img!.style.transform = `perspective(${TILT.PERSPECTIVE}px) rotateX(${t.rx.toFixed(2)}deg) rotateY(${t.ry.toFixed(2)}deg) scale(${t.s.toFixed(3)})`;
       }
     }
