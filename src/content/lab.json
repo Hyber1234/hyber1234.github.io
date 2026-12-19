@@ -1,17 +1,6 @@
 {
-  "updated": "2026-12-19T13:35:04.857Z",
+  "updated": "2026-12-19T18:12:23.106Z",
   "items": [
-    {
-      "id": "uajbcgk",
-      "kind": "frame",
-      "x": -1681,
-      "y": -984,
-      "w": 508,
-      "h": 877,
-      "name": "Main Logo",
-      "fill": "#ffffff08",
-      "radius": 28
-    },
     {
       "id": "xcno6yb",
       "kind": "rect",
