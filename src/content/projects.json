@@ -116,29 +116,6 @@
         "full": true
       },
       {
-        "id": "b8q7zbom7e",
-        "common": {
-          "name": "Carousel",
-          "anchor": "",
-          "bg": "none",
-          "above": "m",
-          "below": "m",
-          "entrance": "fade",
-          "show": "all",
-          "hidden": false
-        },
-        "type": "carousel",
-        "eyebrow": "",
-        "slides": [],
-        "size": "l",
-        "shape": "original",
-        "autoplay": false,
-        "speed": 4,
-        "arrows": true,
-        "dots": true,
-        "loop": false
-      },
-      {
         "id": "b8q7zbplck",
         "common": {
           "name": "Closing image",
@@ -177,14 +154,14 @@
         "showEyebrow": true,
         "heading": "A heading for this sectionjbvkjhgkjhgkjhgkjhgkjhgkjhgkjhgkjhg",
         "level": "h2",
-        "body": "<p>Write about the problem, the approach and kjghffjygjhghjgkhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh;ljkjhkjhgkjhfhgfdgtfshgdfjhgfjhgfjhgfjhgfhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh</p>",
+        "body": "<p>dsdfsdfsdfsdfsdfsdfsdfsdfsdfsdffffffffffffffffffsdfsdfsdfsdfsdfsdfsdfsdfsdfsdfsdffsddddfdddddfffffdfsdfsdfsdfsdfdfgdfgdfgdgdfgfg</p>",
         "width": "narrow",
         "align": "left",
         "columns": 1,
         "size": "body"
       }
     ],
-    "updated": "2026-12-13T00:52:29.327Z",
+    "updated": "2026-12-19T08:36:52.070Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
@@ -477,7 +454,7 @@
     "year": "2025",
     "status": "published",
     "homeCover": true,
-    "cover": "/media/cs2dle-cover.webp",
+    "cover": "/media/meigen-13e626f8-353e-446c-ad3d-b0afeaa76-dhbt8.webp",
     "coverFocus": "50% 50%",
     "tags": [
       "Database",
@@ -836,7 +813,7 @@
         "stack": true
       }
     ],
-    "updated": "2026-12-12T22:17:51.795Z",
+    "updated": "2026-12-19T09:12:22.601Z",
     "logo": "/media/cs2dle-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
