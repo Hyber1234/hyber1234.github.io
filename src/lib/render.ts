@@ -318,7 +318,7 @@ export function renderArticle(p: Project, all: Project[], opts: { eager?: boolea
   const next = d.sections.next ? nextProject(p, all) : undefined;
   const tags = [...(d.showTags ? p.tags.map((t) => `<li>${esc(t)}</li>`) : []), d.showYear ? `<li class="pp-tags__year">${esc(p.year)}</li>` : ''].join('');
   const hero = `<section class="pp-hero pp-reveal pp-hero--${d.hero} pp-hero--h-${d.heroHeight} pp-hero--ht-${d.heroHeightTablet ?? d.heroHeight} pp-hero--hp-${d.heroHeightPhone ?? d.heroHeight}" data-glow style="--shade:${(d.shade ?? 45) / 100}">
-    ${img(p.cover, { cls: 'pp-hero__img', sizes: 'min(100vw, 1740px)', pos: p.coverFocus, lazy: !opts.eager, attrs: opts.eager ? 'fetchpriority="high"' : '' })}
+    ${img(p.cover, { cls: 'pp-hero__img', sizes: 'min(100vw, 1440px)', pos: p.coverFocus, lazy: !opts.eager, attrs: opts.eager ? 'fetchpriority="high"' : '' })}
     <a class="pp-back" href="/#projects" aria-label="All projects">${icon('arrowLeft', 20)}<span class="pp-back__label" aria-hidden="true">All Projects</span></a>
     <div class="pp-hero__shade"><div class="pp-hero__text"><h1 class="pp-title" style="--len:${Math.max(4, ...p.title.split(/\s+/).map((w) => [...w].length))}">${esc(p.title)}</h1>${d.showStatement && p.statement ? `<p class="pp-hero__statement">${esc(p.statement)}</p>` : ''}</div>${tags ? `<ul class="pp-tags">${tags}</ul>` : ''}</div></section>`;
   const facts = d.sections.facts ? `<dl class="pp-facts">${p.role ? `<div><dt>Role:</dt><dd>${esc(p.role)}</dd></div>` : ''}${d.sections.live && p.live?.href ? `<div><dt>Live site:</dt><dd><a href="${esc(p.live.href)}" target="_blank" rel="noopener">${esc(p.live.label || p.live.href)} ↗</a></dd></div>` : ''}</dl>` : '';
@@ -326,6 +326,6 @@ export function renderArticle(p: Project, all: Project[], opts: { eager?: boolea
   const blocks = p.blocks.map(opts.blockHtml ?? renderBlock).join('');
   const nx = next ? (d.nextStyle === 'text'
     ? `<a class="pp-next pp-next--text pp-reveal" href="/projects/${esc(next.slug)}/"><span class="pp-next__text"><span class="pp-eyebrow">Next project</span><span class="pp-next__id">${logoHtml(next, 'pp-next__logo')}<span class="pp-next__title">${esc(next.title)}</span></span></span><span class="pp-next__arrow">${icon('arrowRight', 22)}</span></a>`
-    : `<a class="pp-next pp-reveal" href="/projects/${esc(next.slug)}/" data-glow data-tilt>${img(next.cover, { cls: 'pp-next__img', sizes: 'min(100vw, 1740px)', pos: next.coverFocus, attrs: 'data-tilt-img' })}<span class="pp-next__shade"><span class="pp-next__text"><span class="pp-eyebrow">Next project</span><span class="pp-next__id">${logoHtml(next, 'pp-next__logo')}<span class="pp-next__title">${esc(next.title)}</span></span></span><span class="pp-next__arrow">${icon('arrowRight', 22)}</span></span></a>`) : '';
+    : `<a class="pp-next pp-reveal" href="/projects/${esc(next.slug)}/" data-glow data-tilt>${img(next.cover, { cls: 'pp-next__img', sizes: 'min(100vw, 1440px)', pos: next.coverFocus, attrs: 'data-tilt-img' })}<span class="pp-next__shade"><span class="pp-next__text"><span class="pp-eyebrow">Next project</span><span class="pp-next__id">${logoHtml(next, 'pp-next__logo')}<span class="pp-next__title">${esc(next.title)}</span></span></span><span class="pp-next__arrow">${icon('arrowRight', 22)}</span></span></a>`) : '';
   return hero + overview + blocks + nx;
 }

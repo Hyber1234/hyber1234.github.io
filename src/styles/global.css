@@ -918,8 +918,8 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 /* ---------- Project view (/projects/<slug>/) ----------
    A fixed container under the header with wider side margins (the header animates its
    width to match); the project scrolls inside it, never under or over the header. */
-/* content column 1740px wide, centred (side margins grow on wide screens) */
-:root { --pp-side: max(var(--pad), calc((100vw - 1740px) / 2)); }
+/* content column 1440px wide, centred (side margins grow on wide screens) */
+:root { --pp-side: max(var(--pad), calc((100vw - 1440px) / 2)); }
 .pview {
   position: fixed;
   top: var(--view-top, 110px);
