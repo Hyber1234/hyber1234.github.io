@@ -281,22 +281,25 @@ async function toWebp(file: File): Promise<{ blob: Blob; width: number; height: 
   if (!blob) throw new Error('Could not convert the image.');
   return { blob, width: w, height: h };
 }
-export const ACCEPT = { image: 'image/png,image/jpeg,image/webp,image/avif,image/gif,image/svg+xml', video: 'video/mp4,video/webm', gif: 'image/gif,image/webp,video/mp4,video/webm', any: 'image/*,video/mp4,video/webm,application/pdf' };
+export const ACCEPT = { image: 'image/png,image/jpeg,image/webp,image/avif,image/gif,image/svg+xml', video: 'video/mp4,video/webm', gif: 'image/gif,image/webp,video/mp4,video/webm', any: 'image/*,video/mp4,video/webm,application/pdf', html: '.html,.htm,text/html' };
 const MAX_MB = 25;
 
 /** stage a file for publishing; returns its final site URL (/media/…) */
-export async function uploadFile(file: File, opts: { kind?: 'image' | 'video' | 'gif' | 'any' | 'pdf' } = {}): Promise<string> {
+export async function uploadFile(file: File, opts: { kind?: 'image' | 'video' | 'gif' | 'any' | 'pdf' | 'html' } = {}): Promise<string> {
   const kind = opts.kind ?? 'image';
-  const okType = kind === 'pdf' ? /pdf/.test(file.type)
+  const isHtml = /^text\/html/.test(file.type) || /\.html?$/i.test(file.name);
+  const okType = kind === 'html' ? isHtml
+    : kind === 'pdf' ? /pdf/.test(file.type)
     : kind === 'video' ? /^video\//.test(file.type)
     : kind === 'gif' ? /^(image\/(gif|webp)|video\/)/.test(file.type)
     : kind === 'any' ? /^(image|video)\/|pdf/.test(file.type)
     : /^image\//.test(file.type);
-  if (!okType) throw new Error(`“${file.name}” isn't a supported ${kind === 'pdf' ? 'PDF' : kind} file.`);
+  if (!okType) throw new Error(`“${file.name}” isn't a supported ${kind === 'pdf' ? 'PDF' : kind === 'html' ? 'HTML' : kind} file.`);
   if (file.size > MAX_MB * 1024 * 1024) throw new Error(`“${file.name}” is ${(file.size / 1048576).toFixed(1)} MB — the limit is ${MAX_MB} MB.`);
-  let blob: Blob = file, ext = (file.name.split('.').pop() || 'bin').toLowerCase(), width: number | undefined, height: number | undefined;
+  let blob: Blob = isHtml && kind === 'html' ? new Blob([file], { type: 'text/html' }) : file, ext = (file.name.split('.').pop() || 'bin').toLowerCase(), width: number | undefined, height: number | undefined;
   const convertible = /^image\/(png|jpeg|avif)$/.test(file.type) || (file.type === 'image/webp' && kind !== 'gif');
-  if (state.prefs.optimise && convertible) {
+  if (isHtml) ext = 'html';
+  else if (state.prefs.optimise && convertible) {
     const r = await toWebp(file);
     blob = r.blob; ext = 'webp'; width = r.width; height = r.height;
   } else if (/^image\//.test(file.type) && file.type !== 'image/svg+xml') {

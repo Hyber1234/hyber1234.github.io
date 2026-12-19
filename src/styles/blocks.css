@@ -421,3 +421,55 @@ html.glass-live .pview .blk-stats.st-glass .blk-stat { background: transparent; 
 .pp { overflow-wrap: anywhere; }
 .pp .blk, .pp .blk * { min-width: 0; }
 .pp .split-word { max-width: 100%; }
+
+/* ---------- HTML embed (scripts/html-embed.ts) ----------
+   A small browser window: rounded, top bar with a flat bottom edge, and the page below laid out
+   at its fixed size (--hw × --hh) and scaled by --s (set from JS) to the window's width.
+   Tablet and desktop only. */
+.hx { position: relative; }
+.hx__layer { display: block; }
+.hx__shade { display: none; }
+.hx__win {
+  position: relative; overflow: hidden; border-radius: var(--radius);
+  background: #0d1213; transform-origin: 0 0;
+  box-shadow: 0 24px 70px rgb(0 0 0 / 0.35);
+}
+.hx__bar {
+  height: 46px; padding: 0 8px; display: flex; align-items: center; justify-content: space-between;
+  background: rgb(255 255 255 / 0.07); color: #fff;
+}
+.hx__nav { display: flex; align-items: center; gap: 2px; }
+.hx__btn {
+  width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 9px;
+  background: none; color: rgb(255 255 255 / 0.85); cursor: pointer;
+  transition: background 0.2s, color 0.2s, opacity 0.2s;
+}
+.hx__btn:hover:not(:disabled) { background: rgb(255 255 255 / 0.12); color: #fff; }
+.hx__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hx__btn:disabled { opacity: 0.32; cursor: default; }
+.hx__stage { position: relative; overflow: hidden; aspect-ratio: var(--hw) / var(--hh); background: #fff; }
+.hx__frame {
+  position: absolute; left: 0; top: 0; border: 0; display: block; background: #fff;
+  transform: scale(var(--s, 0)); transform-origin: 0 0;
+}
+.hx__msg { position: absolute; inset: 0; display: grid; place-items: center; background: #1e1e1e; color: rgb(255 255 255 / 0.6); font: 500 14px var(--font-ui); }
+@media (max-width: 639px) { .blk--html { display: none !important; } }
+
+/* focus mode: the same window, lifted into the top layer over a blurred backdrop */
+.hx.is-focused .hx__layer,
+.hx__layer:popover-open {
+  position: fixed; inset: 0; z-index: 9600; display: block;
+  width: auto; height: auto; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: transparent; color: inherit; overflow: hidden;
+}
+.hx.is-focused .hx__shade {
+  display: block; position: absolute; inset: 0;
+  background: rgb(2 8 9 / 0.86);
+  -webkit-backdrop-filter: blur(16px) saturate(0.9); backdrop-filter: blur(16px) saturate(0.9);
+  touch-action: none; overscroll-behavior: contain;
+}
+.hx.is-focused .hx__win { position: absolute; box-shadow: 0 30px 90px rgb(0 0 0 / 0.55); }
+html.hx-open, html.hx-open body { overflow: hidden; }
+
+/* CMS builder: the page inside is a picture you select and drag, until it's focused */
+.cms-editing .hx:not(.is-focused) .hx__stage { pointer-events: none; }

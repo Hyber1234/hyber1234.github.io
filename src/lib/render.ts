@@ -121,12 +121,26 @@ export function embedKind(u: string) {
   return 'Web page';
 }
 
+/* ---------- html embed ---------- */
+/** the page size an HTML embed lays out at (clamped to something sane) */
+export const htmlSize = (b: { width: number; height: number }) => ({
+  w: Math.round(Math.min(3840, Math.max(320, Number(b.width) || 1440))),
+  h: Math.round(Math.min(4320, Math.max(240, Number(b.height) || 900))),
+});
+const HX_PATHS: Record<string, string> = {
+  back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  fwd: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  reload: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+  focus: '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>',
+};
+const HX_ICON = (n: string) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HX_PATHS[n]}</svg>`;
+
 /* ---------- blocks ---------- */
 const wrapCls = (b: { common: BlockCommon; type: string }) => {
   const c = b.common;
   return [
     'blk', `blk--${b.type}`, `blk-bg-${c.bg}`, `blk-above-${c.above}`, `blk-below-${c.below}`,
-    c.show !== 'all' ? `blk-only-${c.show}` : '',
+    b.type === 'html' ? 'blk-only-desktop' : c.show !== 'all' ? `blk-only-${c.show}` : '',
     c.width && c.width !== 'auto' && b.type !== 'text' ? `bw-${c.width}` : '',
     c.place && c.place !== 'center' && b.type !== 'text' ? `bp-${c.place}` : '',
     c.entrance !== 'none' ? 'pp-reveal' : '',
@@ -258,6 +272,12 @@ export function renderBlock(b: Block): string {
         : b.lazy ? `<button type="button" class="blk-embed__load" data-src="${esc(e)}"${b.fullscreen ? ' data-fs' : ''}>${b.poster ? `<img src="${esc(R(b.poster))}" alt="" loading="lazy">` : ''}<span class="blk-embed__cta">${icon('pointer', 15)} Load interactive ${esc(embedKind(b.url).toLowerCase())}</span></button>`
         : `<iframe src="${esc(e)}" loading="lazy"${b.fullscreen ? ' allowfullscreen' : ''} title="Embedded content"></iframe>`;
       return `${open()}<div class="blk-embed" style="height:${Math.max(200, Math.min(1200, b.height || 560))}px">${inner}</div></section>`;
+    }
+    case 'html': {
+      const { w, h } = htmlSize(b);
+      const btn = (act: string, label: string, ic: string) => `<button type="button" class="hx__btn" data-act="${act}" title="${label}" aria-label="${label}">${HX_ICON(ic)}</button>`;
+      const stage = b.src ? `<div class="hx__stage" data-src="${esc(R(b.src))}"></div>` : '<div class="hx__stage"><span class="hx__msg">Upload an HTML file</span></div>';
+      return `${open()}<div class="hx" data-w="${w}" data-h="${h}" style="--hw:${w};--hh:${h}"><div class="hx__layer"><div class="hx__shade"></div><div class="hx__win"><div class="hx__bar"><span class="hx__nav">${btn('back', 'Back', 'back')}${btn('fwd', 'Forward', 'fwd')}${btn('reload', 'Refresh', 'reload')}</span>${btn('focus', 'Focus', 'focus')}</div>${stage}</div></div></div></section>`;
     }
     case 'spacer':
       return `${open()}<div class="blk-spacer z-${b.size}${b.phoneSmaller ? ' is-shrink' : ''}">${b.divider !== 'none' ? `<span class="blk-divider d-${b.divider} w-${b.dividerWidth}"></span>` : ''}</div></section>`;

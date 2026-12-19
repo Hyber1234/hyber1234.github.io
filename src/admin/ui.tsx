@@ -132,26 +132,28 @@ export function useOutside(open: boolean, close: () => void) {
 
 /* ---------- media ---------- */
 export const fileName = (u: string) => (u ? decodeURIComponent(u.split('?')[0].split('/').pop() || u) : '');
+export const isHtml = (u: string) => /\.html?(\?|$)/i.test(u);
 export const isVid = (u: string) => /\.(mp4|webm|mov)(\?|$)/i.test(u) || state.uploads[u]?.type.startsWith('video/');
 export const thumb = (u: string, w = 300) => { const r = resolveMedia(u); return /images\.unsplash\.com/.test(r) ? r.replace(/([?&])w=\d+/, `$1w=${w}`) : r; };
 export function MediaThumb({ url, cls = 'mfield__thumb' }: { url: string; cls?: string }) {
   if (!url) return <span class={cls}><I n="image" s={16} /></span>;
   if (isVid(url)) return <span class={cls}><video src={resolveMedia(url)} muted /></span>;
   if (/\.pdf(\?|$)/i.test(url)) return <span class={cls}><I n="file-text" s={16} /></span>;
+  if (isHtml(url)) return <span class={cls}><I n="file-code" s={16} /></span>;
   return <span class={cls} style={{ backgroundImage: `url("${thumb(url)}")` }} />;
 }
 
-async function pick(kind: 'image' | 'video' | 'gif' | 'any' | 'pdf', multiple = false): Promise<File[]> {
+async function pick(kind: 'image' | 'video' | 'gif' | 'any' | 'pdf' | 'html', multiple = false): Promise<File[]> {
   return new Promise((res) => {
     const inp = document.createElement('input');
     inp.type = 'file';
-    inp.accept = kind === 'pdf' ? 'application/pdf' : ACCEPT[kind === 'video' ? 'video' : kind === 'gif' ? 'gif' : kind === 'any' ? 'any' : 'image'];
+    inp.accept = kind === 'pdf' ? 'application/pdf' : ACCEPT[kind === 'video' ? 'video' : kind === 'gif' ? 'gif' : kind === 'any' ? 'any' : kind === 'html' ? 'html' : 'image'];
     inp.multiple = multiple;
     inp.onchange = () => res(Array.from(inp.files ?? []));
     inp.click();
   });
 }
-export async function uploadMany(files: File[], kind: 'image' | 'video' | 'gif' | 'any' | 'pdf' = 'image') {
+export async function uploadMany(files: File[], kind: 'image' | 'video' | 'gif' | 'any' | 'pdf' | 'html' = 'image') {
   const out: string[] = [];
   for (const f of files) {
     try { out.push(await uploadFile(f, { kind })); } catch (e) { toast(errText(e), 'err'); }
@@ -174,7 +176,7 @@ export function useDrop(onFiles: (f: File[]) => void) {
 }
 
 /** single media slot: thumbnail, name, upload/replace, pick from library, remove; accepts drops */
-export function MediaField({ value, onChange, kind = 'image', label, allowClear = true, meta }: { value: string; onChange: (v: string) => void; kind?: 'image' | 'video' | 'gif' | 'any' | 'pdf'; label?: string; allowClear?: boolean; meta?: string }) {
+export function MediaField({ value, onChange, kind = 'image', label, allowClear = true, meta }: { value: string; onChange: (v: string) => void; kind?: 'image' | 'video' | 'gif' | 'any' | 'pdf' | 'html'; label?: string; allowClear?: boolean; meta?: string }) {
   const [lib, setLib] = useState(false);
   const [busy, setBusy] = useState(false);
   const up = async (files: File[]) => { setBusy(true); const [u] = await uploadMany(files.slice(0, 1), kind); setBusy(false); if (u) onChange(u); };
@@ -242,8 +244,9 @@ export function LibraryPicker({ onPick, onPickMany, onClose, kind = 'image', mul
   useStore();
   const [q, setQ] = useState('');
   const [sel, setSel] = useState<string[]>([]);
-  const list = allMedia().filter((u) => (kind === 'video' ? isVid(u) : kind === 'pdf' ? /\.pdf/i.test(u) : !/\.pdf/i.test(u) && (kind === 'any' || kind === 'gif' || !isVid(u)))).filter((u) => fileName(u).toLowerCase().includes(q.toLowerCase()));
-  const up = async () => { const files = await pick(kind === 'video' ? 'video' : kind === 'gif' ? 'gif' : 'image', !!multiple); const urls = await uploadMany(files, kind === 'video' ? 'video' : kind === 'gif' ? 'gif' : 'image'); if (urls.length) { if (multiple && onPickMany) onPickMany(urls); else onPick(urls[0]); } };
+  const list = allMedia().filter((u) => (kind === 'html' ? isHtml(u) : isHtml(u) ? false : kind === 'video' ? isVid(u) : kind === 'pdf' ? /\.pdf/i.test(u) : !/\.pdf/i.test(u) && (kind === 'any' || kind === 'gif' || !isVid(u)))).filter((u) => fileName(u).toLowerCase().includes(q.toLowerCase()));
+  const k2 = kind === 'video' ? 'video' : kind === 'gif' ? 'gif' : kind === 'html' ? 'html' : 'image';
+  const up = async () => { const files = await pick(k2, !!multiple); const urls = await uploadMany(files, k2); if (urls.length) { if (multiple && onPickMany) onPickMany(urls); else onPick(urls[0]); } };
   return (
     <Modal wide onClose={onClose}>
       <div class="row" style={{ alignItems: 'center' }}>

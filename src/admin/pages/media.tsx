@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useStore, state, usageOf, replaceEverywhere, discardUpload, edit, toast, resolveMedia, emit, MEDIA_DIR } from '../store';
-import { I, Btn, Field, Text, FocusGrid, Seg, allMedia, fileName, isVid, thumb, uploadMany, useDrop, Note } from '../ui';
+import { I, Btn, Field, Text, FocusGrid, Seg, allMedia, fileName, isVid, isHtml, thumb, uploadMany, useDrop, Note } from '../ui';
 import { TopBar, Header } from '../app';
 
 type Filter = 'all' | 'covers' | 'galleries' | 'site' | 'unused' | 'new';
@@ -33,9 +33,13 @@ export function MediaPage() {
   const [sel, setSel] = useState<string>(all[0] ?? '');
   const list = all.filter((u) => filter === 'all' || kindOf(u).includes(filter)).filter((u) => fileName(u).toLowerCase().includes(q.toLowerCase()));
   const count = (f: Filter) => (f === 'all' ? all.length : all.filter((u) => kindOf(u).includes(f)).length);
-  const upload = async (files: File[]) => { const urls = await uploadMany(files, 'any'); if (urls[0]) setSel(urls[0]); };
+  const upload = async (files: File[]) => {
+    const html = files.filter((f) => /\.html?$/i.test(f.name)), rest = files.filter((f) => !html.includes(f));
+    const urls = [...(rest.length ? await uploadMany(rest, 'any') : []), ...(html.length ? await uploadMany(html, 'html') : [])];
+    if (urls[0]) setSel(urls[0]);
+  };
   const d = useDrop(upload);
-  const pick = () => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = 'image/*,video/mp4,video/webm,application/pdf'; i.onchange = () => upload(Array.from(i.files ?? [])); i.click(); };
+  const pick = () => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = 'image/*,video/mp4,video/webm,application/pdf,.html,.htm,text/html'; i.onchange = () => upload(Array.from(i.files ?? [])); i.click(); };
   useEffect(() => { if (sel && !all.includes(sel)) setSel(list[0] ?? ''); }, [all.join()]);
   return (
     <div class="cms-page" style={{ height: '100%', minHeight: 0 }}>
@@ -57,9 +61,10 @@ export function MediaPage() {
               const b = badge(u);
               return (
                 <button type="button" class={`asset ${sel === u ? 'is-sel' : ''}`} onClick={() => setSel(u)}>
-                  <span class="asset__img" style={{ backgroundImage: isVid(u) || /\.pdf/i.test(u) ? undefined : `url("${thumb(u, 400)}")` }}>
+                  <span class="asset__img" style={{ backgroundImage: isVid(u) || /\.pdf/i.test(u) || isHtml(u) ? undefined : `url("${thumb(u, 400)}")` }}>
                     {isVid(u) && <video src={resolveMedia(u)} muted />}
                     {/\.pdf/i.test(u) && <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><I n="file-text" s={28} /></span>}
+                    {isHtml(u) && <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><I n="file-code" s={28} /></span>}
                     <span class={`asset__badge ${b.c}`}>{b.t}</span>
                   </span>
                   <span class="asset__name">{fileName(u)}</span>
@@ -89,7 +94,7 @@ function Details({ url, onReplaced }: { url: string; onReplaced: (u: string) => 
   const ext = (fileName(url).split('.').pop() || '').toUpperCase();
   useEffect(() => {
     setDims('');
-    if (isVid(url) || /\.pdf/i.test(url)) return;
+    if (isVid(url) || /\.pdf/i.test(url) || isHtml(url)) return;
     const im = new Image();
     im.onload = () => setDims(`${im.naturalWidth}×${im.naturalHeight}`);
     im.src = thumb(url, 2400);
@@ -104,11 +109,11 @@ function Details({ url, onReplaced }: { url: string; onReplaced: (u: string) => 
   const replace = () => {
     const i = document.createElement('input');
     i.type = 'file';
-    i.accept = isVid(url) ? 'video/mp4,video/webm' : /\.pdf/i.test(url) ? 'application/pdf' : 'image/*';
+    i.accept = isVid(url) ? 'video/mp4,video/webm' : /\.pdf/i.test(url) ? 'application/pdf' : isHtml(url) ? '.html,.htm,text/html' : 'image/*';
     i.onchange = async () => {
       const f = i.files?.[0];
       if (!f) return;
-      const [nu] = await uploadMany([f], isVid(url) ? 'video' : /\.pdf/i.test(url) ? 'pdf' : 'image');
+      const [nu] = await uploadMany([f], isVid(url) ? 'video' : /\.pdf/i.test(url) ? 'pdf' : isHtml(url) ? 'html' : 'image');
       if (!nu) return;
       replaceEverywhere(url, nu);
       toast(`Replaced in ${uses.length} place${uses.length === 1 ? '' : 's'}. Publish to update the site.`);
@@ -133,6 +138,7 @@ function Details({ url, onReplaced }: { url: string; onReplaced: (u: string) => 
       <div style={{ height: '180px', borderRadius: '10px', background: `#ffffff0f url("${thumb(url, 800)}") center / ${/\.svg/i.test(url) ? 'contain' : 'cover'} no-repeat`, flex: 'none', position: 'relative', overflow: 'hidden' }}>
         {isVid(url) && <video src={resolveMedia(url)} muted controls style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
         {/\.pdf/i.test(url) && <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><I n="file-text" s={40} /></span>}
+        {isHtml(url) && <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><I n="file-code" s={40} /></span>}
       </div>
       <div class="row" style={{ gap: '8px', flex: 'none' }}>
         {[['SIZE', dims || '—'], ['FILE', size ? `${(size / 1024).toFixed(0)} KB` : local ? '—' : 'External'], ['TYPE', ext.slice(0, 5) || '—']].map(([k, v]) => (
@@ -146,8 +152,8 @@ function Details({ url, onReplaced }: { url: string; onReplaced: (u: string) => 
           <a class="mfield" href={u.href} style={{ textDecoration: 'none', padding: '8px 10px' }}><I n="link" s={14} /><span class="grow small">{u.label}</span><I n="arrow-up-right" s={13} /></a>
         ))}
       </div>
-      {!/\.pdf/i.test(url) && <Field label="Alt text" hint={meta.alt ? '' : 'recommended'} hintKind="warn"><Text value={meta.alt ?? ''} onInput={(v) => setMeta('alt', v)} placeholder="Describe the image for screen readers" /></Field>}
-      {!isVid(url) && !/\.pdf/i.test(url) && (
+      {!/\.pdf/i.test(url) && !isHtml(url) && <Field label="Alt text" hint={meta.alt ? '' : 'recommended'} hintKind="warn"><Text value={meta.alt ?? ''} onInput={(v) => setMeta('alt', v)} placeholder="Describe the image for screen readers" /></Field>}
+      {!isVid(url) && !/\.pdf/i.test(url) && !isHtml(url) && (
         <div class="toggle-row"><div><b>Crop focus</b><span>Applied where this image is a cover or the About card</span></div><FocusGrid value={meta.focus ?? '50% 50%'} onChange={(v) => setMeta('focus', v)} /></div>
       )}
       <div class="col mt-auto" style={{ gap: '8px' }}>

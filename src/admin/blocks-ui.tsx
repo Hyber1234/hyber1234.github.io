@@ -277,6 +277,7 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
         <Note kind="warn">Works with Figma, YouTube, Vimeo, CodePen, Spline, Framer and Loom. Other sites must allow embedding.</Note>
       </Sec>
     </>;
+    case 'html': return <HtmlSettings b={b} set={set} />;
     case 'spacer': return <>
       <Sec label="Spacer">
         <SegField label="Size" value={b.size} onChange={S('size')} options={[{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }, { value: 'xl', label: 'XL' }]} />
@@ -286,6 +287,32 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
       </Sec>
     </>;
   }
+}
+
+const HX_SIZES = [
+  { value: '1440x900', label: 'Desktop', title: '1440 × 900' },
+  { value: '1280x800', label: 'Laptop', title: '1280 × 800' },
+  { value: '1194x834', label: 'Tablet', title: '1194 × 834 (landscape)' },
+];
+function HtmlSettings({ b, set }: { b: Extract<Block, { type: 'html' }>; set: Setter }) {
+  const preset = HX_SIZES.find((o) => o.value === `${b.width}x${b.height}`)?.value ?? 'custom';
+  const num = (path: 'width' | 'height') => (v: string) => { const n = Math.round(Number(v)); if (Number.isFinite(n) && n > 0) set(path, n, `${b.id}.${path}`); };
+  const bad = (n: number, lo: number, hi: number) => !(n >= lo && n <= hi);
+  return <>
+    <Sec label="HTML file">
+      <MediaField value={b.src} kind="html" onChange={(v) => set('src', v)} />
+      <Note>Use one self-contained .html file (styles and scripts inside it, images as https:// links or inline). Other files next to it on your computer aren't uploaded.</Note>
+    </Sec>
+    <Sec label="Page size">
+      <Seg value={preset} onChange={(v) => { if (v === 'custom') return; const [w, h] = String(v).split('x').map(Number); set('width', w); set('height', h); }} options={[...HX_SIZES, { value: 'custom', label: 'Custom' }]} />
+      <div class="row">
+        <Field label="Width" error={bad(b.width, 320, 3840) ? '320–3840 px' : ''}><Text type="number" value={String(b.width)} onInput={num('width')} trail={<span class="input__prefix">px</span>} mono /></Field>
+        <Field label="Height" error={bad(b.height, 240, 4320) ? '240–4320 px' : ''}><Text type="number" value={String(b.height)} onInput={num('height')} trail={<span class="input__prefix">px</span>} mono /></Field>
+      </div>
+      <Note>The page always lays out at exactly this size and is scaled down to fill the project's width — it never reflows. The focus button shows the same page as large as the screen allows.</Note>
+      <Note kind="warn">Shown on tablets and desktops only; hidden on phones.</Note>
+    </Sec>
+  </>;
 }
 
 function UrlField({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
@@ -352,7 +379,7 @@ export function SharedSettings({ b, set, taken }: { b: Block; set: Setter; taken
       <Field label="Block name" hint="shown in the outline"><Text value={c.name} onInput={(v) => set('common.name', v, `${b.id}.name`)} placeholder="e.g. Approach" icon="pencil" /></Field>
       <Field label="Anchor link" error={anchorBad ? 'Use lowercase letters, numbers and dashes; must be unique on the page.' : ''}><Text value={c.anchor} onInput={(v) => set('common.anchor', v.replace(/^#/, '').toLowerCase().replace(/[^a-z0-9-]/g, '-'), `${b.id}.anchor`)} prefix="#" mono placeholder="approach" bad={anchorBad} /></Field>
       <SegField label="Background" value={c.bg} onChange={(v) => set('common.bg', v)} options={[{ value: 'none', label: 'None' }, { value: 'card', label: 'Card' }, { value: 'glass', label: 'Glass' }, { value: 'accent', label: 'Accent' }]} />
-      {b.type !== 'text' && b.type !== 'spacer' && <>
+      {b.type !== 'text' && b.type !== 'spacer' && b.type !== 'html' && <>
         <SegField label="Width" value={c.width ?? 'auto'} onChange={(v) => set('common.width', v)} options={[{ value: 'auto', label: 'Auto' }, { value: 'narrow', label: 'Narrow' }, { value: 'wide', label: 'Wide' }, { value: 'full', label: 'Full' }]} />
         <SegField label="Placement" value={c.place ?? 'center'} onChange={(v) => set('common.place', v)} options={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }]} />
       </>}
@@ -361,7 +388,7 @@ export function SharedSettings({ b, set, taken }: { b: Block; set: Setter; taken
         <SegField label="Space below" value={c.below} onChange={(v) => set('common.below', v)} options={[{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }]} />
       </div>
       <SegField label="Entrance" value={c.entrance} onChange={(v) => set('common.entrance', v)} options={[{ value: 'wave', label: 'Wave text' }, { value: 'fade', label: 'Fade up' }, { value: 'none', label: 'None' }]} />
-      <SegField label="Show on" value={c.show} onChange={(v) => set('common.show', v)} options={[{ value: 'all', icon: 'monitor-smartphone', label: 'All' }, { value: 'desktop', icon: 'monitor', label: 'Desktop' }, { value: 'phone', icon: 'smartphone', label: 'Phone' }]} />
+      {b.type !== 'html' && <SegField label="Show on" value={c.show} onChange={(v) => set('common.show', v)} options={[{ value: 'all', icon: 'monitor-smartphone', label: 'All' }, { value: 'desktop', icon: 'monitor', label: 'Desktop' }, { value: 'phone', icon: 'smartphone', label: 'Phone' }]} />}
       <Toggle on={c.hidden} onChange={(v) => set('common.hidden', v)} label="Hide block" desc="Keeps it in the builder but not on the site" />
     </Sec>
   );

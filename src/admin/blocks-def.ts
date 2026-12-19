@@ -23,6 +23,7 @@ export const CATALOG: { group: string; items: { type: BlockType; label: string; 
     { type: 'timeline', label: 'Timeline', desc: 'Phases or milestones', icon: 'git-commit-vertical' },
     { type: 'stats', label: 'Stats', desc: 'Big numbers', icon: 'chart-column' },
     { type: 'embed', label: 'Embed', desc: 'Figma, prototype, code', icon: 'frame' },
+    { type: 'html', label: 'HTML embed', desc: 'Your own HTML file at a set size', icon: 'file-code' },
     { type: 'spacer', label: 'Spacer', desc: 'Space or divider', icon: 'separator-horizontal' },
   ] },
 ];
@@ -44,6 +45,7 @@ export function newBlock(type: BlockType): Block {
     case 'timeline': return { ...base, type, eyebrow: 'Timeline', steps: [{ label: 'Week 1', title: 'Discovery', text: 'Research and audit', image: '' }, { label: 'Week 2–3', title: 'Design', text: 'Concepts and prototypes', image: '' }, { label: 'Week 4', title: 'Launch', text: 'Build and ship', image: '' }], direction: 'horizontal', markers: 'dots', highlight: 2, stepImages: false, drawLine: true };
     case 'stats': return { ...base, type, eyebrow: 'Outcome', items: [{ value: '−38%', label: 'design-to-dev time' }, { value: '120+', label: 'components' }, { value: '4', label: 'teams aligned' }], style: 'cards', columns: 3, countUp: true, color: 'white' };
     case 'embed': return { ...base, type, url: '', height: 560, lazy: true, poster: '', fullscreen: true };
+    case 'html': return { ...base, common: { ...base.common, show: 'desktop' }, type, src: '', width: 1440, height: 900 };
     case 'spacer': return { ...base, type, size: 'm', divider: 'none', dividerWidth: 'content', phoneSmaller: true };
   }
 }
@@ -66,6 +68,7 @@ export const blockKind = (b: Block) => {
     case 'timeline': return `Timeline · ${b.steps.length} steps`;
     case 'stats': return `Stats · ${b.items.length}`;
     case 'list': return `List · ${b.items.length}`;
+    case 'html': return `HTML · ${b.width}×${b.height}`;
     default: return META[b.type].label;
   }
 };

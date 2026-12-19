@@ -36,6 +36,7 @@ export type Block =
   | ({ type: 'timeline' } & TimelineBlock)
   | ({ type: 'stats' } & StatsBlock)
   | ({ type: 'embed' } & EmbedBlock)
+  | ({ type: 'html' } & HtmlBlock)
   | ({ type: 'spacer' } & SpacerBlock);
 export type BlockType = Block['type'];
 
@@ -53,6 +54,8 @@ export interface CompareBlock extends Base { before: string; after: string; befo
 export interface TimelineBlock extends Base { eyebrow: string; steps: { label: string; title: string; text: string; image: string }[]; direction: 'horizontal' | 'vertical'; markers: 'dots' | 'numbers' | 'icons'; highlight: number; stepImages: boolean; drawLine: boolean }
 export interface StatsBlock extends Base { eyebrow: string; items: { value: string; label: string }[]; style: 'cards' | 'glass' | 'plain' | 'divided'; columns: 2 | 3 | 4; countUp: boolean; color: 'white' | 'accent' }
 export interface EmbedBlock extends Base { url: string; height: number; lazy: boolean; poster: string; fullscreen: boolean }
+/** an uploaded .html file shown at a fixed page size (width × height px), scaled to the content width */
+export interface HtmlBlock extends Base { src: string; width: number; height: number }
 export interface SpacerBlock extends Base { size: 's' | 'm' | 'l' | 'xl'; divider: 'none' | 'line' | 'dots' | 'lines'; dividerWidth: 'short' | 'content' | 'full'; phoneSmaller: boolean }
 
 export interface ProjectDisplay {
