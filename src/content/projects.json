@@ -406,11 +406,11 @@
       "next": "auto",
       "nextStyle": "image",
       "bg": [
-        "#0d0611",
-        "#300a47",
-        "#a020f0",
-        "#bc6dee",
-        "#e5cef3"
+        "#0a0710",
+        "#201042",
+        "#511ebf",
+        "#9a78e3",
+        "#dbd1f0"
       ]
     },
     "seo": {
@@ -465,7 +465,7 @@
         "rowHeight": "m"
       }
     ],
-    "updated": "2026-12-19T08:20:05.597Z",
+    "updated": "2026-12-19T08:23:34.728Z",
     "logo": "/media/rudescore-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
