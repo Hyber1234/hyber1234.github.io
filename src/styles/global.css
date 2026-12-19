@@ -1194,6 +1194,8 @@ html.native-cursor .cursor { display: none; }
 .cursor__dot { width: 20px; height: 20px; margin: -10px 0 0 -10px; background: #fff; scale: 1; }
 .cursor__ring { width: 36px; height: 36px; margin: -18px 0 0 -18px; border: 1.5px solid #fff; scale: 0.556; opacity: 0; }
 .cursor.is-on { opacity: 1; }
+/* lifted into the top layer above a focused HTML embed (scripts/html-embed.ts): undo the popover defaults */
+.cursor:popover-open { inset: auto; left: 0; top: 0; margin: -18px 0 0 -18px; padding: 0; border: 0; background: none; color: inherit; overflow: visible; width: 36px; height: 36px; }
 /* over something clickable: a clean ring with a small dot in the middle, a little bigger */
 .cursor.is-link .cursor__dot { scale: 0.3; }
 .cursor.is-link .cursor__ring { scale: 1; opacity: 1; }

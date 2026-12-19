@@ -36,6 +36,8 @@ interface Hx {
   focused: boolean;
   /** the page takes the pointer (wheel, clicks); otherwise it's a picture the page scrolls past */
   live: boolean;
+  /** pending return to sleep after the pointer left the window */
+  sleepT: number;
   blobUrl: string;
 }
 const reduce = (win: Window) => win.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -54,7 +56,7 @@ function setup(el: HTMLElement) {
   const doc = el.ownerDocument, win = doc.defaultView!;
   const hx: Hx = {
     el, win: el.querySelector<HTMLElement>('.hx__win')!, stage: el.querySelector<HTMLElement>('.hx__stage')!, frame: null,
-    w: Number(el.dataset.w) || 1440, h: Number(el.dataset.h) || 900, pos: 0, max: 0, pending: null, focused: false, live: false, blobUrl: '',
+    w: Number(el.dataset.w) || 1440, h: Number(el.dataset.h) || 900, pos: 0, max: 0, pending: null, focused: false, live: false, sleepT: 0, blobUrl: '',
   };
   all.set(el, hx);
   // contentRect is the layout width (fractional, and not affected by the CMS canvas zoom)
@@ -83,14 +85,28 @@ function setup(el: HTMLElement) {
   const cover = hx.stage.querySelector<HTMLElement>('.hx__cover');
   cover?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setLive(hx, true); });
   const outside = (x: number, y: number) => { const r = hx.win.getBoundingClientRect(); return x < r.left || x > r.right || y < r.top || y > r.bottom; };
-  // moves inside the page never reach this document, so any move seen here outside the window means it left
-  doc.addEventListener('pointermove', (e) => { if (hx.live && !hx.focused && outside(e.clientX, e.clientY)) setLive(hx, false); }, { passive: true });
+  // moves inside the page never reach this document, so a move seen here outside the window means
+  // it left: the page goes back to sleep SLEEP_MS later, unless the pointer comes back first
+  doc.addEventListener('pointermove', (e) => {
+    if (!hx.live || hx.focused) return;
+    if (outside(e.clientX, e.clientY)) sleepSoon(hx); else wake(hx);
+  }, { passive: true });
+  // a tap / click somewhere else on the page is a clear "done": sleep at once
   doc.addEventListener('pointerdown', (e) => { if (hx.live && !hx.focused && outside(e.clientX, e.clientY)) setLive(hx, false); }, { passive: true });
-  doc.documentElement.addEventListener('pointerleave', () => { if (hx.live && !hx.focused) setLive(hx, false); });
+  doc.documentElement.addEventListener('pointerleave', () => { if (hx.live && !hx.focused) sleepSoon(hx); });
   buttons(hx);
 }
 
+const SLEEP_MS = 2000;
+function sleepSoon(hx: Hx) {
+  if (hx.sleepT) return;
+  hx.sleepT = hx.el.ownerDocument.defaultView!.setTimeout(() => { hx.sleepT = 0; if (!hx.focused) setLive(hx, false); }, SLEEP_MS);
+}
+function wake(hx: Hx) {
+  if (hx.sleepT) { clearTimeout(hx.sleepT); hx.sleepT = 0; }
+}
 function setLive(hx: Hx, on: boolean) {
+  wake(hx);
   hx.live = on;
   hx.el.classList.toggle('is-live', on);
 }
@@ -101,10 +117,9 @@ function setLive(hx: Hx, on: boolean) {
    (scaled from the page's own pixels to where they are on screen), so the one cursor carries on
    across the embed, ring and all over links and buttons. */
 const INNER_CSS = `
-html { scrollbar-width: thin; scrollbar-color: rgb(128 128 128 / 0.45) transparent; }
-::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
-::-webkit-scrollbar-thumb { background: rgb(128 128 128 / 0.45); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
-::-webkit-scrollbar-corner { background: transparent; }
+html { scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; }
+body * { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.2) transparent; }
 html.hx-nocursor, html.hx-nocursor * { cursor: none !important; }
 `;
 const LINKY = 'a[href], button:not(:disabled), summary, select, label[for], input:is([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"], [onclick]';
@@ -127,9 +142,62 @@ function dressInner(hx: Hx, f: HTMLIFrameElement) {
     const t = e.target as Element | null;
     topWin.dispatchEvent(new CustomEvent('hx-pointer', { detail: { kind, x: r.left + e.clientX * k, y: r.top + e.clientY * k, link: !!t?.closest?.(LINKY) } }));
   };
-  d.addEventListener('pointermove', (e) => send(e, 'move'), { passive: true });
+  d.addEventListener('pointermove', (e) => { wake(hx); send(e, 'move'); }, { passive: true });
+  scrollbar(hx, f, d);
   d.addEventListener('pointerdown', (e) => send(e, 'down'), { passive: true });
   d.addEventListener('pointerup', (e) => send(e, 'up'), { passive: true });
+}
+
+/* The page's own scrollbar is hidden and drawn here instead, the same as the project view's: a
+   thin thumb with no track that shows while the page scrolls (or the pointer is on it) and fades
+   out when it stops. It can be dragged. */
+function scrollbar(hx: Hx, f: HTMLIFrameElement, d: Document) {
+  const top = hx.el.ownerDocument, w = f.contentWindow!;
+  hx.stage.querySelector('.hx__sb')?.remove();
+  const bar = top.createElement('div');
+  bar.className = 'hx__sb';
+  bar.innerHTML = '<i class="hx__sb-thumb"></i>';
+  hx.stage.appendChild(bar);
+  const thumb = bar.firstElementChild as HTMLElement;
+  let hideT = 0, dragging = false;
+  const se = () => d.scrollingElement ?? d.documentElement;
+  const draw = () => {
+    const el = se(), view = el.clientHeight || hx.h, full = el.scrollHeight;
+    const can = full > view + 1;
+    bar.classList.toggle('is-none', !can);
+    if (!can) return;
+    const track = hx.stage.clientHeight - 8;
+    const th = Math.max(28, track * (view / full));
+    const y = (track - th) * (el.scrollTop / (full - view));
+    thumb.style.height = `${th}px`;
+    thumb.style.transform = `translateY(${y}px)`;
+  };
+  const show = () => {
+    draw();
+    bar.classList.add('is-on');
+    clearTimeout(hideT);
+    hideT = top.defaultView!.setTimeout(() => { if (!dragging && !bar.matches(':hover')) bar.classList.remove('is-on'); }, 900);
+  };
+  w.addEventListener('scroll', show, { passive: true });
+  w.addEventListener('resize', draw);
+  bar.addEventListener('pointerenter', show);
+  bar.addEventListener('pointerleave', show);
+  thumb.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragging = true;
+    thumb.setPointerCapture(e.pointerId);
+    const el = se(), y0 = e.clientY, s0 = el.scrollTop;
+    const r = hx.stage.getBoundingClientRect(), k = r.height / (hx.stage.clientHeight || 1); // on-screen px per layout px
+    const track = hx.stage.clientHeight - 8, th = thumb.offsetHeight;
+    const per = (el.scrollHeight - el.clientHeight) / Math.max(1, track - th);
+    const move = (ev: PointerEvent) => { el.scrollTop = s0 + ((ev.clientY - y0) / k) * per; };
+    const up = () => { dragging = false; thumb.removeEventListener('pointermove', move); show(); };
+    thumb.addEventListener('pointermove', move);
+    thumb.addEventListener('pointerup', up, { once: true });
+    thumb.addEventListener('pointercancel', up, { once: true });
+  });
+  draw();
 }
 
 /** the scale that makes the fixed-size page fill the stage's width */
@@ -258,6 +326,9 @@ function focus(hx: Hx) {
   try { layer.showPopover(); } catch { layer.removeAttribute('popover'); }
   hx.el.classList.add('is-focused');
   setLive(hx, true);
+  // the top layer paints above every z-index: the site's cursor joins it, above the window
+  const cur = doc.querySelector<HTMLElement>('.cursor');
+  if (cur && layer.matches(':popover-open')) { cur.setAttribute('popover', 'manual'); try { cur.showPopover(); } catch { cur.removeAttribute('popover'); } }
   doc.documentElement.classList.add('hx-open');
   place(hx);
   const to = hx.win.getBoundingClientRect();
@@ -303,6 +374,8 @@ function unfocus(hx: Hx, instant = false) {
     if (layer.hasAttribute('popover')) { try { layer.hidePopover(); } catch { /* already closed */ } layer.removeAttribute('popover'); }
     Object.assign(hx.win.style, { left: '', top: '', width: '', height: '' });
     hx.el.style.height = '';
+    const cur = doc.querySelector<HTMLElement>('.cursor[popover]');
+    if (cur) { try { cur.hidePopover(); } catch { /* closed */ } cur.removeAttribute('popover'); }
     setLive(hx, false);
     fit(hx);
   };
