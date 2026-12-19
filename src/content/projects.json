@@ -454,7 +454,7 @@
     "year": "2025",
     "status": "published",
     "homeCover": true,
-    "cover": "/media/meigen-13e626f8-353e-446c-ad3d-b0afeaa76-dhbt8.webp",
+    "cover": "/media/meigen-13e626f8-353e-446c-ad3d-b0afeaa76-pp3xu.webp",
     "coverFocus": "50% 50%",
     "tags": [
       "Database",
@@ -813,7 +813,7 @@
         "stack": true
       }
     ],
-    "updated": "2026-12-19T09:12:22.601Z",
+    "updated": "2026-12-19T09:16:03.141Z",
     "logo": "/media/cs2dle-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
