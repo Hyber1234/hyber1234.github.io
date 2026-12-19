@@ -440,9 +440,26 @@
         "gap": "normal",
         "lightbox": true,
         "rowHeight": "m"
+      },
+      {
+        "id": "b1xzxus98e",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "desktop",
+          "hidden": false
+        },
+        "type": "html",
+        "src": "/media/rudescore-welcome-goodbye-prototype-y3t8n.html",
+        "width": 1600,
+        "height": 1200
       }
     ],
-    "updated": "2026-12-19T22:58:58.212Z",
+    "updated": "2026-12-19T23:35:02.426Z",
     "logo": "/media/rudescore-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
