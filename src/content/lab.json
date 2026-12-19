@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-19T18:12:23.106Z",
+  "updated": "2026-12-19T18:12:33.019Z",
   "items": [
     {
       "id": "xcno6yb",
@@ -114,57 +114,6 @@
       "color": "#a3f4ff",
       "align": "left",
       "leading": 155
-    },
-    {
-      "id": "0q29vf6",
-      "kind": "video",
-      "x": -1582,
-      "y": -466,
-      "w": 275,
-      "h": 275,
-      "src": "/media/lab/logo-v9-b-smooth-jw8ihe0.mp4",
-      "poster": "/media/lab/logo-v9-b-smooth-jw8ihe0-poster.webp",
-      "radius": 16
-    },
-    {
-      "id": "tgapmd5",
-      "kind": "text",
-      "x": -1581,
-      "y": -508,
-      "w": 360,
-      "h": 32,
-      "text": "Logo Animation",
-      "size": 28,
-      "weight": 600,
-      "font": "display",
-      "color": "#f2f2f0",
-      "align": "left"
-    },
-    {
-      "id": "f966knv",
-      "kind": "image",
-      "x": -1581,
-      "y": -872,
-      "w": 271,
-      "h": 271,
-      "src": "/media/lab/image-ahbps2z.webp",
-      "thumb": "/media/lab/image-ahbps2z-thumb.webp",
-      "alt": "image",
-      "radius": 16
-    },
-    {
-      "id": "zt0moi8",
-      "kind": "text",
-      "x": -1585,
-      "y": -912,
-      "w": 289,
-      "h": 32,
-      "text": "Profile Picture ",
-      "size": 28,
-      "weight": 600,
-      "font": "display",
-      "color": "#f2f2f0",
-      "align": "left"
     }
   ]
 }
