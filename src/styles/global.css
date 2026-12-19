@@ -2136,3 +2136,17 @@ html.combo-on .survival__syns { top: calc(max(14px, env(safe-area-inset-top)) + 
 .survival__dcard-top b { font-weight: 400; color: #fff; font-size: 8px; }
 .survival__dcard-top i { font-style: normal; color: #ffd84a; }
 .survival__dcard ul { margin: 0; padding-left: 12px; }
+
+/* Lab editor: right-click menu and Alt measurements (Figma-style) */
+.labx-menu { position: absolute; z-index: 30; min-width: 230px; padding: 6px; border-radius: 12px; background: #1b1d22; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 40px rgb(0 0 0 / 0.5); font: 500 13px var(--font-ui); }
+.labx-menu[hidden] { display: none; }
+.labx-menu button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 24px; height: 30px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: #ececec; font: inherit; cursor: pointer; text-align: left; }
+.labx-menu button:hover:not(:disabled), .labx-menu button:focus-visible { background: #50ecff; color: #031417; outline: none; }
+.labx-menu button:disabled { color: rgb(255 255 255 / 0.3); cursor: default; }
+.labx-menu kbd { font: 500 11px var(--font-ui); color: rgb(255 255 255 / 0.45); }
+.labx-menu button:hover:not(:disabled) kbd { color: rgb(3 20 23 / 0.6); }
+.labx-menu hr { margin: 5px 4px; border: 0; border-top: 1px solid rgb(255 255 255 / 0.1); }
+.labx-measure { position: absolute; background: #ff3d5a; pointer-events: none; height: 1px; }
+.labx-measure.is-v { width: 1px; height: auto; }
+.labx-mlabel { position: absolute; translate: -50% -50%; padding: 1px 5px; border-radius: 4px; background: #ff3d5a; color: #fff; font: 600 11px var(--font-mono); pointer-events: none; white-space: nowrap; }
+.labx-mbox { position: absolute; box-shadow: 0 0 0 1px #ff3d5a; pointer-events: none; }

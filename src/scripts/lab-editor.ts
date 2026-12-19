@@ -217,6 +217,8 @@ export async function initLabEditor(api: LabApi) {
   };
 
   /* ---------- selection overlay (screen space, so handles stay one size) ---------- */
+  /** Alt / Option held over another item: red distance lines (Figma's measure) */
+  let measure = '';
   /** smart guides shown while moving / resizing (world coordinates) */
   let guides: { x: number[]; y: number[] } = { x: [], y: [] };
   /** the box that resize handles act on: the item, or the union of a multi-selection */
@@ -256,6 +258,7 @@ export async function initLabEditor(api: LabApi) {
     const r = viewport.getBoundingClientRect();
     for (const gx of guides.x) { const p2 = toScreen(gx, 0); parts.push(`<i class="labx-guide is-v" style="left:${p2.x}px;height:${r.height}px"></i>`); }
     for (const gy of guides.y) { const p2 = toScreen(0, gy); parts.push(`<i class="labx-guide is-h" style="top:${p2.y}px;width:${r.width}px"></i>`); }
+    if (measure) parts.push(measure);
     if (marquee) parts.push(`<div class="labx-marquee" style="left:${marquee.x}px;top:${marquee.y}px;width:${marquee.w}px;height:${marquee.h}px"></div>`);
     if (draw) parts.push(draw);
     ov.innerHTML = parts.join('');
@@ -347,17 +350,161 @@ export async function initLabEditor(api: LabApi) {
   propsEl.addEventListener('focusout', (e) => { if (!propsEl.contains(e.relatedTarget as Node)) setTimeout(() => { if (!propsEl.contains(document.activeElement)) props(); }, 0); });
   propsEl.addEventListener('focusout', () => { typing = false; });
 
+  /* ---------- clipboard (Ctrl+C / X / V), copy and paste properties (Ctrl+Alt+C / V) ---------- */
+  const CLIP = 'labx-items:';
+  let clip: LabItem[] = [], pasteN = 0, lastDup: { from: string[]; to: string[] } | null = null;
+  let styleClip: Record<string, unknown> | null = null;
+  /** the selection plus what sits inside its frames (a frame copies with its content) */
+  const withChildren = (list: LabItem[]) => {
+    const out = new Map<string, LabItem>();
+    for (const i of list) { out.set(i.id, i); if (i.kind === 'frame') childrenOf(i).forEach((c) => out.set(c.id, c)); }
+    return items.filter((i) => out.has(i.id)); // keep the stacking order
+  };
+  const copySel = () => {
+    const list = [...sel].map(byId).filter(Boolean) as LabItem[];
+    if (!list.length) return null;
+    clip = clone(withChildren(list)); pasteN = 0;
+    return clip;
+  };
+  const STYLE_KEYS = ['fill', 'stroke', 'strokeW', 'radius', 'opacity', 'font', 'size', 'weight', 'italic', 'deco', 'textCase', 'tracking', 'leading', 'align', 'valign', 'color', 'fit'] as const;
+  const pickStyle = (i: LabItem) => { const o: Record<string, unknown> = {}; for (const k of STYLE_KEYS) { const v = (i as unknown as Record<string, unknown>)[k]; if (v !== undefined) o[k] = v; } return o; };
+  /** only the properties that make sense on that kind of item */
+  const styleFor = (i: LabItem, st: Record<string, unknown>) => {
+    const ok: Record<LabKind, string[]> = {
+      text: ['font', 'size', 'weight', 'italic', 'deco', 'textCase', 'tracking', 'leading', 'align', 'valign', 'color', 'opacity'],
+      rect: ['fill', 'stroke', 'strokeW', 'radius', 'opacity'], ellipse: ['fill', 'stroke', 'strokeW', 'opacity'], frame: ['fill', 'radius'],
+      line: ['stroke', 'strokeW', 'opacity'], arrow: ['stroke', 'strokeW', 'opacity'], image: ['radius', 'opacity', 'fit'], video: ['radius', 'opacity', 'fit'],
+    };
+    const o: Record<string, unknown> = {};
+    for (const k of ok[i.kind]) if (k in st) o[k] = st[k];
+    return o;
+  };
+  /** paste: on top of the originals (one step further each time) while they are in view, else in the
+      middle of the screen; `at` pastes at a point (the context menu), `inPlace` exactly where they were */
+  const pasteItems = (src: LabItem[], inPlace: boolean, at?: { x: number; y: number }) => {
+    if (!src.length) return;
+    snap();
+    const B = selBox(src), r = viewport.getBoundingClientRect();
+    const tl = api.toWorld(r.left, r.top), br = api.toWorld(r.right, r.bottom);
+    const visible = B.x < br.x && B.x + B.w > tl.x && B.y < br.y && B.y + B.h > tl.y;
+    let dx = 0, dy = 0;
+    if (at) { dx = at.x - B.x; dy = at.y - B.y; }
+    else if (!inPlace) {
+      if (visible) { pasteN++; dx = dy = 24 * pasteN; }
+      else { const c = api.toWorld(r.left + r.width / 2, r.top + r.height / 2); dx = c.x - (B.x + B.w / 2); dy = c.y - (B.y + B.h / 2); }
+    }
+    const add = clone(src).map((i) => ({ ...i, id: uid(), x: Math.round(i.x + dx), y: Math.round(i.y + dy) }));
+    for (const c of add) { if (c.kind === 'frame') items.unshift(c); else items.push(c); }
+    sel = new Set(add.map((i) => i.id)); tool = 'select';
+    commit();
+  };
+  const inFieldNow = () => !!document.activeElement?.closest?.('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]') || !!textEl;
+  document.addEventListener('copy', (e) => {
+    if (!editing || inFieldNow() || !sel.size) return;
+    const c = copySel(); if (!c) return;
+    e.preventDefault(); e.clipboardData?.setData('text/plain', CLIP + JSON.stringify(c));
+    status(`Copied ${c.length} item${c.length > 1 ? 's' : ''}`);
+  });
+  document.addEventListener('cut', (e) => {
+    if (!editing || inFieldNow() || !sel.size) return;
+    const c = copySel(); if (!c) return;
+    e.preventDefault(); e.clipboardData?.setData('text/plain', CLIP + JSON.stringify(c));
+    snap(); items = items.filter((i) => !sel.has(i.id)); sel.clear(); commit();
+  });
+  let shiftHeld = false;
+  window.addEventListener('keydown', (e) => { shiftHeld = e.shiftKey; }, true);
+
+  /* ---------- context menu (right-click), like Figma's ---------- */
+  const menu = document.createElement('div');
+  menu.className = 'labx-menu'; menu.hidden = true; menu.setAttribute('role', 'menu');
+  panel.append(menu);
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const kb = (k: string) => k.replace('Mod', isMac ? '⌘' : 'Ctrl').replace('Alt', isMac ? '⌥' : 'Alt').replace('Shift', isMac ? '⇧' : 'Shift').replace(/\+/g, isMac ? '' : '+');
+  let menuAt = { x: 0, y: 0 };
+  const showMenu = (e: MouseEvent) => {
+    const has = sel.size > 0;
+    const row = (a: string, label: string, key = '', on = true) => `<button type="button" role="menuitem" data-m="${a}"${on ? '' : ' disabled'}><span>${label}</span><kbd>${key ? kb(key) : ''}</kbd></button>`;
+    const sep = '<hr>';
+    menu.innerHTML = [
+      row('copy', 'Copy', 'Mod+C', has), row('cut', 'Cut', 'Mod+X', has), row('pasteHere', 'Paste here', '', clip.length > 0), row('paste', 'Paste', 'Mod+V', clip.length > 0), row('dup', 'Duplicate', 'Mod+D', has), row('del', 'Delete', 'Del', has), sep,
+      row('front', 'Bring to front', 'Mod+Shift+]', has), row('forward', 'Bring forward', 'Mod+]', has), row('backward', 'Send backward', 'Mod+[', has), row('back', 'Send to back', 'Mod+Shift+[', has), sep,
+      row('copyStyle', 'Copy properties', 'Mod+Alt+C', has), row('pasteStyle', 'Paste properties', 'Mod+Alt+V', has && !!styleClip), sep,
+      row('zoomSel', 'Zoom to selection', 'Shift+2', has), row('selectAll', 'Select all', 'Mod+A'),
+    ].join('');
+    const r = panel.getBoundingClientRect();
+    menu.hidden = false;
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    menu.style.left = `${Math.min(e.clientX - r.left, r.width - mw - 8)}px`;
+    menu.style.top = `${Math.min(e.clientY - r.top, r.height - mh - 8)}px`;
+    menuAt = api.toWorld(e.clientX, e.clientY);
+  };
+  const hideMenu = () => { menu.hidden = true; };
+  viewport.addEventListener('contextmenu', (e) => {
+    if (!editing) return;
+    e.preventDefault();
+    stopText();
+    const t = hit(api.toWorld(e.clientX, e.clientY));
+    if (t && !sel.has(t.id)) sel = new Set([t.id]);
+    overlay(); props(); showMenu(e);
+  });
+  menu.addEventListener('pointerdown', (e) => e.stopPropagation());
+  menu.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('button[data-m]');
+    if (!b || b.disabled) return;
+    hideMenu();
+    const m = b.dataset.m!;
+    if (m === 'pasteHere') pasteItems(clip, false, menuAt);
+    else if (m === 'zoomSel') zoomToSel();
+    else act(m);
+  });
+  window.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target as Node)) hideMenu(); }, true);
+  const zoomToSel = () => { const list = [...sel].map(byId).filter(Boolean) as LabItem[]; if (list.length) api.fit(selBox(list)); };
+
   /* ---------- actions ---------- */
   const act = (a: string) => {
     const list = [...sel].map(byId).filter(Boolean) as LabItem[];
     if (a === 'undo') undo();
     else if (a === 'redo') redo();
     else if (a === 'upload') file.click();
+    else if (a === 'paste') pasteItems(clip, false);
+    else if (a === 'selectAll') { sel = new Set(items.map((i) => i.id)); overlay(); props(); }
     else if (a === 'publish') publish();
     else if (a === 'done') setEditing(false);
     else if (!list.length) return;
     else if (a === 'del') { snap(); items = items.filter((i) => !sel.has(i.id)); sel.clear(); commit(); }
-    else if (a === 'dup') { snap(); const add = list.map((i) => ({ ...clone(i), id: uid(), x: i.x + 24, y: i.y + 24 })); items.push(...add); sel = new Set(add.map((i) => i.id)); commit(); }
+    else if (a === 'dup') {
+      // the same step again: if this selection is the copy from the last duplicate and was moved,
+      // the next copy goes the same distance further (Figma's smart duplicate)
+      let dx = 24, dy = 24;
+      if (lastDup && lastDup.to.length === list.length && list.every((i, k) => i.id === lastDup!.to[k])) {
+        const a0 = byId(lastDup.from[0]), b0 = byId(lastDup.to[0]);
+        if (a0 && b0) { dx = b0.x - a0.x; dy = b0.y - a0.y; }
+      }
+      snap();
+      const src = withChildren(list), ids = list.map((i) => i.id);
+      const add = src.map((i) => ({ ...clone(i), id: uid(), x: i.x + dx, y: i.y + dy }));
+      for (const c of add) { if (c.kind === 'frame') items.unshift(c); else items.push(c); }
+      const newSel = ids.map((id) => add[src.findIndex((i) => i.id === id)]?.id).filter(Boolean) as string[];
+      lastDup = { from: ids, to: newSel };
+      sel = new Set(newSel); commit();
+    }
+    else if (a === 'forward' || a === 'backward') {
+      // one step up or down the stack (Ctrl+] / Ctrl+[)
+      snap();
+      const order = [...items];
+      const idx = (id: string) => order.findIndex((i) => i.id === id);
+      const ids = [...sel].sort((x, y) => (a === 'forward' ? idx(y) - idx(x) : idx(x) - idx(y)));
+      for (const id of ids) {
+        const k = idx(id), j = a === 'forward' ? k + 1 : k - 1;
+        if (j < 0 || j >= order.length || sel.has(order[j].id)) continue;
+        [order[k], order[j]] = [order[j], order[k]];
+      }
+      items = order; commit();
+    }
+    else if (a === 'copy') copySel();
+    else if (a === 'cut') { copySel(); snap(); items = items.filter((i) => !sel.has(i.id)); sel.clear(); commit(); }
+    else if (a === 'copyStyle') { styleClip = pickStyle(list[0]); status('Properties copied'); }
+    else if (a === 'pasteStyle') { if (!styleClip) return; snap(); for (const i of list) Object.assign(i, styleFor(i, styleClip)); commit(); }
     else if (a === 'front') { snap(); items = [...items.filter((i) => !sel.has(i.id)), ...list]; commit(); }
     else if (a === 'back') { snap(); items = [...list, ...items.filter((i) => !sel.has(i.id))]; commit(); }
     else if (a === 'natural') {
@@ -404,7 +551,7 @@ export async function initLabEditor(api: LabApi) {
   let draw = '';
   type Drag =
     | { k: 'pan'; lx: number; ly: number }
-    | { k: 'move'; start: { x: number; y: number }; orig: Map<string, { x: number; y: number }>; moved: boolean }
+    | { k: 'move'; start: { x: number; y: number }; orig: Map<string, { x: number; y: number }>; moved: boolean; dup?: { copies: string[]; before: Set<string> } }
     | { k: 'resize'; h: string; ids: string[]; start: { x: number; y: number }; orig: Map<string, LabItem>; box: Box }
     | { k: 'draw'; start: { x: number; y: number } }
     | { k: 'marquee'; sx: number; sy: number; add: boolean; before: Set<string> };
@@ -457,9 +604,21 @@ export async function initLabEditor(api: LabApi) {
       if (e.shiftKey) { sel.has(target.id) ? sel.delete(target.id) : sel.add(target.id); }
       else if (!sel.has(target.id)) sel = new Set([target.id]);
       // frames carry what's inside them
-      const moving = new Set(sel);
+      let moving = new Set(sel);
       for (const id of sel) { const f = byId(id); if (f?.kind === 'frame') childrenOf(f).forEach((c) => moving.add(c.id)); }
-      drag = { k: 'move', start: w, orig: new Map([...moving].map((id) => [id, { x: byId(id)!.x, y: byId(id)!.y }])), moved: false };
+      // Alt / Option + drag: drag out copies (Figma); a click without moving leaves nothing behind
+      let dup: { copies: string[]; before: Set<string> } | undefined;
+      if (e.altKey) {
+        snap();
+        const before = new Set(sel), map = new Map<string, string>();
+        const copies = items.filter((i) => moving.has(i.id)).map((i) => { const c = { ...clone(i), id: uid() }; map.set(i.id, c.id); return c; });
+        for (const c of copies) { if (c.kind === 'frame') items.unshift(c); else items.push(c); }
+        sel = new Set([...sel].map((id) => map.get(id)!).filter(Boolean));
+        moving = new Set(copies.map((c) => c.id));
+        dup = { copies: copies.map((c) => c.id), before };
+        world.innerHTML = renderLab(items);
+      }
+      drag = { k: 'move', start: w, orig: new Map([...moving].map((id) => [id, { x: byId(id)!.x, y: byId(id)!.y }])), moved: !!dup, dup };
       overlay(); props();
       return;
     }
@@ -612,6 +771,13 @@ export async function initLabEditor(api: LabApi) {
     if (!d) return;
     if (d.k === 'move') {
       guides = { x: [], y: [] };
+      if (d.dup) {
+        const c = d.dup.copies;
+        const still = c.every((id) => { const i = byId(id), o = d.orig.get(id); return i && o && i.x === o.x && i.y === o.y; });
+        if (still) { items = items.filter((i) => !c.includes(i.id)); sel = d.dup.before; past.pop(); render(); overlay(); props(); updateBar(); }
+        else { lastDup = { from: [...d.dup.before], to: [...sel] }; commit(); }
+        return;
+      }
       if (d.moved) commit();
       else if (!e.shiftKey && d.orig.size) { const t = hit(api.toWorld(e.clientX, e.clientY)); if (t) sel = new Set([t.id]); overlay(); props(); }
       else overlay();
@@ -676,6 +842,36 @@ export async function initLabEditor(api: LabApi) {
       for (const id of sel) { const i = byId(id)!; i.x += dx; i.y += dy; }
       commit(); return;
     }
+    if (!menu.hidden) hideMenu();
+    // Figma's stacking and property shortcuts
+    if (mod && (e.code === 'BracketRight' || e.code === 'BracketLeft')) { e.preventDefault(); act(e.code === 'BracketRight' ? (e.shiftKey ? 'front' : 'forward') : (e.shiftKey ? 'back' : 'backward')); return; }
+    if (mod && e.altKey && e.code === 'KeyC') { e.preventDefault(); act('copyStyle'); return; }
+    if (mod && e.altKey && e.code === 'KeyV') { e.preventDefault(); act('pasteStyle'); return; }
+    // zoom: Shift+1 everything, Shift+2 the selection, Shift+0 100 %, Ctrl + / − around the centre
+    if (e.shiftKey && !mod && e.code === 'Digit1') { e.preventDefault(); api.fit(); return; }
+    if (e.shiftKey && !mod && e.code === 'Digit2') { e.preventDefault(); zoomToSel(); return; }
+    if (e.shiftKey && !mod && e.code === 'Digit0') { e.preventDefault(); const r = viewport.getBoundingClientRect(); api.zoomAt(1 / view.z, r.width / 2, r.height / 2); return; }
+    if (mod && (e.key === '=' || e.key === '+' || e.key === '-')) { e.preventDefault(); const r = viewport.getBoundingClientRect(); api.zoomAt(e.key === '-' ? 0.8 : 1.25, r.width / 2, r.height / 2); return; }
+    // Enter: edit a text, or step into a frame (select what's inside); Shift+Enter: back out to the frame
+    if (e.key === 'Enter' && sel.size) {
+      e.preventDefault();
+      const list = [...sel].map(byId).filter(Boolean) as LabItem[];
+      if (e.shiftKey) { const f = items.filter((x) => x.kind === 'frame' && list.every((i) => i !== x && inside(center(i), x))).sort((a2, b2) => a2.w * a2.h - b2.w * b2.h)[0]; if (f) { sel = new Set([f.id]); overlay(); props(); } return; }
+      if (list.length === 1 && list[0].kind === 'text') { startText(list[0]); return; }
+      const kids = list.filter((i) => i.kind === 'frame').flatMap((f) => childrenOf(f));
+      if (kids.length) { sel = new Set(kids.map((i) => i.id)); overlay(); props(); }
+      return;
+    }
+    // Tab / Shift+Tab: the next / previous item in the stack
+    if (e.key === 'Tab' && items.length) {
+      e.preventDefault();
+      const order = labOrder(items), cur = [...sel].pop();
+      const k = cur ? order.findIndex((i) => i.id === cur) : -1;
+      const n = order[(k + (e.shiftKey ? -1 : 1) + order.length) % order.length];
+      sel = new Set([n.id]); overlay(); props(); return;
+    }
+    // Ctrl+R: rename a section
+    if (mod && e.code === 'KeyR' && sel.size === 1 && byId([...sel][0])?.kind === 'frame') { e.preventDefault(); propsEl.querySelector<HTMLInputElement>('[data-set="name"]')?.select(); return; }
     // text formatting like Figma: Ctrl+B / I / U, Ctrl+Shift+X strikethrough, Ctrl+Shift+> / < size
     const texts = [...sel].map(byId).filter((i) => i?.kind === 'text') as LabItem[];
     if (mod && texts.length) {
@@ -695,7 +891,43 @@ export async function initLabEditor(api: LabApi) {
     const keys: Record<string, Tool> = { v: 'select', k: 'scale', f: 'frame', r: 'rect', o: 'ellipse', l: 'line', a: 'arrow', t: 'text' };
     if (!mod && keys[e.key.toLowerCase()]) { tool = keys[e.key.toLowerCase()]; updateBar(); }
   }, true);
-  window.addEventListener('keyup', (e) => { if (e.key === ' ') { spaceDown = false; panel.classList.remove('is-space'); } });
+  window.addEventListener('keyup', (e) => { if (e.key === ' ') { spaceDown = false; panel.classList.remove('is-space'); } if (e.key === 'Alt' && measure) { measure = ''; overlay(); } });
+  window.addEventListener('blur', () => { if (measure) { measure = ''; overlay(); } });
+  /* Alt / Option over another item shows the distances to it (Figma's measure); over nothing, to
+     the frame the selection sits in */
+  viewport.addEventListener('pointermove', (e) => {
+    if (!editing || drag || !sel.size) return;
+    if (!e.altKey) { if (measure) { measure = ''; overlay(); } return; }
+    const list = [...sel].map(byId).filter(Boolean) as LabItem[];
+    const S = selBox(list);
+    let t = hit(api.toWorld(e.clientX, e.clientY));
+    if (t && sel.has(t.id)) t = null;
+    if (!t) t = items.filter((x) => x.kind === 'frame' && !sel.has(x.id) && list.every((i) => inside(center(i), x))).sort((a2, b2) => a2.w * a2.h - b2.w * b2.h)[0] ?? null;
+    const m = t ? measureLines(S, boxOf(t)) : '';
+    if (m !== measure) { measure = m; overlay(); }
+  });
+  const measureLines = (S: Box, T: Box) => {
+    const out: string[] = [];
+    const line = (x1: number, y1: number, x2: number, y2: number) => {
+      const d = Math.round(Math.abs(x2 - x1) + Math.abs(y2 - y1));
+      if (d <= 0) return;
+      const a = toScreen(x1, y1), b = toScreen(x2, y2), vert = x1 === x2;
+      out.push(`<i class="labx-measure${vert ? ' is-v' : ''}" style="left:${Math.min(a.x, b.x)}px;top:${Math.min(a.y, b.y)}px;${vert ? `height:${Math.abs(b.y - a.y)}px` : `width:${Math.abs(b.x - a.x)}px`}"></i><span class="labx-mlabel" style="left:${(a.x + b.x) / 2}px;top:${(a.y + b.y) / 2}px">${d}</span>`);
+    };
+    const cx = S.x + S.w / 2, cy = S.y + S.h / 2;
+    const contains = T.x <= S.x && T.y <= S.y && T.x + T.w >= S.x + S.w && T.y + T.h >= S.y + S.h;
+    if (contains) {
+      line(T.x, cy, S.x, cy); line(S.x + S.w, cy, T.x + T.w, cy); line(cx, T.y, cx, S.y); line(cx, S.y + S.h, cx, T.y + T.h);
+    } else {
+      const oy = Math.max(S.y, T.y), oy2 = Math.min(S.y + S.h, T.y + T.h), my = oy < oy2 ? (oy + oy2) / 2 : cy;
+      const ox = Math.max(S.x, T.x), ox2 = Math.min(S.x + S.w, T.x + T.w), mx = ox < ox2 ? (ox + ox2) / 2 : cx;
+      if (T.x >= S.x + S.w) line(S.x + S.w, my, T.x, my); else if (T.x + T.w <= S.x) line(T.x + T.w, my, S.x, my);
+      if (T.y >= S.y + S.h) line(mx, S.y + S.h, mx, T.y); else if (T.y + T.h <= S.y) line(mx, T.y + T.h, mx, S.y);
+    }
+    const tb = toScreen(T.x, T.y);
+    out.push(`<div class="labx-mbox" style="left:${tb.x}px;top:${tb.y}px;width:${T.w * view.z}px;height:${T.h * view.z}px"></div>`);
+    return out.join('');
+  };
 
   /* ---------- files: upload button, drop, paste ---------- */
   const toWebp = async (src: Blob, max: number): Promise<{ blob: Blob; w: number; h: number }> => {
@@ -781,7 +1013,13 @@ export async function initLabEditor(api: LabApi) {
   window.addEventListener('paste', (e) => {
     if (!editing || (e.target as Element).closest?.('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
     const files = Array.from(e.clipboardData?.files || []);
-    if (files.length) { e.preventDefault(); addFiles(files); }
+    if (files.length) { e.preventDefault(); addFiles(files); return; }
+    const txt = e.clipboardData?.getData('text/plain') || '';
+    if (txt.startsWith(CLIP)) {
+      e.preventDefault();
+      try { const got = JSON.parse(txt.slice(CLIP.length)) as LabItem[]; if (JSON.stringify(got) !== JSON.stringify(clip)) pasteN = 0; clip = got; } catch { /* keep the last copy */ }
+      pasteItems(clip, shiftHeld); // Ctrl+Shift+V pastes in place
+    } else if (clip.length && !txt) { e.preventDefault(); pasteItems(clip, shiftHeld); }
   });
 
   /* ---------- publish ---------- */

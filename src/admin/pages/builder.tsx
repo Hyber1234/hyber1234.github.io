@@ -290,7 +290,9 @@ export function Builder({ p }: { p: Project }) {
   const ratioOf = (d: Dev) => { const f = frames.current[d]; if (!f) return { r: 1, rect: new DOMRect() }; const rect = f.getBoundingClientRect(); return { r: rect.width / (f.offsetWidth || 1), rect }; };
 
   const paint = () => {
-    if (dragging.current) return;
+    // while you type, nothing re-renders (that made every preview snap on each letter): the text is
+    // mirrored into the other previews in place, and everything re-renders once on blur
+    if (dragging.current || editingDev.current) return;
     for (const dv of DEVS) {
       const doc = docs.current[dv.id];
       if (!doc || editingDev.current === dv.id) continue;
@@ -301,7 +303,18 @@ export function Builder({ p }: { p: Project }) {
       const fbg = doc.querySelector<HTMLElement>('.frame-bg');
       if (fbg) { fbg.dataset.base ??= fbg.style.background; fbg.style.background = pal ? `radial-gradient(ellipse at 20% 0%, ${pal[1]} 0%, ${pal[0]} 55%), ${pal[0]}` : fbg.dataset.base; }
       if (root.dataset.html !== html) {
-        root.innerHTML = `<article class="pp cms-editing">${html}</article>`;
+        // patch only the parts that changed (an edit in the inspector re-rendered every block and
+        // the previews jumped on each keystroke); a different set or order of parts re-renders all
+        const art = root.querySelector<HTMLElement>(':scope > article.pp');
+        const tpl = doc.createElement('template');
+        tpl.innerHTML = html;
+        const next = [...tpl.content.children] as HTMLElement[], prev = art ? [...art.children].filter((c) => !c.classList.contains('ov')) as HTMLElement[] : [];
+        const key = (e: HTMLElement) => e.dataset.block ?? e.className.split(' ')[0];
+        const sameShape = art && next.length === prev.length && next.every((n2, i) => key(n2) === key(prev[i]));
+        if (sameShape) {
+          const norm = (h: string) => h.replace(/ (contenteditable|spellcheck|data-pseudo)="[^"]*"/g, '');
+          next.forEach((n2, i) => { const o = prev[i]; if (norm(o.outerHTML) !== norm(n2.outerHTML)) o.replaceWith(n2); });
+        } else root.innerHTML = `<article class="pp cms-editing">${html}</article>`;
         root.dataset.html = html;
         root.querySelector('.pp-hero')?.setAttribute('data-pseudo', 'hero');
         root.querySelector('.pp-overview')?.setAttribute('data-pseudo', 'overview');
@@ -433,6 +446,14 @@ export function Builder({ p }: { p: Project }) {
           el.addEventListener('input', () => {
             const v = isRich ? sanitizeRich(el.innerHTML) : el.innerText.replace(/\n+$/, '');
             updateProject(pRef.current.slug, (x) => { const bb = x.blocks.find((q) => q.id === b.id); if (bb) setPath(bb as unknown as Record<string, unknown>, real, v); }, `${b.id}.${real}`);
+            // the other previews follow in place (no re-render)
+            for (const od of DEVS) {
+              if (od.id === d) continue;
+              const other = docs.current[od.id]?.getElementById('root')?.querySelector<HTMLElement>(`article > [data-block="${b.id}"]`);
+              const twin = other?.querySelectorAll<HTMLElement>(selector)[n];
+              if (!twin) continue;
+              if (isRich) twin.innerHTML = el.innerHTML; else twin.textContent = el.innerText;
+            }
           });
           el.addEventListener('keydown', (e) => { if (!isRich && e.key === 'Enter') { e.preventDefault(); el.blur(); } if (e.key === 'Escape') el.blur(); e.stopPropagation(); });
           el.addEventListener('paste', (e) => { e.preventDefault(); doc.execCommand('insertText', false, e.clipboardData?.getData('text/plain') ?? ''); });
