@@ -415,3 +415,9 @@ html.glass-live .pview .blk-stats.st-glass .blk-stat { background: transparent; 
 .blk-gallery.g-justified .blk-gallery__tile { flex: var(--r, 1.5) 1 calc(var(--r, 1.5) * var(--rh)); min-width: 0; margin: 0; }
 .blk-gallery.g-justified .blk-gallery__tile img { display: block; width: 100%; height: auto; aspect-ratio: var(--r, 1.5); object-fit: cover; border-radius: calc(var(--radius) * 0.7); }
 @media (max-width: 639px) { .blk-gallery.g-justified { --rh: 120px; } .blk-gallery.g-justified.rh-s { --rh: 90px; } .blk-gallery.g-justified.rh-l { --rh: 160px; } }
+
+/* long words and links (no spaces) wrap inside their box instead of pushing the page sideways,
+   on every device. overflow-wrap inherits, so this covers every block's text */
+.pp { overflow-wrap: anywhere; }
+.pp .blk, .pp .blk * { min-width: 0; }
+.pp .split-word { max-width: 100%; }

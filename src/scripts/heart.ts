@@ -22,6 +22,8 @@ const FRAG = `
 precision highp float;
 uniform vec2 uRes;
 uniform float uTime, uFire, uFill;
+// the flame's three colours (outer → inner): blue by default, a project's own colours on its page
+uniform vec3 uC1, uC2, uC3;
 
 float dot2(vec2 v) { return dot(v, v); }
 // heart signed distance, looked up from a distance field of the Phosphor heart (built in
@@ -64,7 +66,7 @@ void main() {
   float px = 1.2 / scale; // ~1px edges: crisp flat cartoon fills
   float t = uTime;
 
-  vec3 c1 = vec3(0.10, 0.30, 1.0), c2 = vec3(0.18, 0.60, 1.0), c3 = vec3(0.36, 0.92, 1.0), c4 = vec3(0.86, 0.98, 1.0);
+  vec3 c1 = uC1, c2 = uC2, c3 = uC3;
   float hd = sdHeart(p);
 
   // back fire: a ring of tongues around the heart, merged into one body
@@ -190,6 +192,13 @@ function startShader(canvas: HTMLCanvasElement, startLit: boolean, isLit: () => 
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.uniform1i(u('uHeart'), 0);
   const uRes = u('uRes'), uTime = u('uTime'), uFire = u('uFire'), uFill = u('uFill');
+  const uC = [u('uC1'), u('uC2'), u('uC3')];
+  // flame colours: the open project's main, light and pale colours (its background palette), else blue
+  const BLUE = [[0.10, 0.30, 1.0], [0.18, 0.60, 1.0], [0.36, 0.92, 1.0]];
+  const rgb = (hex: string) => { const n = parseInt(hex.replace('#', '').slice(0, 6), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
+  const paletteOf = (pal: string[] | null | undefined) => (pal && pal.length >= 5 ? [rgb(pal[2]), rgb(pal[3]), rgb(pal[4])] : BLUE.map((c) => c.slice()));
+  let cols = paletteOf((window as unknown as { __bgPalette?: string[] | null }).__bgPalette), target = cols.map((c) => c.slice());
+  window.addEventListener('bgpalette', (e) => { target = paletteOf((e as CustomEvent<string[] | null>).detail); if (isLit()) kick(); else { cols = target.map((c) => c.slice()); draw(performance.now()); } });
 
   let fire = startLit ? 1 : 0, fill = startLit ? 1 : 0;
   let raf = 0, last = 0;
@@ -203,6 +212,7 @@ function startShader(canvas: HTMLCanvasElement, startLit: boolean, isLit: () => 
     gl.uniform1f(uTime, reduce ? 0 : (now - t0) / 1000);
     gl.uniform1f(uFire, fire);
     gl.uniform1f(uFill, fill);
+    for (let i = 0; i < 3; i++) gl.uniform3f(uC[i], cols[i][0], cols[i][1], cols[i][2]);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   const ease = (v: number, target: number, rate: number, dt: number) => {
@@ -222,10 +232,13 @@ function startShader(canvas: HTMLCanvasElement, startLit: boolean, isLit: () => 
     // on: fill first, then the fire swells; off: fire sinks first, then the fill drains
     fill = ease(fill, on ? 1 : fire < 0.05 ? 0 : fill, RATE.FILL, dt);
     fire = ease(fire, on ? (fill > 0.55 ? 1 : 0) : 0, RATE.FIRE, dt);
+    // the flame blends to the new colours over about half a second
+    let moving = false;
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { cols[i][j] = ease(cols[i][j], target[i][j], 6, dt); if (cols[i][j] !== target[i][j]) moving = true; }
     draw(now);
     const settled = !on && fire === 0 && fill === 0;
     // keep burning while lit (frozen on the weakest performance tier)
-    raf = settled || (on && fire === 1 && fill === 1 && (getKnobs().frozen || reduce)) ? 0 : requestAnimationFrame(frame);
+    raf = !moving && (settled || (on && fire === 1 && fill === 1 && (getKnobs().frozen || reduce))) ? 0 : requestAnimationFrame(frame);
   };
   const kick = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
   onKnobs(() => { if (isLit()) kick(); });

@@ -187,7 +187,8 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     secFirst = Math.max(0, Math.min(secFirst, bs.length - SEC_VISIBLE));
     const first = bs[secFirst], last = bs[Math.min(bs.length, secFirst + SEC_VISIBLE) - 1];
     const off = first.offsetLeft - bs[0].offsetLeft;
-    secview.style.width = `${last.offsetLeft + last.offsetWidth - first.offsetLeft + 10}px`;
+    // exactly the visible names: the bar's own 5 px padding is the same on every side
+    secview.style.width = `${Math.ceil(last.offsetLeft + last.offsetWidth - first.offsetLeft)}px`;
     sections.style.transition = animate ? '' : 'none';
     sections.style.transform = `translateX(${-off}px)`;
     secview.classList.toggle('has-left', many && secFirst > 0);
