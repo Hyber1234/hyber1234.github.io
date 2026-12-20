@@ -136,7 +136,7 @@
           "w": 390,
           "h": 800
         },
-        "responsive": false
+        "responsive": true
       },
       {
         "id": "bzkoz89edd",
@@ -162,7 +162,7 @@
         "size": "body"
       }
     ],
-    "updated": "2026-12-20T18:48:54.970Z",
+    "updated": "2026-12-20T18:51:22.457Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
