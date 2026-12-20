@@ -94,28 +94,6 @@
         "phoneSmaller": true
       },
       {
-        "id": "b4ohcvtzdr",
-        "common": {
-          "name": "",
-          "anchor": "",
-          "bg": "none",
-          "above": "m",
-          "below": "m",
-          "entrance": "fade",
-          "show": "all",
-          "hidden": false
-        },
-        "type": "gif",
-        "src": "/media/2026-11-03-22-42-08-vbr0u.mp4",
-        "poster": "",
-        "playback": "view",
-        "speed": 1,
-        "frame": "rounded",
-        "caption": "",
-        "aspect": "true",
-        "full": true
-      },
-      {
         "id": "b8q7zbplck",
         "common": {
           "name": "Closing image",
@@ -136,6 +114,29 @@
         "caption": "",
         "zoom": true,
         "parallax": false
+      },
+      {
+        "id": "b71om0i0ko",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "desktop",
+          "hidden": false
+        },
+        "type": "html",
+        "src": "/media/gangexposed-prototype-iajln.html",
+        "width": 1920,
+        "height": 1080,
+        "phoneOn": true,
+        "phone": {
+          "w": 390,
+          "h": 800
+        },
+        "responsive": false
       },
       {
         "id": "bzkoz89edd",
@@ -161,7 +162,7 @@
         "size": "body"
       }
     ],
-    "updated": "2026-12-19T18:58:25.082Z",
+    "updated": "2026-12-20T18:48:54.970Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
@@ -902,25 +903,6 @@
         "rowHeight": "m"
       },
       {
-        "id": "bz6csfpzel",
-        "common": {
-          "name": "",
-          "anchor": "",
-          "bg": "none",
-          "above": "m",
-          "below": "m",
-          "entrance": "fade",
-          "show": "all",
-          "hidden": false
-        },
-        "type": "embed",
-        "url": "",
-        "height": 560,
-        "lazy": true,
-        "poster": "",
-        "fullscreen": true
-      },
-      {
         "id": "b4330l9y21",
         "common": {
           "name": "",
@@ -938,7 +920,7 @@
         "height": 1080
       }
     ],
-    "updated": "2026-12-20T17:20:23.036Z",
+    "updated": "2026-12-20T17:41:49.706Z",
     "logo": "/media/appy-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
