@@ -116,6 +116,27 @@
         "parallax": false
       },
       {
+        "id": "b8145eib1n",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "video",
+        "source": "upload",
+        "url": "/media/gangexposed-showcase-1920x1080-y217g.mp4",
+        "poster": "",
+        "aspect": "16:9",
+        "autoplay": false,
+        "loop": false,
+        "controls": true
+      },
+      {
         "id": "b71om0i0ko",
         "common": {
           "name": "",
@@ -162,11 +183,11 @@
         "size": "body"
       }
     ],
-    "updated": "2026-12-20T18:51:22.457Z",
+    "updated": "2026-12-20T19:12:19.393Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
-    "hoverVideo": "/media/gang-exposed-preview.mp4"
+    "hoverVideo": "/media/gangexposed-showcase-1920x1080-lbrsa.mp4"
   },
   {
     "slug": "fulfilled",
