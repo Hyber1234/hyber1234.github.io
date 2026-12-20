@@ -5,6 +5,7 @@
  * re-rendered later (draft preview, the CMS builder canvas).
  */
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+import { fitLines } from './fit-line';
 import { initHtmlEmbeds } from './html-embed';
 import { openLightbox, itemFromMedia } from './lightbox';
 import { splitLetters } from './intro';
@@ -192,6 +193,7 @@ export function initBlocks(root: ParentNode = document) {
   root.querySelectorAll<HTMLElement>('.blk-compare').forEach(initCompare);
   root.querySelectorAll<HTMLElement>('.blk-tl').forEach(initTimeline);
   initHtmlEmbeds(root);
+  fitLines(root);
   root.querySelectorAll('[data-count], img[data-playback="view"], video[data-playback="view"], .blk:not(.pp-reveal)').forEach((el) => io!.observe(el));
   root.querySelectorAll<HTMLVideoElement>('video[data-speed]').forEach((v) => { v.playbackRate = parseFloat(v.dataset.speed!) || 1; });
   if (delegated) return;

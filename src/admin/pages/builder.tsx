@@ -11,6 +11,7 @@ import { useStore, state, updateProject, undo, redo, toast } from '../store';
 import type { Block, BlockType, Project, Site } from '../../lib/types';
 import { renderArticle, renderBlock, esc, projectBg } from '../../lib/render';
 import { initHtmlEmbeds } from '../../scripts/html-embed';
+import { fitLines } from '../../scripts/fit-line';
 import { I } from '../ui';
 import { META, newBlock, blockLabel, blockKind } from '../blocks-def';
 import { setPath, getPath } from '../blocks-ui';
@@ -414,6 +415,7 @@ export function Builder({ p }: { p: Project }) {
     const art = root.querySelector<HTMLElement>('.pp');
     if (!art) return;
     initHtmlEmbeds(art);
+    fitLines(art.ownerDocument);
     const rr = root.getBoundingClientRect();
     const els = Array.from(art.querySelectorAll<HTMLElement>(':scope > [data-block]')).filter((el) => el.offsetParent !== null);
     const sid = selRef.current;

@@ -1055,10 +1055,11 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 .pp-next:hover .pp-next__shade::after, .pp-next:focus-visible .pp-next__shade::after { opacity: 1; }
 .pp-next__img { transition: filter 0.5s ease; }
 .pp-next:hover .pp-next__img { filter: brightness(1.08); }
-.pp-next__id { display: flex; align-items: center; gap: 0.32em; font-size: clamp(36px, 4.5vw, 64px); }
+.pp-next__id { display: flex; align-items: center; gap: 0.32em; font-size: min(clamp(36px, 4.5vw, 64px), var(--fit, 999px)); white-space: nowrap; }
 .pp-next__logo { height: 0.82em; width: auto; max-width: 1.6em; object-fit: contain; flex: none; }
-.pp-next__text { display: flex; flex-direction: column; gap: 10px; }
-.pp-next__title { font-family: var(--font-display); font-size: 1em; line-height: 0.95; letter-spacing: -0.055em; }
+.pp-next__text { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-width: 0; } /* the title is fitted to this column (fit-line.ts) */
+.pp-next__title { font-family: var(--font-display); font-size: 1em; line-height: 0.95; letter-spacing: -0.055em; flex: none; white-space: nowrap; }
+.pp-next__arrow { flex: none; margin-left: 16px; }
 .pp-next__arrow { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: #f2f2f0; color: #0a0a0a; transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s; }
 .pp-next:hover .pp-next__arrow { transform: translateX(6px); background: var(--accent); color: var(--accent-ink); }
 @media (max-width: 639px) {
@@ -1070,7 +1071,8 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
   .pp-gallery__stack { grid-template-rows: none; grid-template-columns: 1fr 1fr; height: 180px; }
   .pp-next { height: 170px; }
   .pp-next__shade { padding: 0 20px 22px; }
-  .pp-next__arrow { width: 44px; height: 44px; }
+  .pp-next__arrow { width: 36px; height: 36px; margin-left: 12px; }
+  .pp-next__arrow svg { width: 17px; height: 17px; }
 }
 @media (prefers-reduced-motion: reduce) { .pp-reveal { opacity: 1; transform: none; transition: none; } }
 
