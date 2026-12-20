@@ -4195,14 +4195,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     el.overTitle.textContent = abyss ? 'CONSUMED' : 'GAME OVER';
     if (abyss) {
       const ms = Math.max(0, gt - abyss.fightAt);
-      const newRec = abyssBest.save(ms);
+      const newRec = JUMP === null && abyssBest.save(ms); // playtest-link runs never count
       el.overAbyss.hidden = false;
       el.overAbyss.innerHTML = `SURVIVED THE ABYSS <b>${fmtTime(ms)}</b>${newRec ? '<span>NEW BEST!</span>' : `<i>BEST ${fmtTime(abyssBest.get())}</i>`}`;
     } else el.overAbyss.hidden = true;
     el.overStats.textContent = `LV ${plvl} · ${kills} logos · ${bossCount} boss${bossCount === 1 ? '' : 'es'} · ${Math.floor(gt / 60000)}:${String(Math.floor(gt / 1000) % 60).padStart(2, '0')}`;
     // personal best (this browser) always; the world record too when the server is set up
     const prevBest = personalBest.get();
-    const newBest = personalBest.save(score);
+    const newBest = JUMP === null && personalBest.save(score);
     el.newBest.hidden = !newBest;
     el.bestLine.textContent = newBest ? (prevBest > 0 ? `PREVIOUS BEST ${String(prevBest).padStart(5, '0')}` : '') : `YOUR BEST ${String(prevBest).padStart(5, '0')}`;
     el.bestLine.hidden = !el.bestLine.textContent;
@@ -4225,7 +4225,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     const id = run;
     const token = runToken ? await runToken : null;
     runToken = null; // a ticket is sent once, never again
-    if (!token || score <= 0) return;
+    if (!token || score <= 0 || JUMP !== null) return;
     const res = await gameRecord.submit(token, { score, ms: Math.round(gt), kills, bosses: bossCount });
     if (id !== run || !res) return;
     if (res.isNew) { el.newRec.hidden = false; playBossDown(); }
@@ -4275,6 +4275,14 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     else if (d.webkitFullscreenElement) d.webkitExitFullscreen?.();
   };
 
+  /** playtest links: ?abyss = straight into the abyss (level 100), ?abyss=finale = its 5:00 finale.
+      Play Again goes back to the same spot. */
+  const JUMP = new URLSearchParams(location.search).get('abyss');
+  const jumpFromUrl = () => {
+    if (JUMP === null) return;
+    plvl = RULES.ABYSS_LEVEL; xp = 0; refreshStats(); checkBiome(); startAbyss();
+    if (abyss && JUMP === 'finale') abyss.fightAt = gt - FINALE_AT * 1000; // T = 5:00 on the next frame
+  };
   const openGame = (e?: MouseEvent) => {
     if (open) return;
     // the cursor's position is known from the start: the opening click knows where it is (keyboard
@@ -4293,6 +4301,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     requestAnimationFrame(() => {
       measure();
       startRun();
+      jumpFromUrl();
     });
   };
   const closeGame = () => {
@@ -4671,7 +4680,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       b.addEventListener('click', () => {
         const act = b.dataset.act;
         if (act === 'resume') resume();
-        else if (act === 'again') { if (enteredFs && !document.fullscreenElement) requestFs(); startRun(); }
+        else if (act === 'again') { if (enteredFs && !document.fullscreenElement) requestFs(); startRun(); jumpFromUrl(); }
         else if (act === 'home') closeGame();
       });
     });
@@ -4824,5 +4833,9 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
       spawn: (n = 10) => { for (let i = 0; i < n; i++) spawnOne(); },
       state: () => ({ gt, score, lives, plvl, logos: logos.length, boss: boss ? { hp: boss.hp, max: boss.max } : null, pu: pu ? { kind: pu.kind, fill: pu.fill } : null, paused, over, anchor: { x: Math.round(anchorX), y: Math.round(anchorY) } }),
     };
+  }
+  if (JUMP !== null) {
+    const go = () => setTimeout(() => openGame(), 400);
+    if (document.readyState === 'complete') go(); else window.addEventListener('load', go, { once: true });
   }
 }
