@@ -184,10 +184,10 @@ export function Builder({ p }: { p: Project }) {
     return () => ro.disconnect();
   }, []);
 
-  /** wheel: pinch / ctrl+wheel / mouse wheel → zoom at cursor; trackpad two-finger scroll → pan */
-  /* same wheel logic as the site's Lab canvas (lab.ts): fixed zoom steps that never accelerate —
-     a mouse-wheel notch 14.2 %, a pinch event 5.25–10.5 % — with the view easing to the target;
-     a trackpad two-finger scroll pans */
+  /** wheel: plain wheel / trackpad two-finger scroll → scroll the canvas (Shift → sideways);
+      ctrl/⌘ + wheel or a trackpad pinch → zoom at the cursor.
+      Zoom steps match the site's Lab canvas (lab.ts): a ctrl+wheel notch 14.2 %, a pinch event
+      5.25–10.5 %, with the view easing to the target. */
   const zt = useRef<{ z: number; cx: number; cy: number } | null>(null);
   const zRaf = useRef(0);
   const zoomTick = () => {
@@ -207,10 +207,33 @@ export function Builder({ p }: { p: Project }) {
   const onWheelAt = (e: { deltaX: number; deltaY: number; deltaMode: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }, cx: number, cy: number) => {
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 600 : 1;
     const dx = e.deltaX * k, dy = e.deltaY * k;
-    const mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
-    if (mouseWheel && !e.ctrlKey && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, 0.081 * 1.75);
-    else if ((e.ctrlKey || e.metaKey) && e.deltaY) zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, Math.min(0.06, Math.max(0.03, Math.abs(e.deltaY) * 0.0122)) * 1.75);
-    else { zt.current = null; pan(-dx, -dy); }
+    if ((e.ctrlKey || e.metaKey) && e.deltaY) {
+      // a mouse-wheel notch is a big whole-number delta; a pinch streams small fractional ones
+      const notch = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+      zoomStep(e.deltaY < 0 ? 1 : -1, cx, cy, notch ? 0.081 * 1.75 : Math.min(0.06, Math.max(0.03, Math.abs(e.deltaY) * 0.0122)) * 1.75);
+      return;
+    }
+    zt.current = null;
+    let px = -dx, py = -dy;
+    if (e.shiftKey && dx === 0) { px = -dy; py = 0; }
+    const notch = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+    if (!notch) { pt.current = null; pan(px, py); return; }
+    // mouse-wheel notches ease over a few frames instead of jumping
+    const t = pt.current ?? { x: 0, y: 0 };
+    t.x += px; t.y += py; pt.current = t;
+    if (!pRaf.current) pRaf.current = requestAnimationFrame(panTick);
+  };
+  const pt = useRef<{ x: number; y: number } | null>(null);
+  const pRaf = useRef(0);
+  const panTick = () => {
+    pRaf.current = 0;
+    const t = pt.current;
+    if (!t) return;
+    if (Math.abs(t.x) < 0.5 && Math.abs(t.y) < 0.5) { pan(t.x, t.y); pt.current = null; return; }
+    const sx = t.x * 0.3, sy = t.y * 0.3;
+    t.x -= sx; t.y -= sy;
+    pan(sx, sy);
+    pRaf.current = requestAnimationFrame(panTick);
   };
   useEffect(() => {
     const c = canvasRef.current!;
