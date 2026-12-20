@@ -289,28 +289,65 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
   }
 }
 
-const HX_SIZES = [
-  { value: '1440x900', label: 'Desktop', title: '1440 × 900' },
-  { value: '1280x800', label: 'Laptop', title: '1280 × 800' },
-  { value: '1194x834', label: 'Tablet', title: '1194 × 834 (landscape)' },
-];
+type HxDev = 'desktop' | 'tablet' | 'phone';
+const HX_PRESETS: Record<HxDev, { value: string; label: string; title: string }[]> = {
+  desktop: [
+    { value: '1440x900', label: 'Desktop', title: '1440 × 900' },
+    { value: '1280x800', label: 'Laptop', title: '1280 × 800' },
+    { value: '1920x1080', label: 'Full HD', title: '1920 × 1080' },
+  ],
+  tablet: [
+    { value: '1194x834', label: 'Landscape', title: '1194 × 834' },
+    { value: '834x1194', label: 'Portrait', title: '834 × 1194' },
+  ],
+  phone: [
+    { value: '390x844', label: 'iPhone', title: '390 × 844' },
+    { value: '430x932', label: 'Large', title: '430 × 932' },
+    { value: '375x667', label: 'Small', title: '375 × 667' },
+  ],
+};
 function HtmlSettings({ b, set }: { b: Extract<Block, { type: 'html' }>; set: Setter }) {
-  const preset = HX_SIZES.find((o) => o.value === `${b.width}x${b.height}`)?.value ?? 'custom';
-  const num = (path: 'width' | 'height') => (v: string) => { const n = Math.round(Number(v)); if (Number.isFinite(n) && n > 0) set(path, n, `${b.id}.${path}`); };
+  const [dev, setDev] = useState<HxDev>('desktop');
+  // the size being edited: desktop lives in width/height, tablet and phone in their own objects
+  const cur = dev === 'desktop' ? { w: b.width, h: b.height } : dev === 'tablet' ? (b.tablet ?? null) : (b.phone ?? { w: 390, h: 844 });
+  const put = (w: number, h: number, key?: string) => {
+    if (dev === 'desktop') { set('width', w, key && `${key}.w`); set('height', h, key && `${key}.h`); }
+    else set(dev, { w, h }, key);
+  };
+  const preset = cur ? HX_PRESETS[dev].find((o) => o.value === `${cur.w}x${cur.h}`)?.value ?? 'custom' : 'custom';
+  const num = (axis: 'w' | 'h') => (v: string) => { const n = Math.round(Number(v)); if (cur && Number.isFinite(n) && n > 0) put(axis === 'w' ? n : cur.w, axis === 'h' ? n : cur.h, `${b.id}.${dev}`); };
   const bad = (n: number, lo: number, hi: number) => !(n >= lo && n <= hi);
+  const sizeFields = cur && <>
+    <Seg value={preset} onChange={(v) => { if (v === 'custom') return; const [w, h] = String(v).split('x').map(Number); put(w, h); }} options={[...HX_PRESETS[dev], { value: 'custom', label: 'Custom' }]} />
+    <div class="row">
+      <Field label="Width" error={bad(cur.w, 320, 3840) ? '320–3840 px' : ''}><Text type="number" value={String(cur.w)} onInput={num('w')} trail={<span class="input__prefix">px</span>} mono /></Field>
+      <Field label="Height" error={bad(cur.h, 240, 4320) ? '240–4320 px' : ''}><Text type="number" value={String(cur.h)} onInput={num('h')} trail={<span class="input__prefix">px</span>} mono /></Field>
+    </div>
+  </>;
   return <>
     <Sec label="HTML file">
       <MediaField value={b.src} kind="html" onChange={(v) => set('src', v)} />
       <Note>Use one self-contained .html file (styles and scripts inside it, images as https:// links or inline). Other files next to it on your computer aren't uploaded.</Note>
     </Sec>
-    <Sec label="Page size">
-      <Seg value={preset} onChange={(v) => { if (v === 'custom') return; const [w, h] = String(v).split('x').map(Number); set('width', w); set('height', h); }} options={[...HX_SIZES, { value: 'custom', label: 'Custom' }]} />
-      <div class="row">
-        <Field label="Width" error={bad(b.width, 320, 3840) ? '320–3840 px' : ''}><Text type="number" value={String(b.width)} onInput={num('width')} trail={<span class="input__prefix">px</span>} mono /></Field>
-        <Field label="Height" error={bad(b.height, 240, 4320) ? '240–4320 px' : ''}><Text type="number" value={String(b.height)} onInput={num('height')} trail={<span class="input__prefix">px</span>} mono /></Field>
-      </div>
-      <Note>The page always lays out at exactly this size and is scaled down to fill the project's width — it never reflows. The focus button shows the same page as large as the screen allows.</Note>
-      <Note kind="warn">Shown on tablets and desktops only; hidden on phones.</Note>
+    <Sec label="Page size per device">
+      <Seg value={dev} onChange={setDev} options={[{ value: 'desktop', icon: 'monitor', label: 'Desktop' }, { value: 'tablet', icon: 'tablet', label: 'Tablet' }, { value: 'phone', icon: 'smartphone', label: 'Phone' }]} />
+      {dev === 'desktop' && <>
+        {sizeFields}
+        <Note>Screens 1100 px and wider. The page lays out at exactly this size and is scaled to fill the project's width.</Note>
+      </>}
+      {dev === 'tablet' && <>
+        <Toggle on={!b.tablet} onChange={(v) => set('tablet', v ? null : { w: 1194, h: 834 })} label="Same as desktop" desc={`Screens 640–1099 px use the ${b.width} × ${b.height} page`} />
+        {sizeFields}
+      </>}
+      {dev === 'phone' && <>
+        <Toggle on={!!b.phoneOn} onChange={(v) => { set('phoneOn', v); if (v && !b.phone) set('phone', { w: 390, h: 844 }); }} label="Show on phones" desc="Screens under 640 px. Off: the block is hidden there" />
+        {b.phoneOn && sizeFields}
+        {b.phoneOn && <Note>Pick a phone-sized page when the file has its own mobile layout, so visitors get that instead of the desktop page shrunk down.</Note>}
+      </>}
+    </Sec>
+    <Sec label="Responsiveness">
+      <Toggle on={!!b.responsive} onChange={(v) => set('responsive', v)} label="Resizable in focus view" desc="For pages with their own responsive layout. In focus view visitors can drag the window's edge to narrow it (it stays centred) and watch the layout adapt; a tip below the window invites them to try" />
+      {!b.responsive && <Note>Fixed size: the page never reflows, it's only scaled. Leave this off for designs made for one size, or they'd break when narrowed.</Note>}
     </Sec>
   </>;
 }

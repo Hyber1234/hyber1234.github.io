@@ -127,6 +127,13 @@ export const htmlSize = (b: { width: number; height: number }) => ({
   w: Math.round(Math.min(3840, Math.max(320, Number(b.width) || 1440))),
   h: Math.round(Math.min(4320, Math.max(240, Number(b.height) || 900))),
 });
+/** the page size on each device: desktop, tablet (falls back to desktop), phone (falls back to 390 × 844) */
+export const htmlSizes = (b: { width: number; height: number; tablet?: { w: number; h: number } | null; phone?: { w: number; h: number } | null }) => {
+  const d = htmlSize(b);
+  const t = b.tablet ? htmlSize({ width: b.tablet.w, height: b.tablet.h }) : d;
+  const p = b.phone ? htmlSize({ width: b.phone.w, height: b.phone.h }) : { w: 390, h: 844 };
+  return { d, t, p };
+};
 const HX_PATHS: Record<string, string> = {
   back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
   fwd: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
@@ -141,7 +148,7 @@ const wrapCls = (b: { common: BlockCommon; type: string }) => {
   const c = b.common;
   return [
     'blk', `blk--${b.type}`, `blk-bg-${c.bg}`, `blk-above-${c.above}`, `blk-below-${c.below}`,
-    b.type === 'html' ? 'blk-only-desktop' : c.show !== 'all' ? `blk-only-${c.show}` : '',
+    b.type === 'html' ? ((b as { phoneOn?: boolean }).phoneOn ? '' : 'blk-only-desktop') : c.show !== 'all' ? `blk-only-${c.show}` : '',
     c.width && c.width !== 'auto' && b.type !== 'text' ? `bw-${c.width}` : '',
     c.place && c.place !== 'center' && b.type !== 'text' ? `bp-${c.place}` : '',
     c.entrance !== 'none' ? 'pp-reveal' : '',
@@ -275,10 +282,12 @@ export function renderBlock(b: Block): string {
       return `${open()}<div class="blk-embed" style="height:${Math.max(200, Math.min(1200, b.height || 560))}px">${inner}</div></section>`;
     }
     case 'html': {
-      const { w, h } = htmlSize(b);
+      const { d, t, p } = htmlSizes(b);
+      const rs = !!b.responsive;
       const btn = (act: string, label: string, ic: string) => `<button type="button" class="hx__btn" data-act="${act}" title="${label}" aria-label="${label}">${HX_ICON(ic)}</button>`;
       const stage = b.src ? `<div class="hx__stage" data-src="${esc(R(b.src))}"><button type="button" class="hx__cover" aria-label="Interact with the embedded page"><span class="hx__cta">${HX_ICON('hand')}<span class="hx__cta-t">Click to interact</span></span></button></div>` : '<div class="hx__stage"><span class="hx__msg">Upload an HTML file</span></div>';
-      return `${open()}<div class="hx" data-w="${w}" data-h="${h}" style="--hw:${w};--hh:${h}"><div class="hx__layer"><div class="hx__shade"></div><div class="hx__win"><div class="hx__bar"><span class="hx__nav">${btn('back', 'Back', 'back')}${btn('fwd', 'Forward', 'fwd')}${btn('reload', 'Refresh', 'reload')}</span>${btn('focus', 'Focus', 'focus')}</div>${stage}</div></div></div></section>`;
+      const grips = rs ? `<span class="hx__grip hx__grip--l" data-side="-1" title="Drag to resize · double-click to reset"><i></i></span><span class="hx__grip hx__grip--r" data-side="1" title="Drag to resize · double-click to reset"><i></i></span><span class="hx__tip" aria-live="polite"><span class="hx__tip-t">Try scaling it down to see the responsiveness</span></span>` : '';
+      return `${open()}<div class="hx${rs ? ' hx--rs' : ''}" data-w="${d.w}" data-h="${d.h}" data-tw="${t.w}" data-th="${t.h}" data-pw="${p.w}" data-ph="${p.h}"${rs ? ' data-rs' : ''} style="--hw:${d.w};--hh:${d.h};--tw:${t.w};--th:${t.h};--pw:${p.w};--ph:${p.h}"><div class="hx__layer"><div class="hx__shade"></div>${grips}<div class="hx__win"><div class="hx__bar"><span class="hx__nav">${btn('back', 'Back', 'back')}${btn('fwd', 'Forward', 'fwd')}${btn('reload', 'Refresh', 'reload')}</span>${btn('focus', 'Focus', 'focus')}</div>${stage}</div></div></div></section>`;
     }
     case 'spacer':
       return `${open()}<div class="blk-spacer z-${b.size}${b.phoneSmaller ? ' is-shrink' : ''}">${b.divider !== 'none' ? `<span class="blk-divider d-${b.divider} w-${b.dividerWidth}"></span>` : ''}</div></section>`;

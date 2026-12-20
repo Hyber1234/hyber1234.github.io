@@ -8,6 +8,11 @@
  * backdrop (like the image viewer) and scales it to fit the screen. Nothing inside the page is
  * reloaded or re-laid-out — the set size only decides the proportions and the layout viewport.
  *
+ * Each device can have its own page size (desktop / tablet / phone, same breakpoints as the CSS),
+ * so a page with its own responsive layout shows its phone layout on phones. Embeds marked
+ * responsive (`.hx--rs`) can also be narrowed in focus view: grab a side edge and the window
+ * shrinks around its centre while the page re-lays-out at the new width, at the same scale.
+ *
  * Used by the site (initBlocks) and by the CMS builder previews (each preview is its own
  * document, so everything here works on the element's ownerDocument / defaultView).
  */
@@ -27,8 +32,17 @@ interface Hx {
   win: HTMLElement;
   stage: HTMLElement;
   frame: HTMLIFrameElement | null;
+  /** the page size for the current device */
   w: number;
   h: number;
+  /** the width the page is laid out at right now (= w, or less while narrowed in focus view) */
+  lw: number;
+  /** page sizes per device */
+  sizes: Record<'d' | 't' | 'p', { w: number; h: number }>;
+  /** responsive: may be narrowed in focus view */
+  rs: boolean;
+  /** on-screen scale in focus view (kept while narrowing) */
+  fs: number;
   /** our own count of the frame's history, so Back never walks out of the frame into the page */
   pos: number;
   max: number;
@@ -54,11 +68,27 @@ export function initHtmlEmbeds(root: ParentNode = document) {
 function setup(el: HTMLElement) {
   el.dataset.hxOn = '';
   const doc = el.ownerDocument, win = doc.defaultView!;
+  const n = (k: string, f: number) => Number(el.dataset[k]) || f;
+  const d = { w: n('w', 1440), h: n('h', 900) };
   const hx: Hx = {
     el, win: el.querySelector<HTMLElement>('.hx__win')!, stage: el.querySelector<HTMLElement>('.hx__stage')!, frame: null,
-    w: Number(el.dataset.w) || 1440, h: Number(el.dataset.h) || 900, pos: 0, max: 0, pending: null, focused: false, live: false, sleepT: 0, blobUrl: '',
+    w: d.w, h: d.h, lw: d.w, sizes: { d, t: { w: n('tw', d.w), h: n('th', d.h) }, p: { w: n('pw', 390), h: n('ph', 844) } }, rs: el.hasAttribute('data-rs'), fs: 1,
+    pos: 0, max: 0, pending: null, focused: false, live: false, sleepT: 0, blobUrl: '',
   };
   all.set(el, hx);
+  // the page size follows the device (re-laid-out in place when the window crosses a breakpoint)
+  const mqP = win.matchMedia('(max-width: 639px)'), mqT = win.matchMedia('(max-width: 1099px)');
+  const pickSize = () => {
+    const sz = hx.sizes[mqP.matches ? 'p' : mqT.matches ? 't' : 'd'];
+    if (sz.w === hx.w && sz.h === hx.h) return;
+    hx.w = hx.lw = sz.w; hx.h = sz.h;
+    sizeFrame(hx);
+    if (hx.focused) place(hx); else fit(hx);
+  };
+  mqP.addEventListener('change', pickSize);
+  mqT.addEventListener('change', pickSize);
+  pickSize();
+  if (hx.rs) grips(hx);
   // contentRect is the layout width (fractional, and not affected by the CMS canvas zoom)
   // the page loads the first time the window has a size (never while hidden, e.g. on phones)
   let loaded = false;
@@ -138,7 +168,7 @@ function dressInner(hx: Hx, f: HTMLIFrameElement) {
     d!.documentElement.classList.toggle('hx-nocursor', custom);
     if (!custom) return;
     const r = f.getBoundingClientRect();
-    const k = r.width / hx.w;
+    const k = r.width / hx.lw;
     const t = e.target as Element | null;
     topWin.dispatchEvent(new CustomEvent('hx-pointer', { detail: { kind, x: r.left + e.clientX * k, y: r.top + e.clientY * k, link: !!t?.closest?.(LINKY) } }));
   };
@@ -204,7 +234,12 @@ function scrollbar(hx: Hx, f: HTMLIFrameElement, d: Document) {
 function fit(hx: Hx, width?: number) {
   const sw = width || hx.stage.clientWidth;
   if (!sw) return;
-  hx.stage.style.setProperty('--s', String(sw / hx.w));
+  hx.stage.style.setProperty('--s', String(sw / hx.lw));
+}
+function sizeFrame(hx: Hx) {
+  if (!hx.frame) return;
+  hx.frame.style.width = `${hx.lw}px`;
+  hx.frame.style.height = `${hx.h}px`;
 }
 
 async function load(hx: Hx) {
@@ -225,7 +260,7 @@ async function load(hx: Hx) {
   f.title = hx.el.dataset.title || 'Embedded page';
   f.setAttribute('loading', 'lazy');
   f.setAttribute('allow', 'fullscreen; autoplay; clipboard-write');
-  f.style.width = `${hx.w}px`;
+  f.style.width = `${hx.lw}px`;
   f.style.height = `${hx.h}px`;
   let first = true;
   f.addEventListener('load', () => {
@@ -297,16 +332,71 @@ let open: Hx | null = null;
 function target(hx: Hx) {
   const win = hx.el.ownerDocument.defaultView!;
   const vw = win.innerWidth, vh = win.innerHeight;
-  const pad = vw < 700 ? 14 : Math.max(24, Math.min(64, vw * 0.04));
+  let pad = vw < 700 ? 14 : Math.max(24, Math.min(64, vw * 0.04));
+  // responsive: room beside the window for the resize grips and below it for the tip
+  if (hx.rs) pad = Math.max(pad, vw < 700 ? 26 : 40);
+  const tip = hx.rs ? 48 : 0;
   const bar = hx.win.querySelector<HTMLElement>('.hx__bar')!.offsetHeight;
-  const s = Math.min((vw - pad * 2) / hx.w, (vh - pad * 2 - bar) / hx.h);
-  const w = hx.w * s, h = hx.h * s + bar;
-  return { x: (vw - w) / 2, y: (vh - h) / 2, w, h };
+  const s = Math.min((vw - pad * 2) / hx.w, (vh - pad * 2 - bar - tip) / hx.h);
+  const w = hx.lw * s, h = hx.h * s + bar;
+  return { x: (vw - w) / 2, y: (vh - h - tip) / 2, w, h, s };
 }
 function place(hx: Hx) {
   const t = target(hx);
+  hx.fs = t.s;
   Object.assign(hx.win.style, { left: `${t.x}px`, top: `${t.y}px`, width: `${t.w}px`, height: `${t.h}px` });
+  const layer = hx.el.querySelector<HTMLElement>('.hx__layer')!;
+  layer.style.setProperty('--wx', `${t.x}px`);
+  layer.style.setProperty('--wy', `${t.y}px`);
+  layer.style.setProperty('--ww', `${t.w}px`);
+  layer.style.setProperty('--wh', `${t.h}px`);
   fit(hx, t.w);
+}
+
+/* ---------------------------------------------------------------- narrowing (responsive only)
+   Either grip drags both edges symmetrically, so the window stays centred. The page keeps its
+   focus-view scale and is laid out at the new width (down to 320 px); double-click resets. */
+const MIN_W = 320;
+const TIP = 'Try scaling it down to see the responsiveness';
+function grips(hx: Hx) {
+  const tipT = hx.el.querySelector<HTMLElement>('.hx__tip-t');
+  let tipT0 = 0;
+  const label = (live: boolean) => {
+    if (!tipT) return;
+    clearTimeout(tipT0);
+    const w = Math.round(hx.lw);
+    if (live) tipT.textContent = w >= hx.w ? `${w} px · full width` : `${w} px`;
+    else tipT0 = hx.el.ownerDocument.defaultView!.setTimeout(() => { tipT.textContent = TIP; }, 1400);
+  };
+  const setW = (lw: number) => {
+    hx.lw = Math.round(Math.min(hx.w, Math.max(Math.min(MIN_W, hx.w), lw)));
+    sizeFrame(hx);
+    place(hx);
+  };
+  hx.el.querySelectorAll<HTMLElement>('.hx__grip').forEach((g) => {
+    const side = Number(g.dataset.side) || 1;
+    g.addEventListener('pointerdown', (e) => {
+      if (!hx.focused || e.button > 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      g.setPointerCapture(e.pointerId);
+      const x0 = e.clientX, w0 = hx.lw * hx.fs;
+      hx.el.classList.add('is-sizing');
+      label(true);
+      const move = (ev: PointerEvent) => { setW((w0 + side * 2 * (ev.clientX - x0)) / hx.fs); label(true); };
+      const up = () => {
+        hx.el.classList.remove('is-sizing');
+        g.removeEventListener('pointermove', move);
+        g.removeEventListener('pointerup', up);
+        g.removeEventListener('pointercancel', up);
+        label(false);
+      };
+      g.addEventListener('pointermove', move);
+      g.addEventListener('pointerup', up);
+      g.addEventListener('pointercancel', up);
+    });
+    g.addEventListener('dblclick', (e) => { e.preventDefault(); setW(hx.w); label(true); label(false); });
+  });
 }
 
 function focus(hx: Hx) {
@@ -364,6 +454,11 @@ function unfocus(hx: Hx, instant = false) {
   const layer = hx.el.querySelector<HTMLElement>('.hx__layer')!;
   const shade = hx.el.querySelector<HTMLElement>('.hx__shade')!;
   (hx as Hx & { off?: () => void }).off?.();
+  // back to the full page width first, so it shrinks into its slot at the right shape
+  if (hx.lw !== hx.w) { hx.lw = hx.w; sizeFrame(hx); place(hx); }
+  hx.el.classList.remove('is-sizing');
+  const tipT = hx.el.querySelector<HTMLElement>('.hx__tip-t');
+  if (tipT) tipT.textContent = TIP;
   hx.focused = false;
   if (open === hx) open = null;
   const btn = hx.win.querySelector<HTMLElement>('.hx__btn[data-act="focus"]');

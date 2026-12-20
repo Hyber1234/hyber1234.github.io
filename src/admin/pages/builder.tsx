@@ -61,7 +61,7 @@ const OV_ICONS: Record<string, string> = {
 const publishedList = (p: Project) => state.draft!.projects.filter((x) => x.status === 'published' || x.slug === p.slug);
 const sanitizeRich = (h: string) => h.replace(/<(?!\/?(b|strong|i|em|a|br|p|ul|ol|li|mark)\b)[^>]*>/gi, '').replace(/\s(style|class)="[^"]*"/gi, '');
 /** is the block shown at this device (site CSS: "desktop" = ≥640px, "phone" = <640px) */
-export const visibleOn = (b: Block, d: Dev) => !b.common.hidden && (b.type === 'html' ? d !== 'phone' : b.common.show === 'all' || (b.common.show === 'phone' ? d === 'phone' : d !== 'phone'));
+export const visibleOn = (b: Block, d: Dev) => !b.common.hidden && (b.type === 'html' ? d !== 'phone' || !!b.phoneOn : b.common.show === 'all' || (b.common.show === 'phone' ? d === 'phone' : d !== 'phone'));
 
 /* ------------------------------------------------------------------ one device preview */
 function DeviceFrame({ dev, site, pal, active, height, onDoc, onFocus }: { dev: (typeof DEVS)[number]; site: Site; pal?: string[]; active: boolean; height: number; onDoc: (d: Dev, doc: Document, el: HTMLIFrameElement) => void; onFocus: (d: Dev) => void }) {

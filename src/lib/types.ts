@@ -54,8 +54,11 @@ export interface CompareBlock extends Base { before: string; after: string; befo
 export interface TimelineBlock extends Base { eyebrow: string; steps: { label: string; title: string; text: string; image: string }[]; direction: 'horizontal' | 'vertical'; markers: 'dots' | 'numbers' | 'icons'; highlight: number; stepImages: boolean; drawLine: boolean }
 export interface StatsBlock extends Base { eyebrow: string; items: { value: string; label: string }[]; style: 'cards' | 'glass' | 'plain' | 'divided'; columns: 2 | 3 | 4; countUp: boolean; color: 'white' | 'accent' }
 export interface EmbedBlock extends Base { url: string; height: number; lazy: boolean; poster: string; fullscreen: boolean }
-/** an uploaded .html file shown at a fixed page size (width × height px), scaled to the content width */
-export interface HtmlBlock extends Base { src: string; width: number; height: number }
+/** an uploaded .html file shown at a set page size, scaled to the content width.
+ *  width × height = the size on desktops; `tablet` / `phone` = the size on those devices
+ *  (no `tablet` = same as desktop; phones only show it when `phoneOn`). `responsive` = the page
+ *  adapts to its width, so in focus view visitors may drag the window narrower. */
+export interface HtmlBlock extends Base { src: string; width: number; height: number; tablet?: { w: number; h: number } | null; phone?: { w: number; h: number } | null; phoneOn?: boolean; responsive?: boolean }
 export interface SpacerBlock extends Base { size: 's' | 'm' | 'l' | 'xl'; divider: 'none' | 'line' | 'dots' | 'lines'; dividerWidth: 'short' | 'content' | 'full'; phoneSmaller: boolean }
 
 export interface ProjectDisplay {

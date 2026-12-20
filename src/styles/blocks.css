@@ -446,13 +446,16 @@ html.glass-live .pview .blk-stats.st-glass .blk-stat { background: transparent; 
 .hx__btn:hover:not(:disabled) { background: rgb(255 255 255 / 0.12); color: #fff; }
 .hx__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .hx__btn:disabled { opacity: 0.32; cursor: default; }
-.hx__stage { position: relative; overflow: hidden; aspect-ratio: var(--hw) / var(--hh); background: #fff; }
+.hx__stage { position: relative; overflow: hidden; aspect-ratio: var(--aw) / var(--ah); background: #fff; }
+/* the page size for this device (same breakpoints as html-embed.ts) */
+.hx { --aw: var(--hw); --ah: var(--hh); }
+@media (min-width: 640px) and (max-width: 1099px) { .hx { --aw: var(--tw, var(--hw)); --ah: var(--th, var(--hh)); } }
+@media (max-width: 639px) { .hx { --aw: var(--pw, var(--hw)); --ah: var(--ph, var(--hh)); } }
 .hx__frame {
   position: absolute; left: 0; top: 0; border: 0; display: block; background: #fff;
   transform: scale(var(--s, 0)); transform-origin: 0 0;
 }
 .hx__msg { position: absolute; inset: 0; display: grid; place-items: center; background: #1e1e1e; color: rgb(255 255 255 / 0.6); font: 500 14px var(--font-ui); }
-@media (max-width: 639px) { .blk--html { display: none !important; } }
 
 /* focus mode: the same window, lifted into the top layer over a blurred backdrop */
 .hx.is-focused .hx__layer,
@@ -506,3 +509,35 @@ html.hx-open, html.hx-open body { overflow: hidden; }
 .hx__sb.is-none { display: none; }
 .hx__sb-thumb { position: absolute; left: 0; top: 0; width: 100%; border-radius: 6px; background: rgb(255 255 255 / 0.2); mix-blend-mode: difference; }
 .hx__sb:hover .hx__sb-thumb { background: rgb(255 255 255 / 0.32); }
+
+/* Responsive embeds in focus view: grab either side edge to narrow the window (it stays centred)
+   and watch the page reflow. The page keeps its on-screen scale; only its layout width changes. */
+.hx.is-focused .hx__win { display: flex; flex-direction: column; }
+.hx.is-focused .hx__stage { flex: 1; aspect-ratio: auto; }
+.hx__grip, .hx__tip { display: none; }
+.hx--rs.is-focused .hx__grip {
+  position: absolute; z-index: 2; top: var(--wy); height: var(--wh); width: 28px;
+  display: grid; place-items: center; cursor: ew-resize; touch-action: none;
+}
+.hx__grip--l { left: calc(var(--wx) - 28px); }
+.hx__grip--r { left: calc(var(--wx) + var(--ww)); }
+.hx__grip i {
+  width: 6px; height: 56px; max-height: 40%; border-radius: 999px;
+  background: rgb(255 255 255 / 0.28); transition: background 0.2s, height 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.2s;
+}
+.hx__grip:hover i, .hx.is-sizing .hx__grip i { background: rgb(255 255 255 / 0.85); height: 84px; }
+.hx.is-sizing, .hx.is-sizing * { cursor: ew-resize !important; user-select: none; }
+.hx.is-sizing .hx__frame { pointer-events: none; }
+.hx--rs.is-focused .hx__tip {
+  position: absolute; z-index: 2; left: 0; right: 0; top: calc(var(--wy) + var(--wh) + 14px);
+  display: flex; justify-content: center; pointer-events: none;
+}
+.hx__tip-t {
+  padding: 7px 14px; border-radius: 999px; background: rgb(255 255 255 / 0.08); color: rgb(255 255 255 / 0.72);
+  font: 500 13px var(--font-ui); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap;
+  animation: hx-tip 0.5s 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.hx.is-sizing .hx__tip-t { color: #fff; background: rgb(255 255 255 / 0.14); }
+@keyframes hx-tip { from { opacity: 0; transform: translateY(6px); } }
+@media (hover: none) { .hx__grip--l { left: calc(var(--wx) - 22px); } .hx__grip { width: 22px !important; } .hx__grip--r { left: calc(var(--wx) + var(--ww)); } }
+@media (prefers-reduced-motion: reduce) { .hx__tip-t { animation: none; } }
