@@ -518,28 +518,6 @@
     },
     "blocks": [
       {
-        "id": "b7cvsbz4iz",
-        "common": {
-          "name": "",
-          "anchor": "",
-          "bg": "none",
-          "above": "m",
-          "below": "m",
-          "entrance": "fade",
-          "show": "all",
-          "hidden": false
-        },
-        "type": "gif",
-        "src": "/media/vid-20261205-063608-478-v0shg.mp4",
-        "poster": "",
-        "playback": "view",
-        "speed": 1,
-        "frame": "none",
-        "caption": "",
-        "aspect": "true",
-        "full": true
-      },
-      {
         "id": "b7tfkmu0qt",
         "common": {
           "name": "",
@@ -830,7 +808,7 @@
         "stack": true
       }
     ],
-    "updated": "2026-12-19T18:58:47.751Z",
+    "updated": "2026-12-20T17:21:36.185Z",
     "logo": "/media/cs2dle-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
@@ -941,9 +919,26 @@
         "lazy": true,
         "poster": "",
         "fullscreen": true
+      },
+      {
+        "id": "b4330l9y21",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "desktop",
+          "hidden": false
+        },
+        "type": "html",
+        "src": "/media/appy-prototype-hse3x.html",
+        "width": 1920,
+        "height": 1080
       }
     ],
-    "updated": "2026-12-20T13:05:47.190Z",
+    "updated": "2026-12-20T17:20:23.036Z",
     "logo": "/media/appy-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
