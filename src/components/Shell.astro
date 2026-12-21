@@ -85,9 +85,9 @@ const cardHover = pp.hover;
     <script is:inline>
       (function () {
         var h = location.hash, c = document.documentElement.classList;
-        if ((h === '#about' || h === '#projects' || h === '#lab') && location.pathname === '/') {
+        if ((h === '#about' || h === '#projects' || h === '#lab' || h === '#playground') && location.pathname === '/') {
           c.remove('intro');
-          c.add('view-open', 'view-' + h.slice(1), 'skip-intro', 'revealed', 'logo-landed');
+          c.add('view-open', 'view-' + (h === '#playground' ? 'lab' : h.slice(1)), 'skip-intro', 'revealed', 'logo-landed');
         }
       })();
     </script>
@@ -114,7 +114,7 @@ const cardHover = pp.hover;
       <header id="header" class="card header">
         <a href="/" class="header__logo" aria-label="Home" set:html={logo} />
         <nav class="header__nav" aria-label="Sections">
-          <a href="/#lab" class="header__link" data-view="lab">Lab</a>
+          <a href="/#playground" class="header__link" data-view="lab">Playground</a>
           <a href="/#projects" class="header__link" data-view="projects">Projects</a>
           <a href="/#about" class="header__link" data-view="about">About</a>
           <HeartFire />
@@ -124,11 +124,11 @@ const cardHover = pp.hover;
       <main id="bento-grid" class="grid">
         <div class="col col--left">
           <NavCard class="area-about" title={home.aboutTitle} href="/#about" image={home.aboutImage} position={home.aboutFocus} cms="home.about" icon="person" tone="about" />
-          <a href="/#lab" class="card lab-card area-lab tone-lab" data-glow data-tilt aria-label="Lab: experiments and explorations">
+          <a href="/#playground" class="card lab-card area-lab tone-lab" data-glow data-tilt aria-label="Playground: experiments and explorations">
             <span class="lab-card__view" aria-hidden="true" data-tilt-img>
               <span class="lab-card__drift"><span class="lab-world lab-card__world" data-bounds={JSON.stringify(labB)} set:html={renderLab(lab.items, { thumbs: true })} /></span>
             </span>
-            <span class="lab-card__footer"><PixelIcon name="flask" /><span class="lab-card__title">Lab</span></span>
+            <span class="lab-card__footer"><PixelIcon name="shapes" /><span class="lab-card__title">Playground</span></span>
           </a>
           <section id="playground" class="card playground area-dvd" aria-label="Logo playground: drag and throw the logos">
             <canvas class="playground__fx" aria-hidden="true"></canvas>
@@ -214,12 +214,12 @@ const cardHover = pp.hover;
 
     <!-- About me: expands out of the About card to fill the screen (scripts/about.ts) -->
     <script type="application/json" id="lab-data" set:html={JSON.stringify(lab).replace(/</g, '\\u003c')} />
-    <section id="lab" class="lab" aria-label="Lab" aria-hidden="true" inert data-bounds={JSON.stringify(labB)}>
+    <section id="lab" class="lab" aria-label="Playground" aria-hidden="true" inert data-bounds={JSON.stringify(labB)}>
       <div class="lab__viewport">
         <div class="lab-world lab__world" set:html={renderLab(lab.items)} />
       </div>
       <a href="/" class="lab__logo lab__chrome" aria-label="Home" set:html={logo} />
-      <button class="lab__close lab__chrome" type="button" aria-label="Close Lab"><Icon name="x" size={20} /></button>
+      <button class="lab__close lab__chrome" type="button" aria-label="Close Playground"><Icon name="x" size={20} /></button>
       <div class="lab__secbar lab__chrome">
         <button type="button" class="lab__secarrow" data-dir="-1" aria-label="Earlier sections"><Icon name="chevron-left" set="lucide" size={16} /></button>
         <div class="lab__secview">

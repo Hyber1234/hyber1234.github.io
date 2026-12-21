@@ -21,7 +21,7 @@ export function SignIn() {
     try {
       await signIn(token.trim(), repo.trim(), branch.trim() || 'main', remember);
       // came from the Lab's Edit button: go straight back to the board
-      if (new URLSearchParams(location.search).get('return') === 'lab') { location.assign('/?edit=lab#lab'); return; }
+      if (new URLSearchParams(location.search).get('return') === 'lab') { location.assign('/?edit=lab#playground'); return; }
     }
     catch (x) { setErr(errText(x)); }
     setBusy(false);
@@ -35,7 +35,7 @@ export function SignIn() {
           <div class="col" style={{ gap: '6px' }}>
             <h1>Welcome back</h1>
             <span class="muted">{new URLSearchParams(location.search).get('return') === 'lab'
-              ? 'Sign in again to edit the Lab — you’ll go straight back to the board.'
+              ? 'Sign in again to edit the Playground — you’ll go straight back to the board.'
               : <>Sign in with a GitHub access token to edit {repo.split('/')[1] ?? 'your site'}.</>}</span>
           </div>
           <Field label="GitHub access token" error={err}>

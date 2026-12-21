@@ -58,11 +58,11 @@ export function initRouter() {
     if (url.pathname !== '/' && url.pathname !== '/index.html') return null;
     if (url.hash === '#projects') return { kind: 'projects' };
     if (url.hash === '#about') return { kind: 'about' };
-    if (url.hash === '#lab' && lab) return { kind: 'lab' };
+    if ((url.hash === '#playground' || url.hash === '#lab') && lab) return { kind: 'lab' };
     return { kind: 'home' };
   };
   const urlOf = (v: View) =>
-    v.kind === 'project' ? `/projects/${v.slug}/` : v.kind === 'home' ? '/' : `/#${v.kind}`;
+    v.kind === 'project' ? `/projects/${v.slug}/` : v.kind === 'home' ? '/' : v.kind === 'lab' ? '/#playground' : `/#${v.kind}`;
   const same = (a: View, b: View) => a.kind === b.kind && (a.kind !== 'project' || a.slug === (b as { slug: string }).slug);
 
   let current: View = parse(new URL(location.href)) ?? { kind: 'home' };
