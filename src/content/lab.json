@@ -1,12 +1,12 @@
 {
-  "updated": "2026-12-21T10:09:17.437Z",
+  "updated": "2026-12-21T10:09:55.389Z",
   "items": [
     {
       "id": "xcno6yb",
       "kind": "rect",
       "x": -654,
-      "y": -22,
-      "w": 2094,
+      "y": -9,
+      "w": 2197,
       "h": 681,
       "fill": "#50ecff",
       "radius": 30,
@@ -105,9 +105,9 @@
       "kind": "text",
       "x": 2,
       "y": 400,
-      "w": 1366,
+      "w": 1412,
       "h": 124,
-      "text": "Welcome to the lab! Whatever doesn't make make the final portfolio or isn't worthy of a dedicated project ends up here, have a look around and have fun :)",
+      "text": "Welcome to the playground! Whatever doesn't make make the final portfolio or isn't worthy of a dedicated project ends up here, have a look around and have fun :)",
       "size": 40,
       "weight": 400,
       "font": "ui",
