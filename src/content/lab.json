@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-21T10:08:48.645Z",
+  "updated": "2026-12-21T10:09:17.437Z",
   "items": [
     {
       "id": "xcno6yb",
@@ -91,10 +91,10 @@
       "kind": "text",
       "x": -5,
       "y": 135,
-      "w": 1361,
+      "w": 1358,
       "h": 233,
       "text": "Playground",
-      "size": 202.8,
+      "size": 202.4,
       "weight": 600,
       "font": "display",
       "color": "#bdf7ff",
@@ -104,7 +104,7 @@
       "id": "t9m8voj",
       "kind": "text",
       "x": 2,
-      "y": 393,
+      "y": 400,
       "w": 1366,
       "h": 124,
       "text": "Welcome to the lab! Whatever doesn't make make the final portfolio or isn't worthy of a dedicated project ends up here, have a look around and have fun :)",
@@ -114,6 +114,14 @@
       "color": "#a3f4ff",
       "align": "left",
       "leading": 155
+    },
+    {
+      "id": "ifv7zzv",
+      "kind": "scale",
+      "x": 1543,
+      "y": 566,
+      "w": 240,
+      "h": 160
     }
   ]
 }
