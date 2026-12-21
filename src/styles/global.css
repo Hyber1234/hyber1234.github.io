@@ -1133,10 +1133,11 @@ html.view-open.skip-intro .grid { transition: none; }
   animation-delay: calc(0.3s + var(--n, 0) * 0.09s + var(--wi) * var(--stagger, 22ms));
 }
 .wave.is-settled .split-inner, .about.is-settled .split-inner, .about.is-animating:not(.is-open) .split-inner { transform: none; animation: none; }
-/* governor, CPU rung 2: remaining letter-by-letter text rises word by word instead */
-html.perf-wave-lite .wave:not(.wave-words) .split-char { transform: none !important; animation: none !important; }
-html.perf-wave-lite .wave:not(.wave-words):not(.is-waved):not(.is-settled) .split-word { opacity: 0; transform: translateY(0.6em); }
-html.perf-wave-lite .wave.is-waved:not(.wave-words) .split-word {
+/* governor, CPU rung 2: remaining letter-by-letter text rises word by word instead.
+   Never the project card titles: their letters roll on hover at every quality level */
+html.perf-wave-lite .wave:not(.wave-words, .pcard__title) .split-char { transform: none !important; animation: none !important; }
+html.perf-wave-lite .wave:not(.wave-words, .pcard__title):not(.is-waved):not(.is-settled) .split-word { opacity: 0; transform: translateY(0.6em); }
+html.perf-wave-lite .wave.is-waved:not(.wave-words, .pcard__title) .split-word {
   animation: word-rise 0.6s cubic-bezier(0.2, 0.85, 0.25, 1) both;
   animation-delay: calc(var(--wd, 0s) + var(--w, 0) * 18ms);
 }

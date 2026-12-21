@@ -39,6 +39,9 @@ export function runIntro(onContent: () => void) {
   // opened straight into a view (project page, /#about, /#projects): no intro at all
   if (!overlay || !video || reduceMotion || root.classList.contains('skip-intro')) {
     overlay?.remove();
+    // the home text still needs its letters: the hover roll and the hero scatter move them
+    // one by one once the visitor goes to the home page from here
+    if (!reduceMotion) document.querySelectorAll<HTMLElement>(SPLIT).forEach((el) => splitLetters(el));
     root.classList.remove('intro');
     root.classList.add('revealed', 'logo-landed');
     onContent();
