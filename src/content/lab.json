@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-19T20:08:14.731Z",
+  "updated": "2026-12-21T10:08:48.645Z",
   "items": [
     {
       "id": "xcno6yb",
@@ -91,10 +91,10 @@
       "kind": "text",
       "x": -5,
       "y": 135,
-      "w": 1145,
-      "h": 264,
-      "text": "The Lab",
-      "size": 230,
+      "w": 1361,
+      "h": 233,
+      "text": "Playground",
+      "size": 202.8,
       "weight": 600,
       "font": "display",
       "color": "#bdf7ff",
