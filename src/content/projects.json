@@ -523,11 +523,11 @@
       "next": "auto",
       "nextStyle": "image",
       "bg": [
-        "#110a05",
-        "#4a2308",
-        "#f97316",
-        "#f3a168",
-        "#f5ddcc"
+        "#120c05",
+        "#4b2d06",
+        "#ff9d20",
+        "#f7b664",
+        "#f6e3cb"
       ]
     },
     "seo": {
@@ -830,7 +830,7 @@
         "stack": true
       }
     ],
-    "updated": "2026-12-20T17:21:36.185Z",
+    "updated": "2026-12-21T20:49:35.249Z",
     "logo": "/media/cs2dle-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
