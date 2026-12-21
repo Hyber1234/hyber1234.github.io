@@ -132,7 +132,7 @@
         "url": "/media/gangexposed-showcase-1920x1080-y217g.mp4",
         "poster": "",
         "aspect": "16:9",
-        "autoplay": false,
+        "autoplay": true,
         "loop": false,
         "controls": true
       },
@@ -183,7 +183,7 @@
         "size": "body"
       }
     ],
-    "updated": "2026-12-20T19:12:19.393Z",
+    "updated": "2026-12-21T08:32:53.696Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
