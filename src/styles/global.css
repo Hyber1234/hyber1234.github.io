@@ -543,9 +543,9 @@ html.revealed .hero .split-word { overflow: visible; clip-path: none; }
 .email__copy.is-copied .email__icon--copy { opacity: 0; transform: scale(0.6); }
 .email__copy.is-copied .email__icon--done { opacity: 1; transform: none; }
 
-/* mini-game on phones / touch screens: no score, no sound, so no mute button */
+/* mini-game on phones / touch screens: no title, no score, no sound, so no mute button */
 @media (max-width: 639px), (pointer: coarse) {
-  .playground__score, .playground__mute, .playground__plus { display: none !important; }
+  .playground__title, .playground__score, .playground__mute, .playground__plus { display: none !important; }
   .playground__full { display: none !important; } /* survival mode is desktop only */
 }
 
