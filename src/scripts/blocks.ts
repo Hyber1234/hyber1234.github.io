@@ -5,7 +5,6 @@
  * re-rendered later (draft preview, the CMS builder canvas).
  */
 import { isLite } from './perf';
-import { holdForLite } from './project-media';
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 import { fitLines } from './fit-line';
 import { initHtmlEmbeds } from './html-embed';
@@ -148,7 +147,7 @@ function onView(el: Element) {
   const h = el as HTMLElement;
   if (h.matches('[data-count]')) countUp(h);
   if (h.matches('img[data-playback="view"]')) h.setAttribute('src', h.dataset.anim!);
-  if (h.matches('video[data-playback="view"]')) { if (isLite()) holdForLite(h as HTMLVideoElement); else (h as HTMLVideoElement).play().catch(() => {}); }
+  if (h.matches('video[data-playback="view"]')) (h as HTMLVideoElement).play().catch(() => {});
   if (h.matches('.blk')) h.classList.add('is-in');
 }
 
@@ -213,7 +212,6 @@ export function initBlocks(root: ParentNode = document) {
     // every image on a project page opens in the focused viewer; arrows step through the page
     // carousel images ignore the pointer (for dragging), so a click on their slide counts too
     const z = t.closest<HTMLElement>('[data-zoomable]') ?? t.closest('.blk-car__slide')?.querySelector<HTMLElement>('[data-zoomable]') ?? null;
-    if (z instanceof HTMLVideoElement && z.dataset.liteControls !== undefined) return; // its own player controls are showing
     if (z && !t.closest('.cms-canvas, .cms-editing')) {
       const car = z.closest<HTMLElement>('.blk-car');
       if (car && performance.now() - Number(car.dataset.dragEnd || 0) < 350) return; // that was a drag

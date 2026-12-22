@@ -26,7 +26,7 @@
  * and is re-verified by the same probing. Override: ?quality=high|low|off|lite.
  *
  * LITE MODE is the emergency step below both ladders. It switches off what the ladders only
- * thin out: the live background and glass blur, drifting and autoplaying things, hover effects,
+ * thin out: the live background and glass blur, drifting things, hover effects,
  * entrances, the drawn cursor. Content always stays (styles/lite.css). Two ways in:
  *  1. While the site loads (bootCheck): on EVERY visit the graphics card draws a few real full
  *     quality frames, the processor runs a tiny fixed job and the frame rate behind the intro is
