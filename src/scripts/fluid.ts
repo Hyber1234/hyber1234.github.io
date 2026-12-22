@@ -587,10 +587,12 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   const SURF_MS = 26; // → every 2nd frame at 60 Hz, every 4th at 120 / 144 Hz
   // the fullscreen playground board covers everything here
   const covered = () => { const c = document.documentElement.classList; return c.contains('survival-open') || (c.contains('view-lab') && performance.now() > stylesLiveUntil); };
+  // someone is using an HTML embed: the drift waits, so the embedded page gets the GPU (glass still follows)
+  const yielding = () => document.documentElement.classList.contains('hx-live');
   const frame = (now: number) => {
     if (fxOff('fluid') || covered()) { last = now; raf = requestAnimationFrame(frame); return; }
     // (a colour change between projects blends at the full rate)
-    if (palT0 < 0 && now - last < SURF_MS && now >= last) {
+    if (palT0 < 0 && ((now - last < SURF_MS && now >= last) || yielding())) {
       if (performance.now() < stylesLiveUntil) { const t0 = performance.now(); render(true); reportCpu('fluid', performance.now() - t0); }
       raf = frozen ? 0 : requestAnimationFrame(frame);
       return;

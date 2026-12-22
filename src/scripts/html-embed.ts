@@ -13,6 +13,11 @@
  * responsive (`.hx--rs`) can also be narrowed in focus view: grab a side edge and the window
  * shrinks around its centre while the page re-lays-out at the new width, at the same scale.
  *
+ * On the site nothing of the page is loaded until the visitor uses it (the cover, or Focus): until
+ * then the stage holds a picture of it (scripts/posters.mjs). While it's in use the site's own
+ * background waits; when the visitor is done the page is held still, and it is removed again when
+ * the project is closed. The CMS previews load it straight away.
+ *
  * Used by the site (initBlocks) and by the CMS builder previews (each preview is its own
  * document, so everything here works on the element's ownerDocument / defaultView).
  */
@@ -50,6 +55,10 @@ interface Hx {
   focused: boolean;
   /** the page takes the pointer (wheel, clicks); otherwise it's a picture the page scrolls past */
   live: boolean;
+  /** chosen by the visitor, still loading; goes live when it has drawn */
+  waking: boolean;
+  /** the page has been asked for */
+  asked: boolean;
   /** pending return to sleep after the pointer left the window */
   sleepT: number;
   /** on (or near) the screen */
@@ -58,6 +67,8 @@ interface Hx {
 }
 const reduce = (win: Window) => win.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const all = new WeakMap<HTMLElement, Hx>();
+/** CMS previews (or the site shown inside another page): the embed loads by itself, as a preview should */
+const isCms = (win: Window) => /^\/admin/.test(win.location.pathname) || win !== win.top;
 
 /** wire every .hx inside root (safe to call again: each one is set up once) */
 export function initHtmlEmbeds(root: ParentNode = document) {
@@ -75,7 +86,7 @@ function setup(el: HTMLElement) {
   const hx: Hx = {
     el, win: el.querySelector<HTMLElement>('.hx__win')!, stage: el.querySelector<HTMLElement>('.hx__stage')!, frame: null,
     w: d.w, h: d.h, lw: d.w, sizes: { d, t: { w: n('tw', d.w), h: n('th', d.h) }, p: { w: n('pw', 390), h: n('ph', 844) } }, rs: el.hasAttribute('data-rs'), fs: 1,
-    pos: 0, max: 0, pending: null, focused: false, live: false, sleepT: 0, seen: true, blobUrl: '',
+    pos: 0, max: 0, pending: null, focused: false, live: false, waking: false, asked: false, sleepT: 0, seen: true, blobUrl: '',
   };
   all.set(el, hx);
   // the page size follows the device (re-laid-out in place when the window crosses a breakpoint)
@@ -92,12 +103,12 @@ function setup(el: HTMLElement) {
   pickSize();
   if (hx.rs) grips(hx);
   // contentRect is the layout width (fractional, and not affected by the CMS canvas zoom)
-  // the page loads the first time the window has a size (never while hidden, e.g. on phones)
+  // in the CMS the page loads the first time the window has a size; on the site, when it's used
   let loaded = false;
   const ro = new win.ResizeObserver((es) => {
     const w = es[0]?.contentRect.width ?? 0;
     fit(hx, w);
-    if (w > 0 && !loaded) { loaded = true; load(hx); }
+    if (w > 0 && !loaded && isCms(win)) { loaded = true; load(hx); }
   });
   ro.observe(hx.stage);
   hx.win.addEventListener('click', (e) => {
@@ -115,7 +126,8 @@ function setup(el: HTMLElement) {
      project never gets caught by it. It stays live while the pointer is over the window and
      goes back to sleep once the pointer leaves it (or, on touch, a tap lands elsewhere). */
   const cover = hx.stage.querySelector<HTMLElement>('.hx__cover');
-  cover?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setLive(hx, true); });
+  cover?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); start(hx); });
+  if (!isCms(win)) onSite(hx, cover);
   const outside = (x: number, y: number) => { const r = hx.win.getBoundingClientRect(); return x < r.left || x > r.right || y < r.top || y > r.bottom; };
   // moves inside the page never reach this document, so a move seen here outside the window means
   // it left: the page goes back to sleep SLEEP_MS later, unless the pointer comes back first
@@ -124,7 +136,7 @@ function setup(el: HTMLElement) {
     if (outside(e.clientX, e.clientY)) sleepSoon(hx); else wake(hx);
   }, { passive: true });
   // a tap / click somewhere else on the page is a clear "done": sleep at once
-  doc.addEventListener('pointerdown', (e) => { if (hx.live && !hx.focused && outside(e.clientX, e.clientY)) setLive(hx, false); }, { passive: true });
+  doc.addEventListener('pointerdown', (e) => { if ((hx.live || hx.waking) && !hx.focused && outside(e.clientX, e.clientY)) setLive(hx, false); }, { passive: true });
   doc.documentElement.addEventListener('pointerleave', () => { if (hx.live && !hx.focused) sleepSoon(hx); });
   buttons(hx);
 }
@@ -140,7 +152,74 @@ function wake(hx: Hx) {
 function setLive(hx: Hx, on: boolean) {
   wake(hx);
   hx.live = on;
+  hx.waking = false;
   hx.el.classList.toggle('is-live', on);
+  applyRest(hx);
+  yieldSite(hx);
+}
+
+/* ---------------------------------------------------------------- loading on demand (site only) */
+/** the visitor wants to use it: load the page if it isn't there yet, then hand it the pointer */
+function start(hx: Hx) {
+  if (hx.el.classList.contains('is-ready')) { setLive(hx, true); return; }
+  hx.waking = true;
+  yieldSite(hx);
+  if (!hx.stage.dataset.src) return;
+  hx.el.classList.add('is-loading');
+  load(hx);
+}
+/** the page has loaded: once it has really drawn, swap it in for its picture */
+function reveal(hx: Hx, f: HTMLIFrameElement) {
+  const win = hx.el.ownerDocument.defaultView!;
+  let done = false;
+  const show = () => {
+    if (done || hx.frame !== f) return;
+    done = true;
+    hx.el.classList.remove('is-loading');
+    hx.el.classList.add('is-ready');
+    if (hx.waking || hx.focused) setLive(hx, true); else applyRest(hx);
+  };
+  if (isCms(win)) { show(); return; }
+  win.setTimeout(show, 900); // whatever happens, don't keep them waiting
+  let fonts: Promise<unknown> = Promise.resolve();
+  try { fonts = f.contentDocument!.fonts.ready; } catch { /* another origin */ }
+  fonts.then(() => win.requestAnimationFrame(() => win.requestAnimationFrame(show)), show);
+}
+/** the project was closed: let go of the page (its memory, timers, sounds) and show the picture again */
+function unload(hx: Hx) {
+  if (!hx.frame) return;
+  setLive(hx, false);
+  hx.frame.remove();
+  hx.frame = null;
+  hx.asked = false;
+  hx.stage.querySelector('.hx__sb')?.remove();
+  hx.el.classList.remove('is-ready', 'is-loading');
+  hx.pos = hx.max = 0;
+  hx.pending = null;
+  buttons(hx);
+}
+const gone = (hx: Hx) => { const view = hx.el.closest('.pview'); return !hx.el.isConnected || (!!view && !view.classList.contains('is-active')) || !!hx.el.closest('[hidden]'); };
+function onSite(hx: Hx, cover: HTMLElement | null) {
+  const win = hx.el.ownerDocument.defaultView!;
+  // resting on the cover is a good sign it will be clicked: fetch the file ahead of time
+  let t = 0, got = false;
+  const ahead = () => {
+    const c = (win.navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (got || hx.frame || c?.saveData || !hx.stage.dataset.src) return;
+    got = true;
+    win.fetch(hx.stage.dataset.src, { priority: 'low' } as RequestInit).then((r) => r.blob()).catch(() => { got = false; });
+  };
+  cover?.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') t = win.setTimeout(ahead, 150); });
+  cover?.addEventListener('pointerleave', () => clearTimeout(t));
+  win.addEventListener('viewchange', () => { for (const ms of [400, 1500]) win.setTimeout(() => { if (gone(hx)) unload(hx); }, ms); });
+}
+/** while an embed is in use the site's animated background waits (fluid.ts) */
+const using = new Set<Hx>();
+function yieldSite(hx: Hx) {
+  const doc = hx.el.ownerDocument;
+  if (isCms(doc.defaultView!)) return;
+  if (hx.live || hx.waking || hx.focused) using.add(hx); else using.delete(hx);
+  if (doc.documentElement.classList.contains('hx-live') !== using.size > 0) doc.documentElement.classList.toggle('hx-live', using.size > 0);
 }
 
 /* ---------------------------------------------------------------- inside the page
@@ -153,6 +232,7 @@ html { scrollbar-width: none; }
 html::-webkit-scrollbar { display: none; }
 body * { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.2) transparent; }
 html.hx-nocursor, html.hx-nocursor * { cursor: none !important; }
+html.hx-rest *, html.hx-rest *::before, html.hx-rest *::after { animation-play-state: paused !important; }
 `;
 const LINKY = 'a[href], button:not(:disabled), summary, select, label[for], input:is([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"], [onclick]';
 function dressInner(hx: Hx, f: HTMLIFrameElement) {
@@ -246,7 +326,8 @@ function sizeFrame(hx: Hx) {
 
 async function load(hx: Hx) {
   const url = hx.stage.dataset.src;
-  if (!url) return;
+  if (!url || hx.asked) return;
+  hx.asked = true;
   const doc = hx.el.ownerDocument;
   let src = url;
   // in the CMS, files already in the repo resolve to raw.githubusercontent, which serves HTML as
@@ -260,7 +341,7 @@ async function load(hx: Hx) {
   const f = doc.createElement('iframe');
   f.className = 'hx__frame';
   f.title = hx.el.dataset.title || 'Embedded page';
-  f.setAttribute('loading', 'lazy');
+  if (isCms(doc.defaultView!)) f.setAttribute('loading', 'lazy');
   f.setAttribute('allow', 'fullscreen; autoplay; clipboard-write');
   f.style.width = `${hx.lw}px`;
   f.style.height = `${hx.h}px`;
@@ -274,22 +355,24 @@ async function load(hx: Hx) {
     restable(hx, f);
     watchInner(hx, f);
     dressInner(hx, f);
+    applyRest(hx);
     buttons(hx);
+    if (!hx.el.classList.contains('is-ready')) reveal(hx, f);
   });
   f.src = src;
   hx.frame = f;
-  hx.stage.insertBefore(f, hx.stage.firstChild);
+  hx.stage.insertBefore(f, hx.stage.querySelector('.hx__cover'));
 }
 
-/* An embedded page keeps its animation loops running even when it is scrolled away or its project is
-   closed (browsers only pause frames from other sites), and a prototype can cost several ms per
-   frame. Its requestAnimationFrame callbacks are held while it can't be seen and handed back,
-   in order, the moment it can — for the page it's the same as its tab being in the background. */
+/* An embedded page keeps its animations running even when it is scrolled away or nobody is using it
+   (browsers only pause frames from other sites), and a prototype can cost several ms per frame.
+   Unless it's in use and on screen, its requestAnimationFrame callbacks are held (and handed back,
+   in order, afterwards) and its CSS animations are paused: it stands still, like its picture. */
 type Rest = { off: boolean; held: Map<number, FrameRequestCallback>; flush: () => void };
 const rests = new WeakMap<Window, Rest>();
 function restable(hx: Hx, f: HTMLIFrameElement) {
   const top = hx.el.ownerDocument.defaultView!;
-  if (/^\/admin/.test(top.location.pathname) || top !== top.top || !('IntersectionObserver' in top)) return; // the CMS previews stay as they are
+  if (isCms(top) || !('IntersectionObserver' in top)) return; // the CMS previews stay as they are
   try {
     const w = f.contentWindow as (Window & typeof globalThis) | null;
     if (!w || rests.has(w) || !w.document?.documentElement) return;
@@ -307,13 +390,14 @@ function restable(hx: Hx, f: HTMLIFrameElement) {
   } catch { /* another origin: the browser already pauses it */ }
 }
 const watched = new WeakSet<HTMLElement>();
-function applyRest(hx: Hx, seen: boolean) {
+function applyRest(hx: Hx, seen = hx.seen) {
   const w = hx.frame?.contentWindow, r = w && rests.get(w);
   if (!r) return;
-  const view = hx.el.closest('.pview');
-  const on = hx.focused || (seen && (!view || view.classList.contains('is-active')) && !hx.el.ownerDocument.documentElement.classList.contains('survival-open'));
+  // (a page that is still drawing itself for the first time always runs)
+  const on = hx.focused || !hx.el.classList.contains('is-ready') || (hx.live && seen && !gone(hx) && !hx.el.ownerDocument.documentElement.classList.contains('survival-open'));
   if (r.off === !on) return;
   r.off = !on;
+  w!.document?.documentElement?.classList.toggle('hx-rest', !on);
   if (on) r.flush();
 }
 function watchRest(hx: Hx) {
@@ -461,8 +545,8 @@ function focus(hx: Hx) {
   layer.setAttribute('popover', 'manual');
   try { layer.showPopover(); } catch { layer.removeAttribute('popover'); }
   hx.el.classList.add('is-focused');
-  applyRest(hx, true);
-  setLive(hx, true);
+  if (hx.el.classList.contains('is-ready')) setLive(hx, true); else start(hx);
+  quietVideos(hx);
   // the top layer paints above every z-index: the site's cursor joins it, above the window
   const cur = doc.querySelector<HTMLElement>('.cursor');
   if (cur && layer.matches(':popover-open')) { cur.setAttribute('popover', 'manual'); try { cur.showPopover(); } catch { cur.removeAttribute('popover'); } }
@@ -479,20 +563,27 @@ function focus(hx: Hx) {
   }
   const btn = hx.win.querySelector<HTMLElement>('.hx__btn[data-act="focus"]');
   if (btn) { btn.innerHTML = hxIcon('close'); btn.title = 'Close'; btn.setAttribute('aria-label', 'Close'); }
-  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); unfocus(hx); } };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); unfocus(hx); } }; // (not the router's too: that would leave the project)
   const onResize = () => place(hx);
   const onDown = (e: PointerEvent) => { if (e.target === shade) unfocus(hx); };
   const onWheel = (e: WheelEvent) => { if (!hx.win.contains(e.target as Node)) e.preventDefault(); };
-  doc.addEventListener('keydown', onKey);
+  win.addEventListener('keydown', onKey, true);
   win.addEventListener('resize', onResize);
   layer.addEventListener('pointerdown', onDown);
   layer.addEventListener('wheel', onWheel, { passive: false });
   (hx as Hx & { off?: () => void }).off = () => {
-    doc.removeEventListener('keydown', onKey);
+    win.removeEventListener('keydown', onKey, true);
     win.removeEventListener('resize', onResize);
     layer.removeEventListener('pointerdown', onDown);
     layer.removeEventListener('wheel', onWheel);
   };
+}
+
+/** videos of the project that are playing behind the focused window wait until it's closed */
+let quieted: HTMLVideoElement[] = [];
+function quietVideos(hx: Hx) {
+  quieted = Array.from(hx.el.closest('.pp')?.querySelectorAll('video') ?? []).filter((v) => !v.paused);
+  quieted.forEach((v) => v.pause());
 }
 
 function unfocus(hx: Hx, instant = false) {
@@ -520,6 +611,8 @@ function unfocus(hx: Hx, instant = false) {
     if (cur) { try { cur.hidePopover(); } catch { /* closed */ } cur.removeAttribute('popover'); }
     setLive(hx, false);
     fit(hx);
+    if (!instant && !gone(hx)) quieted.forEach((v) => v.play().catch(() => {}));
+    quieted = [];
   };
   if (instant || reduce(win)) { done(); return; }
   // shrink back into the block's slot (measured where the window will land)

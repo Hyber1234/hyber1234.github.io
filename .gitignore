@@ -34,3 +34,7 @@ src/lib/variants.json
 # generated font files (scripts/fonts.mjs)
 public/fonts/
 src/lib/fonts.json
+
+# generated pictures of the HTML embeds (scripts/posters.mjs)
+public/media/_p/
+src/lib/posters.json

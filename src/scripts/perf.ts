@@ -94,6 +94,7 @@ function applyClasses() {
   const cl = document.documentElement.classList;
   cl.toggle('perf-wave-lite', knobs.waveLite);
   cl.toggle('perf-frozen', knobs.frozen);
+  cl.toggle('perf-lite', knobs.gpu >= 2); // weak GPU: no full-screen blur behind a focused embed
 }
 function set(g: number, c: number) {
   g = Math.max(0, Math.min(GPU_MAX, g));

@@ -134,6 +134,19 @@ export const htmlSizes = (b: { width: number; height: number; tablet?: { w: numb
   const p = b.phone ? htmlSize({ width: b.phone.w, height: b.phone.h }) : { w: 390, h: 844 };
   return { d, t, p };
 };
+/* what an embed shows until it's used: a picture of its page at each device's size, made at build
+   time (scripts/posters.mjs). None yet (a new upload in the CMS): a plain dark window. */
+const POSTERS: Record<string, { base: string; ws: number[] }> = (Object.values(import.meta.glob('./posters.json', { eager: true, import: 'default' }))[0] as Record<string, { base: string; ws: number[] }> | undefined) ?? {};
+function hxPoster(src: string, s: ReturnType<typeof htmlSizes>, phone: boolean) {
+  const at = (z: { w: number; h: number }) => {
+    const p = POSTERS[`${src}|${z.w}x${z.h}`];
+    return p && { set: p.ws.map((w) => `/media/_p/${esc(p.base)}-${w}.webp ${w}w`).join(', '), one: `/media/_p/${esc(p.base)}-${p.ws[Math.min(2, p.ws.length - 1)]}.webp` };
+  };
+  const d = at(s.d), t = at(s.t), p = phone ? at(s.p) : undefined;
+  if (!d) return '';
+  const sizes = '(min-width: 1520px) 1440px, 95vw';
+  return `<picture>${p ? `<source media="(max-width: 639px)" srcset="${p.set}" sizes="95vw">` : ''}${t && t.one !== d.one ? `<source media="(max-width: 1099px)" srcset="${t.set}" sizes="95vw">` : ''}<img class="hx__poster" src="${d.one}" srcset="${d.set}" sizes="${sizes}" alt="" loading="lazy" decoding="async" draggable="false"></picture>`;
+}
 const HX_PATHS: Record<string, string> = {
   back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
   fwd: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
@@ -285,7 +298,7 @@ export function renderBlock(b: Block): string {
       const { d, t, p } = htmlSizes(b);
       const rs = !!b.responsive;
       const btn = (act: string, label: string, ic: string) => `<button type="button" class="hx__btn" data-act="${act}" title="${label}" aria-label="${label}">${HX_ICON(ic)}</button>`;
-      const stage = b.src ? `<div class="hx__stage" data-src="${esc(R(b.src))}"><button type="button" class="hx__cover" aria-label="Interact with the embedded page"><span class="hx__cta">${HX_ICON('hand')}<span class="hx__cta-t">Click to interact</span></span></button></div>` : '<div class="hx__stage"><span class="hx__msg">Upload an HTML file</span></div>';
+      const stage = b.src ? `<div class="hx__stage" data-src="${esc(R(b.src))}">${hxPoster(b.src, { d, t, p }, !!b.phoneOn)}<button type="button" class="hx__cover" aria-label="Interact with the embedded page"><span class="hx__cta">${HX_ICON('hand')}<span class="hx__cta-t">Click to interact</span></span></button></div>` : '<div class="hx__stage"><span class="hx__msg">Upload an HTML file</span></div>';
       const grips = rs ? `<span class="hx__grip hx__grip--l" data-side="-1" title="Drag to resize · double-click to reset"><i></i></span><span class="hx__grip hx__grip--r" data-side="1" title="Drag to resize · double-click to reset"><i></i></span><span class="hx__tip" aria-live="polite"><span class="hx__tip-t">Try scaling it down to see the responsiveness</span></span>` : '';
       return `${open()}<div class="hx${rs ? ' hx--rs' : ''}" data-w="${d.w}" data-h="${d.h}" data-tw="${t.w}" data-th="${t.h}" data-pw="${p.w}" data-ph="${p.h}"${rs ? ' data-rs' : ''} style="--hw:${d.w};--hh:${d.h};--tw:${t.w};--th:${t.h};--pw:${p.w};--ph:${p.h}"><div class="hx__layer"><div class="hx__shade"></div>${grips}<div class="hx__win"><div class="hx__bar"><span class="hx__nav">${btn('back', 'Back', 'back')}${btn('fwd', 'Forward', 'fwd')}${btn('reload', 'Refresh', 'reload')}</span>${btn('focus', 'Focus', 'focus')}</div>${stage}</div></div></div></section>`;
     }
