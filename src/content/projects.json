@@ -241,10 +241,9 @@
     },
     "blocks": [
       {
-        "id": "b2rvnl",
-        "type": "gallery",
+        "id": "bypl40f2zp",
         "common": {
-          "name": "Gallery",
+          "name": "",
           "anchor": "",
           "bg": "none",
           "above": "m",
@@ -253,41 +252,45 @@
           "show": "all",
           "hidden": false
         },
-        "images": [
-          {
-            "src": "https://images.unsplash.com/photo-1626065832013-0ccb7cd21e7b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
-            "alt": "",
-            "caption": ""
-          },
-          {
-            "src": "https://images.unsplash.com/photo-1625708974337-fb8fe9af5711?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
-            "alt": "",
-            "caption": ""
-          },
-          {
-            "src": "https://images.unsplash.com/photo-1776775108408-8180a9f2a6d0?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=900",
-            "alt": "",
-            "caption": ""
-          },
-          {
-            "src": "https://images.unsplash.com/photo-1761746395536-00d334eba480?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&q=80&w=1600",
-            "alt": "",
-            "caption": ""
-          }
-        ],
-        "layout": "justified",
-        "columns": 3,
-        "phoneColumns": 2,
-        "gap": "normal",
-        "lightbox": true,
-        "rowHeight": "m"
+        "type": "video",
+        "source": "upload",
+        "url": "/media/fulfilled-walkthrough-sp3rn.mp4",
+        "poster": "",
+        "aspect": "16:9",
+        "autoplay": true,
+        "loop": true,
+        "controls": true
+      },
+      {
+        "id": "byom2mo5rs",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "desktop",
+          "hidden": false
+        },
+        "type": "html",
+        "src": "/media/fulfilled-landing-page-9lync.html",
+        "width": 1440,
+        "height": 900,
+        "tablet": null,
+        "phone": {
+          "w": 390,
+          "h": 750
+        },
+        "phoneOn": true,
+        "responsive": true
       }
     ],
-    "updated": "2026-12-22T13:23:05.632Z",
+    "updated": "2026-12-22T17:13:14.812Z",
     "logo": "/media/fulfilled-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
-    "hoverVideo": "/media/fulfilled-preview.mp4"
+    "hoverVideo": "/media/fulfilled-walkthrough-c1w3t.mp4"
   },
   {
     "slug": "hypetally",
