@@ -25,7 +25,6 @@ export interface LabApi {
   refresh(items: LabItem[]): void; editing: boolean;
 }
 
-import { isLite, onKnobs } from './perf';
 export function createLab(onClose: () => void): (ViewController & { api: LabApi }) | null {
   const panel = document.querySelector<HTMLElement>('.lab');
   const card = document.querySelector<HTMLElement>('.lab-card');
@@ -299,8 +298,6 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
     if (!el) return;
     if (el.classList.contains('lab-video')) {
       const v = el.querySelector('video');
-      // lite mode: videos wait for a click, and a second one stops them
-      if (v && isLite()) { if (v.paused) { v.muted = false; v.play().catch(() => {}); } else v.pause(); return; }
       if (v) { v.muted = !v.muted; v.play().catch(() => {}); }
       return;
     }
@@ -404,8 +401,8 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
   /** the board's videos get their files when the board is about to open (see project-media.ts) */
   const wakeBoard = () => world.querySelectorAll<HTMLVideoElement>('video[data-hold-src]').forEach((v) => { v.src = v.dataset.holdSrc!; delete v.dataset.holdSrc; });
   for (const type of ['pointerenter', 'pointerdown', 'focus'] as const) card?.addEventListener(type, wakeBoard, { once: true, passive: true });
-  const playVideos = (on: boolean) => world.querySelectorAll('video').forEach((v) => (on && !isLite() ? v.play().catch(() => {}) : v.pause()));
-  onKnobs(() => { if (open) playVideos(true); });
+  // (in lite mode too: moving pieces are what the board is there to show)
+  const playVideos = (on: boolean) => world.querySelectorAll('video').forEach((v) => (on ? v.play().catch(() => {}) : v.pause()));
   let anims: Animation[] = [];
   const settle = () => { anims.forEach((a) => a.cancel()); anims = []; };
   /** the tile closest to the card's centre: the board flies out of / back into that one */
