@@ -43,7 +43,7 @@ Astro (static), TypeScript, plain CSS (`src/styles/global.css`), matter-js (logo
 - `scripts/perf.ts` — adaptive governor (see Performance). `scripts/perf-overlay.ts` (`?perf`), `scripts/fx.ts` (`window.__fx`).
 - `scripts/text.ts` — global wave text entrance (letters; long paragraphs word-mode).
 - `scripts/proximity.ts` — cursor border shine (`.shine` leaf element per card), full-outline glow on link cards (`.nav-card`, `.pcard`), 3D image tilt (`[data-tilt]`/`[data-tilt-img]`), letter roll on hover (home card titles + project card titles).
-- `scripts/cursor.ts` — custom cursor: white 20px dot (30px over links), soft drop shadow, stretches along its direction when moving fast (mouse/trackpad only; `html.has-cursor` hides system cursor).
+- `scripts/cursor.ts` — custom cursor: white 20px dot (30px over links), soft drop shadow, stretches along its direction when moving fast (mouse/trackpad only; `html.has-cursor` hides system cursor; `html.native-fs` brings it back while a video/embed is fullscreen).
 - `scripts/hero.ts` (headline fit + letter scatter), `heart.ts` (shader heart on fire), `intro.ts` (load sequence; outline draw now fades out), `playground.ts`, `carousel.ts`, `audio.ts`, `overscroll.ts` (listeners on `.page`), `logo-hover.ts`.
 - `public/` — `intro.mp4`, `about.webp`, `favicon.svg`, `diagonal-stripes.glsl`, `grain-gradient.glsl` (WebGL1 fallback copy), `resume.pdf` (placeholder).
 

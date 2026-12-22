@@ -1174,7 +1174,8 @@ html.revealed .pcard.is-rolled .pcard__title .split-char { transform: translateY
 .pcard .split-word { clip-path: inset(-0.12em -0.4em 0 -0.4em); }
 
 /* ---------- Custom cursor (mouse / trackpad): a gradient dot that stretches with speed ---------- */
-html.has-cursor:not(.native-cursor), html.has-cursor:not(.native-cursor) * { cursor: none !important; }
+/* (.native-fs: a video or embed is in fullscreen, where only the system cursor can show) */
+html.has-cursor:not(.native-cursor, .native-fs), html.has-cursor:not(.native-cursor, .native-fs) * { cursor: none !important; }
 /* Lab edit mode: the system cursor with its real states (resize arrows, text beam, crosshair) */
 html.native-cursor .cursor { display: none; }
 .cursor {

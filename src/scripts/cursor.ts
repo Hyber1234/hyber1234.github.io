@@ -99,6 +99,16 @@ export function initCursor() {
     dot.classList.toggle('is-link', d.link);
     kick();
   });
+  // a fullscreen video (or embed) covers the whole page, this cursor included, and nothing can be
+  // drawn on top of it: hand back the system cursor until it closes. Survival mode puts the whole
+  // page in fullscreen, so the dot is still inside it and stays.
+  const fsChange = () => {
+    const d = document as Document & { webkitFullscreenElement?: Element };
+    const fs = d.fullscreenElement ?? d.webkitFullscreenElement;
+    html.classList.toggle('native-fs', !!fs && !fs.contains(dot));
+  };
+  document.addEventListener('fullscreenchange', fsChange);
+  document.addEventListener('webkitfullscreenchange', fsChange);
   const inEmbed = () => !!(document.activeElement as Element | null)?.classList?.contains('hx__frame');
   html.addEventListener('pointerleave', () => dot.classList.remove('is-on'));
   // clicking into an embed moves focus into its page (the window "blurs"): keep the cursor
