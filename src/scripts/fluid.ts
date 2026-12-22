@@ -351,6 +351,8 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
 
   let surface: FBO;
   const initFramebuffers = () => {
+    // free the old one: every quality step used to leave a full-screen texture behind on the GPU
+    if (surface) { gl.deleteFramebuffer(surface.fbo); gl.deleteTexture(surface.tex); }
     // only the background texture is needed now (the fluid simulation's grids are gone)
     surface = createFBO(gl.drawingBufferWidth, gl.drawingBufferHeight);
   };
@@ -426,6 +428,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   let panels: Panel[] = [], listedAt = -1e9;
   let lastGlass = '';
   const render = (still = false) => {
+    if (still && k.lite) return; // lite mode: one still picture, the panels are plain CSS
     const cr = canvas.getBoundingClientRect();
     const vw = cr.width, vh = cr.height;
     const live = performance.now() < stylesLiveUntil;
@@ -509,7 +512,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     gl.uniform1fv(P.display.u['uGlassR[0]'], glassR);
     gl.uniform1fv(P.display.u['uGlassA[0]'], glassA);
     gl.uniform2fv(P.display.u['uGlassClip[0]'], glassClip);
-    gl.uniform1i(P.display.u.uGlassCount, fxOff('glass') ? 0 : panels.length);
+    gl.uniform1i(P.display.u.uGlassCount, fxOff('glass') || k.lite ? 0 : panels.length);
     gl.uniform1fv(P.display.u['uGlassP[0]'], glassP);
     if (!presetsSet) {
       presetsSet = true; // they never change: uploaded once
@@ -567,7 +570,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     const cols = ((ev as CustomEvent<string[] | null>).detail?.map(hex)) ?? BASE;
     palFrom = [0, 1, 2, 3, 4].map((i) => [...(BG[`u_c${i}`] as number[])]);
     palTo = cols;
-    if (reduceMotion) { setPal(cols); palT0 = -1; lastGlass = ''; render(); return; }
+    if (reduceMotion || k.lite) { setPal(cols); palT0 = -1; lastGlass = ''; render(); return; }
     palT0 = performance.now();
     // frozen (low-power) mode: drive the blend with its own short loop
     if (frozen) { const tick = (now: number) => { const going = stepPalette(now); lastGlass = ''; render(); if (going) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
@@ -617,12 +620,13 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     raf = frozen ? 0 : requestAnimationFrame(frame);
   };
   onKnobs((next) => {
-    const rebuild = next.scale !== k.scale;
+    const rebuild = next.scale !== k.scale, liteFlip = next.lite !== k.lite;
     k = next;
     if (rebuild && !first) { dirty = true; resize(); }
     const wasFrozen = frozen;
     frozen = k.frozen;
     if (wasFrozen && !frozen && !raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    if (!first && frozen && (liteFlip || rebuild)) { lastGlass = ''; render(); } // redraw the still picture (with / without its glass)
     first = false;
   });
   // frozen: keep glass panels aligned while a view scrolls
@@ -668,7 +672,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   // the canvas is invisible until the intro reveals the page: don't simulate/draw before that
   const html = document.documentElement;
   const start = () => { if (!raf && !frozen) { last = performance.now(); raf = requestAnimationFrame(frame); } };
-  if (html.classList.contains('revealed') || html.classList.contains('drawing') || html.classList.contains('revealing')) start();
+  if (html.classList.contains('revealed') || html.classList.contains('drawing') || html.classList.contains('revealing')) { if (frozen) render(); start(); } // frozen: there is no loop to draw the first picture
   else {
     render(); // one frame ready for the fade-in
     const mo = new MutationObserver(() => {

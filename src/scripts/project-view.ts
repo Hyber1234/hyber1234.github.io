@@ -12,6 +12,7 @@
  *   openProject(slug,'fade') / close()   everything else: fade
  */
 import type { Mode, ViewController } from './router';
+import { isLite } from './perf';
 import { wakeVideos, restVideos } from './project-media';
 import { playWave, resetWave, ensureWaves } from './text';
 
@@ -205,7 +206,7 @@ export function createProjectView(): ProjectViewController | null {
   const openProject = (s: string, mode: Mode | 'card', from?: HTMLElement | null) => {
     const my = ++token;
     const src = from?.querySelector<HTMLImageElement>('[data-tilt-img], img') ?? null;
-    const useCard = mode === 'card' && !!src && !reduce;
+    const useCard = mode === 'card' && !!src && !reduce && !isLite();
     const wasOpen = open && !!slug;
     open = true;
 
@@ -264,7 +265,7 @@ export function createProjectView(): ProjectViewController | null {
     const a = slug ? articleOf(slug) : null;
     const heroImg = a?.querySelector<HTMLImageElement>('.pp-hero__img') ?? null;
     const hero = a?.querySelector<HTMLElement>('.pp-hero');
-    if (!a || !heroImg || !hero || reduce) { close(); return Promise.resolve(null); }
+    if (!a || !heroImg || !hero || reduce || isLite()) { close(); return Promise.resolve(null); }
     const r0 = hero.getBoundingClientRect();
     const f = flyClone(heroImg, r0, () => r0, FLY);
     open = false;

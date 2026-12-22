@@ -4,6 +4,7 @@
  * Projects flight and the project → home flight all use it); a second image fades in on top
  * and then becomes the cover.
  */
+import { isLite } from './perf';
 import { homeHidden } from './router';
 
 type Cover = { slug: string; src: string; srcset: string; pos: string };
@@ -49,7 +50,7 @@ export function initHomeCovers() {
     try { await top.decode(); } catch { busy = false; return; }
     if (hover || homeHidden()) { busy = false; return; }
     cover.after(top);
-    await top.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduce ? 1 : FADE, easing: 'ease', fill: 'forwards' }).finished.catch(() => {});
+    await top.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduce || isLite() ? 1 : FADE, easing: 'ease', fill: 'forwards' }).finished.catch(() => {});
     setCover(next);
     at = (at + 1) % list.length;
     try { await cover.decode(); } catch { /* shown anyway */ }

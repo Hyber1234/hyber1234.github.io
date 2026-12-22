@@ -12,6 +12,7 @@
  * down), so switching direction half-way never jumps. One video plays at a time; videos are only
  * created on hover, paused when the cursor leaves and released a while later.
  */
+import { isLite } from './perf';
 const CELL = 9; // css px per halftone cell
 const BAND = 150; // css px: how wide the dissolving edge is
 const IN_MS = 950, OUT_MS = 650, CLICK_MS = 300;
@@ -44,7 +45,7 @@ type State = {
 const states = new Map<HTMLElement, State>();
 let raf = 0;
 
-const desktop = () => matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const desktop = () => matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches && !isLite();
 
 function setup(card: HTMLElement): State {
   let st = states.get(card);
@@ -112,6 +113,7 @@ function videoFor(st: State) {
 /** a preloaded video stays buffered; it only stops playing */
 function release(st: State) { st.video?.pause(); }
 const preloadAll = () => {
+  if (!desktop()) return;
   for (const c of document.querySelectorAll<HTMLElement>('.pcard[data-video]')) if (c.dataset.video) videoBySrc(c.dataset.video);
 };
 
@@ -244,7 +246,7 @@ function draw(st: State, now: number) {
 }
 
 export function initCardVideo() {
-  if (desktop()) {
+  {
     // fetch the previews only once the Projects panel is on its way (opening it, or the cursor on
     // the home Projects card): fetching and decoding ~10 MB of video in the background while the
     // home page ran its hover effects made the home page lag

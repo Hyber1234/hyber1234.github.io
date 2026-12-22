@@ -1,0 +1,40 @@
+/* ---------- Lite mode ----------
+   Every rule here sits under html.perf-min, which perf.ts sets only after it has MEASURED a low
+   frame rate (see "lite mode" there). A device that runs well never matches any of this.
+   Rule of thumb: decoration goes, content stays — all text, images, videos, links and buttons
+   are still here, and text is readable straight away instead of animating in. */
+
+/* no live blur anywhere: solid tints that keep the same contrast behind the text */
+html.perf-min *, html.perf-min *::before, html.perf-min *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.perf-min :is(.header, .hero, .playground, .pp-overview, .pp .blk-bg-glass, .pp .blk-stats.st-glass .blk-stat),
+html.perf-min :is(.socials__link:not(:hover), .socials__stripes) { background: rgb(3 18 21 / 0.7) !important; }
+html.perf-min .pp-tags li:not(.pp-tags__year) { background: rgb(3 18 21 / 0.86); }
+html.perf-min .pp-back { background: rgb(0 0 0 / 0.72); }
+html.perf-min :is(.lightbox, .hx.is-focused .hx__shade) { background: rgb(2 8 9 / 0.97); }
+html.perf-min :is(.lab__secbar, .lab__zoom, .lab__close, .lightbox__btn, .lightbox__tools, .hx__cta) { background-color: rgb(20 24 27 / 0.94); }
+
+/* text is simply there: no letters or words waiting for their turn */
+html.perf-min :is(.wave, .about) :is(.split-char, .split-inner, .split-word) { transform: none; opacity: 1; animation: none; }
+html.perf-min :is(.wave, .about).is-waved :is(.split-char, .split-inner, .split-word),
+html.perf-min .about.is-open :is(.split-char, .split-inner) { transform: none; animation: none; }
+/* …except the card titles' hover roll, which only runs under the cursor */
+html.perf-min.revealed .pcard.is-rolled .pcard__title .split-char { transform: translateY(-1.18em); }
+
+/* sections and cards show at once */
+html.perf-min .pp-reveal { opacity: 1; transform: none; transition: none !important; }
+html.perf-min .projects.is-open .pcard { transition: none; }
+
+/* endless and decorative motion */
+html.perf-min :is(.lab-card__drift, .lab-card__drifty) { animation-play-state: paused; }
+html.perf-min :is(.shine, .pcard__vid, .about__logos) { display: none; }
+html.perf-min .playground__logo { animation: none; filter: none; }
+html.perf-min .pcard__logo { filter: none; }
+
+/* the drawn cursor lags behind the hand at a low frame rate: the system one never does.
+   (Survival keeps its own: there the cursor is the weapon.) */
+html.perf-min:not(.survival-open) .cursor { display: none; }
+
+/* survival: colours and shapes tell the enemies apart, the glows are extra (the shield's stays) */
+html.perf-min .survival__logo:not(.is-shielded) { filter: none !important; }
+html.perf-min .survival__logo:is(.is-golden, .is-rainbow, .is-warden) { animation: none; }
+html.perf-min .survival__cam.is-shaking { animation: none; }

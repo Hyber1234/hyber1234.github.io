@@ -1,6 +1,7 @@
 import { playTick } from './audio';
 import { homeHidden } from './router';
 import { fxOff } from './fx';
+import { isLite, onKnobs } from './perf';
 import { openLightbox, itemFromImg } from './lightbox';
 
 /**
@@ -32,8 +33,10 @@ export function initCarousel(box: HTMLElement) {
   if (!track) return;
   const items = Array.from(track.children) as HTMLElement[];
   const half = items.length / 2; // track holds the list twice for a seamless loop
-  // the drift always runs — on every device, quality tier and motion setting
-  const auto = AUTO_SPEED * (parseFloat(box.dataset.speed || '1') || 1);
+  // the drift always runs — on every device, quality tier and motion setting — except in lite mode
+  // (a device measured to be too slow), where the strip waits for a hand
+  const drift = AUTO_SPEED * (parseFloat(box.dataset.speed || '1') || 1);
+  let auto = isLite() ? 0 : drift;
 
   let horizontal = false;
   let loop = 1;
@@ -162,6 +165,7 @@ export function initCarousel(box: HTMLElement) {
     }
     // only restyle the pointer when its angle actually changes (it rests at 0 during the drift)
     const v = `${flapAngle.toFixed(1)}deg`;
+    if (!auto && !flapKick && !pushing && Math.abs(flapAngle) < 0.05 && Math.abs(flapVel) < 0.05) flapAngle = flapVel = 0;
     if (v !== wroteFlap) { wroteFlap = v; flap.style.setProperty('--flap', v); }
   };
 
@@ -305,10 +309,13 @@ export function initCarousel(box: HTMLElement) {
     pos = ((pos % loop) + loop) % loop;
     track.style.transform = horizontal ? `translate3d(${(-pos).toFixed(2)}px,0,0)` : `translate3d(0,${(-pos).toFixed(2)}px,0)`;
     updateFlap(k);
-    raf = visible && !homeHidden() ? requestAnimationFrame(frame) : 0;
+    const resting = !auto && !dragging && !manual && Math.abs(vel) < 0.02 && !resync;
+    raf = visible && !homeHidden() && !resting ? requestAnimationFrame(frame) : 0;
   };
   const resume = () => { if (visible && !homeHidden() && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
   window.addEventListener('viewchange', resume); // paused while a view covers the home page
+  for (const type of ['pointerdown', 'wheel'] as const) box.addEventListener(type, () => resume(), { passive: true });
+  onKnobs((k) => { auto = k.lite ? 0 : drift; resume(); });
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     cancelAnimationFrame(raf);

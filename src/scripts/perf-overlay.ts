@@ -24,7 +24,7 @@ export function initPerfOverlay() {
     const k = getKnobs();
     box.textContent = [
       `fps ${stats.fps}  p50 ${stats.p50}ms / target ${stats.target}ms  slow ${stats.slowPct}%`,
-      `level gpu ${p?.gpu} cpu ${p?.cpu}  gpu ${p?.gpuMs}ms  cpu ${p?.cpuMs}ms`,
+      `level gpu ${p?.gpu} cpu ${p?.cpu}${k.lite ? '  LITE' : ''}  gpu ${p?.gpuMs}ms  cpu ${p?.cpuMs}ms`,
       `calib ${stats.calibration || '(remembered level)'}`,
       `canvas ${bg?.width}x${bg?.height}  dpr ${devicePixelRatio}  frost ${k.frost}  sim ${k.sim}/${k.dye}${k.frozen ? ' FROZEN' : ''}`,
       renderer.slice(0, 48),

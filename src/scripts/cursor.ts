@@ -6,6 +6,7 @@
  * (the dot shrinks while a ring grows out of its edge). It blends by difference, so it is
  * white on dark backgrounds and dark on light ones.
  */
+import { isLite } from './perf';
 /** hook used by the survival game to resist / pin the cursor; null restores normal tracking */
 export let setCursorResist: (fn: ((x: number, y: number) => { dx: number; dy: number }) | null) => void = () => {};
 
@@ -30,7 +31,10 @@ export function initCursor() {
   const MAX = 1.1; // longest stretch (× the dot's size)
 
   let look = false; // the pointer moved / something slid under it: see what's below, once per frame
+  // lite mode shows the system cursor instead; survival still needs this one (it's the weapon)
+  const off = () => isLite() && !html.classList.contains('survival-open');
   const frame = () => {
+    if (off()) { raf = 0; return; }
     if (look) { look = false; probe(); }
     const dx = moved ? x - px : 0, dy = moved ? y - py : 0;
     moved = false;
@@ -81,7 +85,7 @@ export function initCursor() {
   // what's under the cursor: the element itself (never just its container), re-checked as the
   // pointer moves and a few times a second while it rests, so content that slides underneath a
   // still cursor (the drifting carousel, a view opening) is picked up too
-  const probe = () => { if (x >= 0 && dot.classList.contains('is-on')) classify(document.elementFromPoint(x, y)); };
+  const probe = () => { if (!off() && x >= 0 && dot.classList.contains('is-on')) classify(document.elementFromPoint(x, y)); };
   document.addEventListener('pointerover', () => { look = true; kick(); }, { passive: true });
   window.addEventListener('scroll', () => { look = true; kick(); }, { passive: true, capture: true });
   setInterval(probe, 160);

@@ -1,5 +1,5 @@
 import { homeHidden } from './router';
-import { getKnobs, reportCpu } from './perf';
+import { getKnobs, isLite, onKnobs, reportCpu } from './perf';
 import { fxOff } from './fx';
 import Matter from 'matter-js';
 import '@fontsource/press-start-2p/latin-400.css'; // the card's title and buttons use the pixel font too
@@ -791,6 +791,24 @@ export function initPlayground(box: HTMLElement) {
       if (lastTf.get(el) !== t) { lastTf.set(el, t); el.style.transform = t; }
     }
   };
+  // lite mode: once the pile lies still the game stops until someone reaches for it
+  // (a resting pile keeps jittering by fractions of a pixel, so it's judged by distance per second)
+  let wokeAt = last, sampledAt = 0;
+  const sampled = new Map<Logo, [number, number]>();
+  const settledDown = (now: number) => {
+    if (now - sampledAt < 1000) return false;
+    sampledAt = now;
+    let far = 0;
+    for (const l of logos) {
+      const { x, y } = l.body.position, o = sampled.get(l);
+      far = Math.max(far, o ? Math.hypot(x - o[0], y - o[1]) : 1e3);
+    }
+    sampled.clear();
+    for (const l of logos) sampled.set(l, [l.body.position.x, l.body.position.y]);
+    return far < 12 && now - wokeAt > 4000 && !respawning && !box.matches('.is-grabbing, .is-charging');
+  };
+  const wake = () => { wokeAt = performance.now(); if (visible && !homeHidden() && !raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+  for (const type of ['pointerenter', 'pointermove', 'pointerdown'] as const) box.addEventListener(type, wake, { passive: true });
   const tick = (now: number) => {
     // on a CPU-limited device the governor may run the game at 45 Hz (physics + drawing)
     if (fxOff('game')) { last = now; raf = visible && !homeHidden() ? requestAnimationFrame(tick) : 0; return; }
@@ -800,7 +818,7 @@ export function initPlayground(box: HTMLElement) {
     const dt = Math.min(now - last, 1000 / 60);
     last = now;
     if (now >= nextBlast) {
-      if (!reduceMotion) explode();
+      if (!reduceMotion && !isLite()) explode();
       nextBlast = now + (EXPLOSION.MIN_GAP + Math.random() * (EXPLOSION.MAX_GAP - EXPLOSION.MIN_GAP)) * 1000;
     }
     Engine.update(engine, dt);
@@ -811,8 +829,10 @@ export function initPlayground(box: HTMLElement) {
     render();
     stepFx(dt);
     reportCpu('playground', performance.now() - t0);
+    if (isLite() && settledDown(now)) { raf = 0; return; }
     raf = visible && !homeHidden() ? requestAnimationFrame(tick) : 0;
   };
+  onKnobs(() => wake());
   // pause while the home page is hidden behind a view; resume when it's back
   window.addEventListener('viewchange', () => {
     if (!homeHidden() && visible && !raf) { last = performance.now(); raf = requestAnimationFrame(tick); }

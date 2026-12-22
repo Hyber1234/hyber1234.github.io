@@ -11,6 +11,7 @@
  * <html> phase classes: `intro` → `drawing` (borders) → `revealing` (content) → `revealed`.
  * Click / tap / any key during the logo animation skips ahead.
  */
+import { isLite } from './perf';
 export const TIMING = {
   CUT_AT: 2.05, // s into the video where the full logo is complete — the clip stops here
   FLY: 1100, // ms: logo shrinks into the header
@@ -37,7 +38,7 @@ export function runIntro(onContent: () => void) {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // opened straight into a view (project page, /#about, /#projects): no intro at all
-  if (!overlay || !video || reduceMotion || root.classList.contains('skip-intro')) {
+  if (!overlay || !video || reduceMotion || isLite() || root.classList.contains('skip-intro')) {
     overlay?.remove();
     // the home text still needs its letters: the hover roll and the hero scatter move them
     // one by one once the visitor goes to the home page from here

@@ -26,7 +26,7 @@ import {
   playShoot, playZap, playPickup, playLevelUp, playPick, playCardHover,
   playPortalOpen, playPortalEnter, playVictory, playChallengeFail, playJump, playPortalCrack, playStep, playEvilLaugh, playAbyss, playComboUp, playComboLost, playChestCharge, playChestOpen, playEnemyShot, playLaserWarn,
 } from './game/sfx8';
-import { getKnobs } from './perf';
+import { getKnobs, isLite } from './perf';
 import { createMusic } from './game/music';
 import { pixelize } from './game/pixelize';
 import { SHOP_ITEMS, SHOP_BY_ID, SHOP_BUYS, rollStock, applyShop, type ShopId } from './game/shop';
@@ -1791,7 +1791,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
 
   /* ========================================================== drawing */
   const sizeCanvas = (c: HTMLCanvasElement, g: CanvasRenderingContext2D) => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const dpr = Math.min(window.devicePixelRatio || 1, isLite() ? 1 : 1.5);
     const w = Math.round(width * dpr), h = Math.round(height * dpr);
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2438,7 +2438,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
   const chDims = () => ({ w: root.clientWidth, h: root.clientHeight });
   let chCtx: CanvasRenderingContext2D | null = null;
   const sizeCh = () => {
-    const { w, h } = chDims(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const { w, h } = chDims(), dpr = Math.min(isLite() ? 1 : 2, window.devicePixelRatio || 1);
     const c = el.ch as HTMLCanvasElement;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     chCtx = c.getContext('2d')!;

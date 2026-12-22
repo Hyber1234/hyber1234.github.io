@@ -18,6 +18,7 @@ import { createAbout } from './about';
 import { createProjectsPanel } from './projects-panel';
 import { createProjectView } from './project-view';
 import { createLab } from './lab';
+import { isLite } from './perf';
 import { inkFor } from '../lib/color';
 
 export type Mode = 'flip' | 'fade';
@@ -145,11 +146,11 @@ export function initRouter() {
 
     const fromHome = prev.kind === 'home';
     const toHome = next.kind === 'home';
-    ctl(prev)?.close(toHome && prev.kind !== 'project' ? 'flip' : 'fade');
+    ctl(prev)?.close(toHome && prev.kind !== 'project' && !isLite() ? 'flip' : 'fade');
     if (next.kind === 'project') {
       projectView?.openProject(next.slug, prev.kind === 'projects' && opts.from ? 'card' : 'fade', opts.from);
     } else if (!toHome) {
-      ctl(next)?.open(fromHome ? 'flip' : 'fade');
+      ctl(next)?.open(fromHome && !isLite() ? 'flip' : 'fade');
     }
   }
 

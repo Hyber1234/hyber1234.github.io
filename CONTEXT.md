@@ -76,6 +76,9 @@ Astro (static), TypeScript, plain CSS (`src/styles/global.css`), matter-js (logo
 - Verified fixes so far: leaf `.shine` element, non-passive listeners scoped to `.page`, single shaded surface for glass, tilt layers only while moving, settled waves, idle text splitting, srcsets, content-visibility on closed views, game canvas only touched when drawn, no background rendering during intro.
 - Not physically tested on the user's phone; ask for `?perf` numbers if lag is reported.
 
+- **Lite mode** (`html.perf-min`, `isLite()` in perf.ts, `styles/lite.css`): emergency step below both ladders. Enters only when measured slow (< 45 fps for 5 windows in a row, or < 24 fps for 2), leaves after 20 smooth windows; if the full page is slow again it stays for the visit. Remembered for 24 h (`perf-lite-v1`). Off in it: live background (one still picture), glass blur (CSS tints), carousel/lab-card drift, autoplay (videos get controls), hover previews, shine/tilt, drawn cursor (kept in survival), entrances and card flights, intro. Never remove content there. Test with `?quality=lite`, or `__perf.lite()` / `__perf.lite(false)`; `?perf` shows LITE.
+- Governor also: judges pages under 12 fps (it used to skip them), ignores 1.4 s after a view change, and treats a steady 30 fps that doesn't react to lighter rungs as a browser cap (battery saver) and restores full quality.
+
 ## Features (unchanged basics)
 - Intro: logo clip → flies to header → outlines draw then fade → images + letter-wave text → background fades in. Skipped when entering a view URL.
 - Mini-game (logo box): drag/throw, health, score, charge blasts, golden logo, mute (no score/sound on touch devices).

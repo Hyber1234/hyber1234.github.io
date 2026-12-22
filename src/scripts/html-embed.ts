@@ -246,7 +246,7 @@ function dressInner(hx: Hx, f: HTMLIFrameElement) {
   const top = hx.el.ownerDocument, topWin = top.defaultView!;
   const send = (e: PointerEvent, kind: 'move' | 'down' | 'up') => {
     if (e.pointerType !== 'mouse') return;
-    const custom = top.documentElement.classList.contains('has-cursor') && !top.documentElement.classList.contains('native-fs');
+    const custom = top.documentElement.classList.contains('has-cursor') && !top.documentElement.matches('.native-fs, .perf-min');
     d!.documentElement.classList.toggle('hx-nocursor', custom);
     if (!custom) return;
     const r = f.getBoundingClientRect();

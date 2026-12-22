@@ -1,4 +1,5 @@
 import Matter from 'matter-js';
+import { isLite, onKnobs } from './perf';
 
 /**
  * About panel decoration: faint white logos (3% opacity) drop into the text section and pile
@@ -76,6 +77,7 @@ export function initAboutLogos() {
 
   const drop = () => {
     stop();
+    if (isLite()) return;
     const r = region();
     if (r.w < 80 || r.h < 80) return;
     W = r.w; H = r.h; dpr = Math.min(devicePixelRatio || 1, 2);
@@ -126,6 +128,7 @@ export function initAboutLogos() {
 
   const clear = () => { stop(); if (engine) { Composite.clear(engine.world, false); Engine.clear(engine); } engine = null; logos = []; ctx.clearRect(0, 0, canvas.width, canvas.height); };
 
+  onKnobs((k) => { if (k.lite) stop(); });
   let wasOpen = false;
   new MutationObserver(() => {
     const isOpen = panel.classList.contains('is-open');

@@ -1,4 +1,4 @@
-import { getKnobs, reportCpu } from './perf';
+import { getKnobs, isLite, onKnobs, reportCpu } from './perf';
 /**
  * Pointer-driven card effects (mouse / pen only):
  *  - Border spotlight: a circle of light around the cursor lights up only the parts of
@@ -134,17 +134,18 @@ export function initPointerEffects() {
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
 
   window.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'touch' || isLite()) return;
     mx = e.clientX;
     my = e.clientY;
     kick();
   }, { passive: true });
+  onKnobs((k) => { if (k.lite) { mx = my = -1e5; kick(); } }); // lite mode: whatever was tilted eases back flat
   // cursor left the window: everything eases back
   document.documentElement.addEventListener('pointerleave', () => { mx = my = -1e5; kick(); });
   window.addEventListener('blur', () => { mx = my = -1e5; kick(); });
   window.addEventListener('resize', () => { live(400); kick(); });
   // views scroll inside their own containers: the cards move under a still cursor
-  window.addEventListener('scroll', () => { live(300); kick(); }, { capture: true, passive: true });
+  window.addEventListener('scroll', () => { if (isLite()) return; live(300); kick(); }, { capture: true, passive: true });
   window.addEventListener('viewchange', () => { live(2600); kick(); });
   // the rubber band at the bottom of the page moves the cards without scrolling anything
   for (const type of ['wheel', 'touchmove'] as const) window.addEventListener(type, () => live(1200), { passive: true, capture: true });
