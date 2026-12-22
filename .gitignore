@@ -30,3 +30,7 @@ worker/node_modules/
 # generated image sizes (scripts/variants.mjs)
 public/media/_w/
 src/lib/variants.json
+
+# generated font files (scripts/fonts.mjs)
+public/fonts/
+src/lib/fonts.json

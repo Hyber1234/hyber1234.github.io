@@ -2,6 +2,7 @@
 import { defineConfig } from 'astro/config';
 
 import preact from '@astrojs/preact';
+import { faststartDir } from './scripts/faststart.mjs';
 
 // https://astro.build/config
 export default defineConfig({
@@ -16,5 +17,8 @@ export default defineConfig({
     '/projects/kite-analytics': '/projects/cs2dle/',
     '/projects/grain-and-co': '/projects/appy/',
   },
-  integrations: [preact()],
+  integrations: [preact(), {
+    name: 'mp4-faststart',
+    hooks: { 'astro:build:done': ({ dir, logger }) => { logger.info(`${faststartDir(dir)} videos re-indexed to start at once`); } },
+  }],
 });

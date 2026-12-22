@@ -2,10 +2,11 @@ import { homeHidden } from './router';
 import { getKnobs, reportCpu } from './perf';
 import { fxOff } from './fx';
 import Matter from 'matter-js';
-import { initSurvival } from './survival';
+import '@fontsource/press-start-2p/latin-400.css'; // the card's title and buttons use the pixel font too
+import './record'; // the corner BEST / WR label
 import { pixelateLogo } from './game/pixel-logo';
 import { startChargeHum } from './audio';
-import { playHit, playBoom, playChargeFull, playDeath, playNuke } from './game/sfx8';
+import { playHit, playBoom, playChargeFull, playDeath, playNuke, warmSounds, CARD_SOUNDS } from './game/sfx8';
 
 const { Engine, Bodies, Body, Composite, Mouse, MouseConstraint, Events, Query } = Matter;
 
@@ -13,6 +14,31 @@ const LOGO_RATIO = 49 / 50; // height / width of the logo artwork
 const WALL = 400; // thick walls so fast throws can't tunnel through
 const MAX_SPEED = 120;
 const HEALTH_GRACE = 1200; // ms of invulnerability after spawning
+
+/**
+ * The fullscreen game is about half of the site's script, so it arrives on its own: in idle time a
+ * little after the page is up, or at once when the visitor heads for the card. A press on PLAY
+ * before it's there is kept and replayed as soon as it is.
+ */
+function loadSurvival(box: HTMLElement, svgMarkup: string) {
+  const btn = box.querySelector<HTMLButtonElement>('.playground__full');
+  if (!btn) return;
+  for (const type of ['pointerdown', 'mousedown', 'touchstart'] as const) btn.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
+  let started: Promise<void> | null = null, ready = false, early: MouseEvent | null = null;
+  const onEarly = (e: MouseEvent) => { early = e; load(); };
+  const load = () => (started ??= import('./survival').then(({ initSurvival }) => {
+    btn.removeEventListener('click', onEarly);
+    initSurvival(box, svgMarkup);
+    ready = true;
+    if (early) btn.dispatchEvent(new MouseEvent('click', { clientX: early.clientX, clientY: early.clientY, detail: early.detail, cancelable: true }));
+    early = null;
+  }).catch((err) => { started = null; if (early) console.error(err); early = null; }));
+  btn.addEventListener('click', onEarly);
+  box.addEventListener('pointerenter', () => { if (!ready) load(); }, { once: true, passive: true });
+  btn.addEventListener('focus', () => { if (!ready) load(); }, { once: true });
+  if (import.meta.env.DEV || new URLSearchParams(location.search).has('abyss')) { load(); return; }
+  setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(() => load(), { timeout: 6000 }) : load()), 3500);
+}
 
 export function initPlayground(box: HTMLElement) {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -811,7 +837,10 @@ export function initPlayground(box: HTMLElement) {
     show();
   });
   setTimeout(show, 1500);
-  initSurvival(box, svgMarkup);
+  loadSurvival(box, svgMarkup);
+  // the first press anywhere unlocks audio: get the card's sounds ready right after it
+  const warm = () => setTimeout(() => warmSounds(CARD_SOUNDS), 300);
+  for (const type of ['pointerup', 'keyup'] as const) window.addEventListener(type, warm, { once: true, passive: true });
 
   // dev-only helper for testing: window.__playground.spawnGolden()
   if (import.meta.env.DEV) {

@@ -235,12 +235,18 @@ export function initBlocks(root: ParentNode = document) {
   });
   // parallax images inside the project scroller
   if (!reduce) {
+    let queued = false;
     document.addEventListener('scroll', () => {
-      document.querySelectorAll<HTMLElement>('.blk-image.is-parallax img').forEach((im) => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; parallax(); });
+    }, { capture: true, passive: true });
+    const parallax = () => {
+      document.querySelectorAll<HTMLElement>('.pp:not([hidden]) .blk-image.is-parallax img').forEach((im) => {
         const r = im.parentElement!.getBoundingClientRect();
         const k = (r.top + r.height / 2 - innerHeight / 2) / innerHeight;
         im.style.transform = `translate3d(0, ${(k * -6).toFixed(2)}%, 0)`;
       });
-    }, { capture: true, passive: true });
+    };
   }
 }

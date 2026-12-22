@@ -203,9 +203,10 @@ function startShader(canvas: HTMLCanvasElement, startLit: boolean, isLit: () => 
   let fire = startLit ? 1 : 0, fill = startLit ? 1 : 0;
   let raf = 0, last = 0;
   const t0 = performance.now();
+  let cw = canvas.clientWidth, ch = canvas.clientHeight; // kept by the observer below
   const draw = (now: number) => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+    const w = Math.round(cw * dpr), h = Math.round(ch * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h);
     gl.uniform2f(uRes, w, h);
@@ -223,7 +224,7 @@ function startShader(canvas: HTMLCanvasElement, startLit: boolean, isLit: () => 
   const frame = (now: number) => {
     const dt = Math.min((now - last) / 1000, 0.05);
     // a struggling GPU gets the flame at 30 fps (the governor decides, per device)
-    if (fxOff('heart')) { raf = requestAnimationFrame(frame); return; }
+    if (fxOff('heart') || document.documentElement.classList.contains('survival-open')) { last = now; raf = requestAnimationFrame(frame); return; }
     const cap = getKnobs().smallFps;
     if (cap && now - lastDraw < 1000 / cap - 2 && fire === 1 && fill === 1) { raf = requestAnimationFrame(frame); return; }
     lastDraw = now;
@@ -242,7 +243,7 @@ function startShader(canvas: HTMLCanvasElement, startLit: boolean, isLit: () => 
   };
   const kick = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
   onKnobs(() => { if (isLit()) kick(); });
-  new ResizeObserver(() => { if (!raf) draw(performance.now()); }).observe(canvas);
+  new ResizeObserver(() => { cw = canvas.clientWidth; ch = canvas.clientHeight; if (!raf) draw(performance.now()); }).observe(canvas);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && isLit()) kick(); });
   draw(performance.now());
   if (startLit) kick();

@@ -38,6 +38,19 @@ export function initPointerEffects() {
   let mx = -1e5, my = -1e5; // cursor (off-screen until it moves)
   let raf = 0;
 
+  /* The cards sit still nearly all the time, so their boxes are measured only when something can be
+     moving them — a view change, scrolling, dragging, a resize — and a few times a second in case
+     anything else did. Measuring every card on every frame forced a full layout pass each time. */
+  let liveUntil = 0, measuredAt = -1e9;
+  const live = (ms: number) => { liveUntil = Math.max(liveUntil, performance.now() + ms); };
+  const boxes = new Map<HTMLElement, DOMRect | null>();
+  const boxOf = (el: HTMLElement) => {
+    let b = boxes.get(el);
+    // cards in a closed view / hidden project don't count (and aren't measured)
+    if (b === undefined) { b = el.closest('[inert], [hidden]') ? null : el.getBoundingClientRect(); boxes.set(el, b); }
+    return b;
+  };
+
   let lastRun = 0;
   const frame = (now: number) => {
     // a CPU-limited device may get these updates capped (governor); others run every frame
@@ -46,12 +59,11 @@ export function initPointerEffects() {
     lastRun = now;
     const t0 = performance.now();
     let busy = false;
+    if (now < liveUntil || now - measuredAt > 200) { boxes.clear(); measuredAt = now; }
 
     // which card (if any) the cursor is in — link cards (About me / Projects) glow fully
     let host: HTMLElement | null = null;
-    // cards in a closed view / hidden project don't count (and aren't measured)
-    const live = cards.map((c) => !c.el.closest('[inert], [hidden]'));
-    const rects = cards.map((c, i) => (live[i] ? c.el.getBoundingClientRect() : null));
+    const rects = cards.map((c) => boxOf(c.el));
     rects.forEach((b, i) => {
       if (b && mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom) host = cards[i].el;
     });
@@ -85,12 +97,13 @@ export function initPointerEffects() {
     });
 
     for (const t of tilts) {
-      if (t.at && (mx < -1e4 || t.el.closest('[inert], [hidden]'))) continue; // resting and can't be hovered: skip
-      const b = t.el.getBoundingClientRect();
+      if (t.at && mx < -1e4) continue; // resting and can't be hovered: skip
+      const b = boxOf(t.el);
+      if (!b && t.at) continue;
       // no tilt while the card is hidden behind the open About panel (it rests, ready for the hand-off)
-      const inside = t.el.style.visibility !== 'hidden' && !t.el.closest('[inert], [hidden]') && mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom;
-      let nx = inside ? ((mx - b.left) / b.width) * 2 - 1 : 0;
-      let ny = inside ? ((my - b.top) / b.height) * 2 - 1 : 0;
+      const inside = !!b && t.el.style.visibility !== 'hidden' && mx >= b.left && mx <= b.right && my >= b.top && my <= b.bottom;
+      let nx = inside && b ? ((mx - b.left) / b.width) * 2 - 1 : 0;
+      let ny = inside && b ? ((my - b.top) / b.height) * 2 - 1 : 0;
       // in a corner both axes would max out at once and pull the image off the edges —
       // cap the combined tilt to the same amount as a straight edge
       const len = Math.hypot(nx, ny);
@@ -129,10 +142,12 @@ export function initPointerEffects() {
   // cursor left the window: everything eases back
   document.documentElement.addEventListener('pointerleave', () => { mx = my = -1e5; kick(); });
   window.addEventListener('blur', () => { mx = my = -1e5; kick(); });
-  window.addEventListener('resize', kick);
+  window.addEventListener('resize', () => { live(400); kick(); });
   // views scroll inside their own containers: the cards move under a still cursor
-  window.addEventListener('scroll', kick, { capture: true, passive: true });
-  window.addEventListener('viewchange', kick);
+  window.addEventListener('scroll', () => { live(300); kick(); }, { capture: true, passive: true });
+  window.addEventListener('viewchange', () => { live(2600); kick(); });
+  // the rubber band at the bottom of the page moves the cards without scrolling anything
+  for (const type of ['wheel', 'touchmove'] as const) window.addEventListener(type, () => live(1200), { passive: true, capture: true });
 
   /* ---------- Text roll on hover (rolls back on leave) ---------- */
   if (reduceMotion) return;

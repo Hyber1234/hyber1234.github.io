@@ -398,6 +398,9 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
   };
   /** re-set the board's transform so the browser paints it (it sometimes skips a board that was hidden) */
   const repaint = () => { world.style.transform = 'none'; void world.offsetWidth; apply(); };
+  /** the board's videos get their files when the board is about to open (see project-media.ts) */
+  const wakeBoard = () => world.querySelectorAll<HTMLVideoElement>('video[data-hold-src]').forEach((v) => { v.src = v.dataset.holdSrc!; delete v.dataset.holdSrc; });
+  for (const type of ['pointerenter', 'pointerdown', 'focus'] as const) card?.addEventListener(type, wakeBoard, { once: true, passive: true });
   const playVideos = (on: boolean) => world.querySelectorAll('video').forEach((v) => (on ? v.play().catch(() => {}) : v.pause()));
   let anims: Animation[] = [];
   const settle = () => { anims.forEach((a) => a.cancel()); anims = []; };
@@ -420,6 +423,7 @@ export function createLab(onClose: () => void): (ViewController & { api: LabApi 
   const show = (mode: Mode) => {
     if (open) return;
     open = true;
+    wakeBoard();
     settle();
     placeLogo();
     panel.removeAttribute('inert');

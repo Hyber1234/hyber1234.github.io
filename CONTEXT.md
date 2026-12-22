@@ -87,3 +87,14 @@ Astro (static), TypeScript, plain CSS (`src/styles/global.css`), matter-js (logo
 - About panel copy/facts/skills (`Shell.astro` `about` const), `public/resume.pdf`.
 - Social URLs (generic homepages) in `Shell.astro` `socials`.
 - Mockup/project images are Unsplash stock.
+
+## Optimisation pass (22 Dec 2026)
+- **Rollback:** branch `backup/2026-12-22-before-optimisation` (commit 31bca40) is the site right before this pass.
+- **Background** (`fluid.ts`): the surface is redrawn ~30×/s (`SURF_MS`); in between only the glass, and only when a panel moved. Lobe positions are uniforms (`lobesAt`), surface texture is RGB10_A2. Stops under the open Playground board.
+- **Survival** is its own chunk: `loadSurvival()` in playground.ts imports it in idle time / on hovering the card / on PLAY (early clicks are replayed). Sounds are prepared ahead (`warmSounds`).
+- **Project videos**: the build writes `data-hold-src` / `data-hold-autoplay` (Shell.astro `holdVideos`); `scripts/project-media.ts` hands them over when the project opens. Same for the Playground board (`wakeBoard` in lab.ts).
+- **HTML embeds**: their requestAnimationFrame is held while off screen or closed (`restable` in html-embed.ts), not in the CMS.
+- **Hover videos**: redrawn only when the clip has a new frame (requestVideoFrameCallback).
+- **Fonts** come from @fontsource packages via `scripts/fonts.mjs` (→ `public/fonts`, `src/lib/fonts.json`, git-ignored). A new font choice in types.ts `FONTS` needs its package installed, otherwise it falls back to Google.
+- **MP4s** get their index moved to the front in `dist/` after each build (`scripts/faststart.mjs`), byte-for-byte otherwise.
+- **Layout reads** (card boxes in proximity.ts, canvas sizes, cursor hit-test) are cached or done once per frame.

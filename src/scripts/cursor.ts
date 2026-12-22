@@ -29,7 +29,9 @@ export function initCursor() {
   let raf = 0, moved = false;
   const MAX = 1.1; // longest stretch (× the dot's size)
 
+  let look = false; // the pointer moved / something slid under it: see what's below, once per frame
   const frame = () => {
+    if (look) { look = false; probe(); }
     const dx = moved ? x - px : 0, dy = moved ? y - py : 0;
     moved = false;
     px = x; py = y;
@@ -52,7 +54,7 @@ export function initCursor() {
     if (!html.classList.contains('has-cursor')) { html.classList.add('has-cursor'); px = e.clientX; py = e.clientY; }
     x = e.clientX; y = e.clientY; moved = true;
     dot.classList.add('is-on');
-    classify(document.elementFromPoint(x, y));
+    look = true;
     kick();
   }, { passive: true });
   // ring + dot over anything you can click: links, buttons, cards, every image that opens in
@@ -80,8 +82,8 @@ export function initCursor() {
   // pointer moves and a few times a second while it rests, so content that slides underneath a
   // still cursor (the drifting carousel, a view opening) is picked up too
   const probe = () => { if (x >= 0 && dot.classList.contains('is-on')) classify(document.elementFromPoint(x, y)); };
-  document.addEventListener('pointerover', () => probe(), { passive: true });
-  window.addEventListener('scroll', () => probe(), { passive: true, capture: true });
+  document.addEventListener('pointerover', () => { look = true; kick(); }, { passive: true });
+  window.addEventListener('scroll', () => { look = true; kick(); }, { passive: true, capture: true });
   setInterval(probe, 160);
   // HTML embeds (scripts/html-embed.ts) hide the system cursor inside their page and pass its
   // moves up here, already mapped to this window's coordinates, so the same cursor carries on
@@ -90,6 +92,7 @@ export function initCursor() {
     if (!html.classList.contains('has-cursor')) return;
     x = d.x; y = d.y; moved = true;
     frameLink = d.link;
+    look = false;
     lastEl = document.elementFromPoint(x, y);
     dot.classList.add('is-on');
     dot.classList.remove('is-game');

@@ -4,6 +4,8 @@ interface Props {
   title: string;
   href: string;
   image: string;
+  /** smaller copies of the photo (the card shows it cropped, so it needs about 1.8× its own width) */
+  srcset?: string;
   position?: string;
   class?: string;
   cms?: string;
@@ -13,10 +15,10 @@ interface Props {
   icon?: string;
   tone?: 'lab' | 'projects' | 'about';
 }
-const { title, href, image, position = 'center', class: className, cms, covers, icon, tone } = Astro.props;
+const { title, href, image, srcset, position = 'center', class: className, cms, covers, icon, tone } = Astro.props;
 ---
 <a class:list={['nav-card card', className, tone && `tone-${tone}`]} href={href} data-tilt data-covers={covers}>
-  <img class="nav-card__cover" data-tilt-img src={image} alt="" loading="eager" style={`object-position:${position}`} data-cms-img={cms ? cms + ".image" : undefined} />
+  <img class="nav-card__cover" data-tilt-img src={image} srcset={srcset} sizes={srcset ? '(max-width: 639px) 100vw, 66vw' : undefined} alt="" loading="eager" style={`object-position:${position}`} data-cms-img={cms ? cms + ".image" : undefined} />
   <span class="nav-card__footer">
     {icon && <PixelIcon name={icon} />}
     <span class="nav-card__title" data-cms={cms ? cms + ".title" : undefined}>{title}</span>

@@ -31,6 +31,10 @@ type State = {
   cols: number; rows: number; s: number; // grid and canvas scale
   cover: Float32Array; // per-cell coverage 0–1
   jit: Float32Array; // per-cell organic offset (px)
+  /** per cell for the current wave: distance from its origin (+ jitter), and the edge wobble's phase as sin / cos */
+  dist: Float32Array; ws: Float32Array; wc: Float32Array;
+  far: number; // farthest corner of the card from the wave's origin
+  drawn: number; // the video frame last drawn (-1 = draw again)
   mode: Mode; ox: number; oy: number; t0: number; dur: number;
   full: boolean; empty: boolean;
   releaseAt: number;
@@ -63,7 +67,7 @@ function setup(card: HTMLElement): State {
   st = {
     card, img, cv, g: cv.getContext('2d')!, mask, mg: mask.getContext('2d')!,
     video: st?.video ?? null, src: card.dataset.video || '',
-    cols, rows, s, cover, jit,
+    cols, rows, s, cover, jit, dist: new Float32Array(cols * rows), ws: new Float32Array(cols * rows), wc: new Float32Array(cols * rows), far: 0, drawn: -1,
     mode: st?.mode ?? 'out', ox: 0, oy: 0, t0: 0, dur: IN_MS, full: false, empty: true, releaseAt: 0,
   };
   states.set(card, st);
@@ -73,6 +77,7 @@ function setup(card: HTMLElement): State {
 /* Every preview video is fetched right after the page has loaded (desktop only), so the first
    hover already has frames to show. One element per file, kept in a hidden holder. */
 const pool = new Map<string, HTMLVideoElement>();
+const frames = new WeakMap<HTMLVideoElement, number>();
 let holder: HTMLElement | null = null;
 function videoBySrc(src: string) {
   let v = pool.get(src);
@@ -88,6 +93,12 @@ function videoBySrc(src: string) {
   v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
   v.dataset.src = src;
   v.src = src;
+  // count the frames the browser really shows, so a 30 fps clip isn't redrawn 60–144 times a second
+  if ('requestVideoFrameCallback' in v) {
+    const el = v, count = () => { frames.set(el, (frames.get(el) ?? 0) + 1); el.requestVideoFrameCallback(count); };
+    frames.set(el, 0);
+    el.requestVideoFrameCallback(count);
+  }
   holder.append(v); // kept in the DOM (invisible) so the browser keeps decoding frames
   pool.set(src, v);
   return v;
@@ -111,6 +122,15 @@ function wave(st: State, mode: Mode, x: number, y: number, dur: number) {
   st.ox = x - r.left; st.oy = y - r.top;
   st.t0 = performance.now();
   st.dur = dur;
+  st.drawn = -1;
+  // everything about this wave that doesn't change from frame to frame, worked out once
+  for (let j = 0; j < st.rows; j++) for (let i = 0; i < st.cols; i++) {
+    const n = j * st.cols + i, dx = (i + 0.5) * CELL - st.ox, dy = (j + 0.5) * CELL - st.oy, a = Math.atan2(dy, dx) * 5;
+    st.dist[n] = Math.hypot(dx, dy) + st.jit[n]; st.ws[n] = Math.sin(a); st.wc[n] = Math.cos(a);
+  }
+  // so are its reach and the card's size
+  const w = st.card.clientWidth, h = st.card.clientHeight;
+  st.far = Math.max(Math.hypot(st.ox, st.oy), Math.hypot(w - st.ox, st.oy), Math.hypot(st.ox, h - st.oy), Math.hypot(w - st.ox, h - st.oy));
   st.releaseAt = 0;
   if (!raf) raf = requestAnimationFrame(frame);
 }
@@ -136,19 +156,27 @@ function frame(now: number) {
   let busy = false;
   for (const st of states.values()) {
     const v = st.video;
+    // a card back on its cover has nothing to draw
+    if (st.empty && st.mode === 'out' && !st.onDone) {
+      if (st.releaseAt) { if (now >= st.releaseAt) { release(st); st.releaseAt = 0; } else busy = true; }
+      continue;
+    }
+    // fully open: only the video itself changes, so draw when it has a new frame
+    if (st.full && st.mode === 'in') {
+      const f = v ? frames.get(v) : undefined;
+      if (f === undefined || f !== st.drawn) { draw(st, now); st.drawn = f ?? -1; }
+      if (v && !v.paused) busy = true;
+      continue;
+    }
     const k = Math.min(1, (now - st.t0) / st.dur);
     const ready = !!v && v.readyState >= 2;
     // the wave front (css px); it waits for the first video frame before it starts to fill
-    const w = st.card.clientWidth, h = st.card.clientHeight;
-    const far = Math.max(Math.hypot(st.ox, st.oy), Math.hypot(w - st.ox, st.oy), Math.hypot(st.ox, h - st.oy), Math.hypot(w - st.ox, h - st.oy));
     if (st.mode === 'in' && !ready) { st.t0 = now; busy = true; continue; }
-    const R = ease(k) * (far + BAND + 40);
+    const R = ease(k) * (st.far + BAND + 40);
     let all = 1, none = 1;
-    const wob = now / 1000;
-    for (let j = 0; j < st.rows; j++) for (let i = 0; i < st.cols; i++) {
-      const n = j * st.cols + i;
-      const cx = (i + 0.5) * CELL, cy = (j + 0.5) * CELL;
-      const d = Math.hypot(cx - st.ox, cy - st.oy) + st.jit[n] + Math.sin(Math.atan2(cy - st.oy, cx - st.ox) * 5 + wob) * 6;
+    const wob = now / 1000, cw = Math.cos(wob) * 6, sw = Math.sin(wob) * 6;
+    for (let n = 0; n < st.cover.length; n++) {
+      const d = st.dist[n] + st.ws[n] * cw + st.wc[n] * sw; // sin(angle × 5 + wob) × 6
       const f = Math.max(0, Math.min(1, (R - d) / BAND));
       const c = st.mode === 'in' ? Math.max(st.cover[n], f) : Math.min(st.cover[n], 1 - f);
       st.cover[n] = c;
@@ -265,6 +293,7 @@ export function initCardVideo() {
     for (const st of states.values()) {
       if (st.empty) continue;
       st.cover.fill(0); st.empty = true; st.full = false;
+      st.mode = 'out'; // (it used to start filling again behind the new view)
       st.video?.pause();
       st.g.clearRect(0, 0, st.cv.width, st.cv.height);
       st.releaseAt = performance.now() + RELEASE_MS;

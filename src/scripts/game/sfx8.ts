@@ -79,6 +79,24 @@ const render = (c: AudioContext, name: string) => {
   cache.set(name, b);
   return b;
 };
+/** prepare sounds in idle time: working one out takes ~10–20 ms, a visible hitch if it happens the
+    first time it's needed (mid-explosion, mid-boss) */
+let warming = false;
+export function warmSounds(names: string[] = Object.keys(BANK)) {
+  const idle = (cb: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(cb, { timeout: 1500 }) : setTimeout(cb, 60));
+  if (warming) return;
+  const list = names.filter((n) => !cache.has(n));
+  if (!list.length) return;
+  warming = true;
+  const next = () => {
+    const c = gameOut(0)?.c, n = list.shift();
+    if (!c || !n) { warming = false; return; }
+    render(c, n);
+    idle(next);
+  };
+  idle(next);
+}
+export const CARD_SOUNDS = ['hit', 'hitTone', 'pop', 'popTone', 'boom0', 'boom1', 'boom2', 'boom3', 'bossHit', 'charged', 'nuke'];
 const play = (name: string, o: { vol?: number; rate?: number; delay?: number; vary?: number } = {}) => {
   const out = gameOut(0);
   if (!out) return;

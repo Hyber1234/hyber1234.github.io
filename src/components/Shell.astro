@@ -45,7 +45,10 @@ const socials = site.socials.filter((s) => s.visible && s.href).map((s) => ({ ..
 const line1 = esc(hero.line1).replace(/&amp;/g, '<span class="hero__amp">&amp;</span>');
 
 const fam = (f: string, w: string) => `family=${f.replace(/ /g, '+')}:wght@${w}`;
-const fontHref = `https://fonts.googleapis.com/css2?${[fam(ap.bodyFont, '400;500;600'), fam(ap.headingFont, ap.headingFont === 'Instrument Serif' ? '400' : '700'), 'family=Poppins:wght@400;500;600', 'family=Press+Start+2P'].filter((v, i, a) => a.indexOf(v) === i).join('&')}&display=swap`;
+// fonts are served by the site itself (scripts/fonts.mjs); Google is only the fallback for a family
+// that has no package installed. Press Start 2P comes with the game's own styles.
+const fonts = (Object.values(import.meta.glob('../lib/fonts.json', { eager: true, import: 'default' }))[0] ?? { css: '', preload: [], missing: [[ap.bodyFont, [400, 500, 600]], [ap.headingFont, [ap.headingFont === 'Instrument Serif' ? 400 : 700]], ['Poppins', [400, 500, 600]]] }) as { css: string; preload: string[]; missing: [string, number[]][] };
+const fontHref = fonts.missing.length ? `https://fonts.googleapis.com/css2?${fonts.missing.map(([f, w]) => fam(f, w.join(';'))).join('&')}&display=swap` : '';
 const htmlStyle = `--accent:${ap.accent};--font-ui:'${ap.bodyFont}', system-ui, sans-serif;--font-display:'${ap.headingFont}', var(--font-ui)`;
 const skip = !!current || !ap.intro;
 const htmlClass = [skip ? 'skip-intro revealed logo-landed' : 'intro', current ? 'view-open view-project' : '', ap.wave ? '' : 'no-wave', ap.cursor ? '' : 'no-cursor-fx'].filter(Boolean).join(' ');
@@ -57,6 +60,9 @@ const shareText = current ? (current.seo.shareText || description) : meta.descri
 const shareImage = current ? (current.seo.shareImage || current.cover) : meta.shareImage;
 const canonical = `${meta.url.replace(/\/$/, '')}${current ? `/projects/${current.slug}/` : '/'}`;
 const cardHover = pp.hover;
+// videos on project pages get their file only when that project is opened (scripts/project-media.ts);
+// with the real address here, every visit to the home page downloaded all of them
+const holdVideos = (html: string) => html.replace(/<video [^>]*>/g, (tag) => tag.replace(' src="', ' data-hold-src="').replace(' poster="', ' data-hold-poster="').replace(/ autoplay\b/, ' data-hold-autoplay').replace(/^<video src="/, '<video data-hold-src="'));
 ---
 <html lang="en" class={htmlClass} style={htmlStyle} data-quality={ap.quality} data-sounds={ap.gameSounds ? '1' : '0'}>
   <head>
@@ -66,9 +72,13 @@ const cardHover = pp.hover;
     <link rel="icon" href={meta.favicon || '/favicon.svg'} type={(meta.favicon || '/favicon.svg').endsWith('.svg') ? 'image/svg+xml' : undefined} />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href={fontHref} rel="stylesheet" />
+    {fonts.preload.map((f) => <link rel="preload" href={f} as="font" type="font/woff2" crossorigin />)}
+    {fonts.css && <style is:inline set:html={fonts.css}></style>}
+    {fontHref && <Fragment>
+      <link rel="preconnect" href="https://fonts.googleapis.com" />
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+      <link href={fontHref} rel="stylesheet" />
+    </Fragment>}
     <title>{title}</title>
     <!-- a page held in the browser cache from before a deploy can point at a stylesheet that no
          longer exists (unstyled black text): reload it from the network once -->
@@ -157,7 +167,7 @@ const cardHover = pp.hover;
             <p class="hero__eyebrow" data-cms="hero.eyebrow">{hero.eyebrow}</p>
             <h1 class="hero__headline"><span class="hero__accent" data-cms-html="hero.line1" set:html={line1} /><br /> <span data-cms="hero.line2">{hero.line2}</span></h1>
           </section>
-          <NavCard class="area-proj" title={home.projectsTitle} href="/#projects" image={projectsCover} position={projectsCoverPos} cms="home.projects" covers={homeCovers} icon="folder" tone="projects" />
+          <NavCard class="area-proj" title={home.projectsTitle} href="/#projects" image={sized(projectsCover, 1200)} srcset={ss(projectsCover)} position={projectsCoverPos} cms="home.projects" covers={homeCovers} icon="folder" tone="projects" />
         </div>
 
         <div class="col col--right">
@@ -216,7 +226,7 @@ const cardHover = pp.hover;
     <script type="application/json" id="lab-data" set:html={JSON.stringify(lab).replace(/</g, '\\u003c')} />
     <section id="lab" class="lab" aria-label="Playground" aria-hidden="true" inert data-bounds={JSON.stringify(labB)}>
       <div class="lab__viewport">
-        <div class="lab-world lab__world" set:html={renderLab(lab.items)} />
+        <div class="lab-world lab__world" set:html={renderLab(lab.items).replace(/<video src="/g, '<video data-hold-src="')} />
       </div>
       <a href="/" class="lab__logo lab__chrome" aria-label="Home" set:html={logo} />
       <button class="lab__close lab__chrome" type="button" aria-label="Close Playground"><Icon name="x" size={20} /></button>
@@ -267,7 +277,7 @@ const cardHover = pp.hover;
     <section class:list={["pview", { "is-active": !!current }]} aria-label="Project" aria-hidden={current ? 'false' : 'true'} inert={!current}>
       <div class="pview__scroll">
         {projects.map((p) => (
-          <article class="pp" data-slug={p.slug} data-bg={projectBg(p)?.join(',')} data-title={p.seo.title || `${p.title} — Gordan Golubović`} hidden={p.slug !== openProject} set:html={renderArticle(p, projects, { eager: p.slug === openProject })} />
+          <article class="pp" data-slug={p.slug} data-bg={projectBg(p)?.join(',')} data-title={p.seo.title || `${p.title} — Gordan Golubović`} hidden={p.slug !== openProject} set:html={holdVideos(renderArticle(p, projects, { eager: p.slug === openProject }))} />
         ))}
       </div>
     </section>

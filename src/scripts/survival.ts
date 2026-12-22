@@ -20,7 +20,7 @@ import Matter from 'matter-js';
 import '@fontsource/press-start-2p/latin-400.css';
 import { startChargeHum, isGameMuted, setGameMuted, onGameMuteChange } from './audio';
 import {
-  playHit, playBoom, playChargeFull, playDeath, playNuke,
+  playHit, playBoom, playChargeFull, playDeath, playNuke, warmSounds,
   playBossSpawn, playBossDown, playBossHit, playLifeLost, playLifeGain,
   playPowerSpawn, playPowerFail, playAlarm, playGameOver,
   playShoot, playZap, playPickup, playLevelUp, playPick, playCardHover,
@@ -4297,6 +4297,7 @@ export function initSurvival(card: HTMLElement, svgMarkup: string) {
     setCursorResist((x, y) => resistRef(x, y));
     gameRecord.poll(true);
     requestFs();
+    setTimeout(() => warmSounds(), 400);
     window.dispatchEvent(new Event('viewchange')); // the card game & other home loops pause
     requestAnimationFrame(() => {
       measure();

@@ -76,6 +76,7 @@ const FRAG = {
 uniform vec2 u_resolution; uniform float u_time; uniform float uPx;
 uniform float u_speed, u_grain, u_grainSpeed, u_halftone, u_dotSpacing, u_opacity, u_grainSize;
 uniform vec3 u_c0, u_c1, u_c2, u_c3, u_c4;
+uniform vec4 uLobe[12];        // centre (x, y), radius, seed
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float hq(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -95,6 +96,7 @@ vec3 heat(float v){
 float lobe(vec2 p, vec2 c, float r, float seed, float t){
   vec2 d = p - c;
   float len = length(d) + 1e-4;
+  if (len > 3.9 * r) return 0.0; // under 0.0001 out here: skip its noise
   vec2 dir = d / len;
   float wob = vnoise(dir * 1.4 + vec2(seed * 7.3 + t * 0.9, seed * 3.1 - t * 0.7)) - 0.5;
   wob += 0.3 * (vnoise(dir * 2.2 + vec2(seed * 2.9 - t * 1.3, t * 1.1)) - 0.5);
@@ -118,19 +120,10 @@ void main(){
   vec2 w2 = vec2(vnoise(q * 2.0 + w1 * 1.6 + t * 0.4), vnoise(q * 2.0 + w1 * 1.6 + 7.7 - t * 0.35));
   vec2 wp = p + (w1 - 0.5) * 0.42 + (w2 - 0.5) * 0.12;
 
+  // the twelve lobes' centres and radii only depend on time, so they arrive as uniforms
+  // (lobesAt below) instead of being worked out again for every pixel
   float D = 0.0;
-  for (int i = 0; i < 6; i++){
-    float fi = float(i);
-    float h = hash(vec2(fi, 3.7));
-    vec2 c = vec2(asp * (0.5 + 0.46 * sin(t * (0.55 + 0.2 * h) + fi * 2.4)),
-                  0.5 + 0.44 * cos(t * (0.45 + 0.15 * hash(vec2(fi, 9.2))) + fi * 1.7));
-    float a = fi * 1.9 + t * (0.6 + 0.3 * h);
-    float reach = (0.05 + 0.13 * (0.5 + 0.5 * sin(t * (0.8 + 0.3 * h) + fi * 2.2)));
-    vec2 o = vec2(cos(a), sin(a)) * reach;
-    float r = (0.17 + 0.08 * h) * (1.0 + 0.15 * sin(t * 1.1 + fi * 1.3));
-    D += lobe(wp, c + o, r, fi, t);
-    D += lobe(wp, c - o, r * (0.75 + 0.2 * h), fi + 11.0, t);
-  }
+  for (int i = 0; i < 12; i++) D += lobe(wp, uLobe[i].xy, uLobe[i].z, uLobe[i].w, t);
   D += (vnoise(wp * 3.0 + vec2(t, -t)) - 0.5) * 0.12 * smoothstep(0.05, 0.5, D);
   vec3 colr = heat(D);
 
@@ -236,6 +229,30 @@ void main () {
 }`,
 };
 
+/** the background's lobes at time t (same maths the shader used to do per pixel, in 32-bit floats) */
+const fr = Math.fround, fract = (v: number) => v - Math.floor(v);
+const hash2 = (x: number, y: number) => {
+  let a = fract(fr(fr(x) * fr(123.34))), b = fract(fr(fr(y) * fr(456.21)));
+  const d = fr(a * fr(a + 45.32) + b * fr(b + 45.32));
+  a = fr(a + d); b = fr(b + d);
+  return fract(fr(a * b));
+};
+const LOBE_H = Array.from({ length: 6 }, (_, i) => [hash2(i, 3.7), hash2(i, 9.2)]);
+const lobes = new Float32Array(48);
+function lobesAt(t: number, asp: number) {
+  for (let i = 0; i < 6; i++) {
+    const [h, h2] = LOBE_H[i];
+    const cx = asp * (0.5 + 0.46 * Math.sin(t * (0.55 + 0.2 * h) + i * 2.4));
+    const cy = 0.5 + 0.44 * Math.cos(t * (0.45 + 0.15 * h2) + i * 1.7);
+    const a = i * 1.9 + t * (0.6 + 0.3 * h);
+    const reach = 0.05 + 0.13 * (0.5 + 0.5 * Math.sin(t * (0.8 + 0.3 * h) + i * 2.2));
+    const ox = Math.cos(a) * reach, oy = Math.sin(a) * reach;
+    const r = (0.17 + 0.08 * h) * (1 + 0.15 * Math.sin(t * 1.1 + i * 1.3));
+    lobes.set([cx + ox, cy + oy, r, i, cx - ox, cy - oy, r * (0.75 + 0.2 * h), i + 11], i * 8);
+  }
+  return lobes;
+}
+
 type FBO = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number; texel: [number, number]; attach: (id: number) => number };
 type DoubleFBO = { read: FBO; write: FBO; swap: () => void; w: number; h: number; texel: [number, number] };
 
@@ -304,7 +321,8 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    // 10 bits per channel: finer than the screen's 8, at half the memory traffic of a float texture
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB10_A2, w, h, 0, gl.RGBA, gl.UNSIGNED_INT_2_10_10_10_REV, null);
     const fbo = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
@@ -340,12 +358,14 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   /* ---------- Size ---------- */
   let k = getKnobs();
   let dirty = false;
+  // the canvas's CSS size, kept by an observer: asking the page for it every frame forced a layout
+  let cssW = canvas.clientWidth, cssH = canvas.clientHeight;
   const resize = () => {
     const s = Math.min(window.devicePixelRatio || 1, 2) * k.scale;
     // measure the canvas itself: on phones innerHeight and the CSS viewport can differ
     // (collapsing address bar), which would misalign the glass panels
-    const w = Math.max(1, Math.round(canvas.clientWidth * s));
-    const h = Math.max(1, Math.round(canvas.clientHeight * s));
+    const w = Math.max(1, Math.round(cssW * s));
+    const h = Math.max(1, Math.round(cssH * s));
     if (canvas.width === w && canvas.height === h && surface && !dirty) return;
     dirty = false;
     canvas.width = w;
@@ -353,7 +373,10 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     initFramebuffers();
   };
   resize();
-  window.addEventListener('resize', () => resize());
+  // an unfrozen loop picks the new size up on its next frame, so the canvas is never left blank
+  const sized = () => { cssW = canvas.clientWidth; cssH = canvas.clientHeight; };
+  new ResizeObserver(sized).observe(canvas);
+  window.addEventListener('resize', () => { sized(); resize(); });
 
   /* ---------- Glass panels ----------
      Boxes are read every frame (panels move with scroll, overscroll and transitions) —
@@ -384,8 +407,23 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   new MutationObserver(() => stylesLive(2600)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('scroll', () => stylesLive(1300), { capture: true, passive: true });
   window.addEventListener('resize', () => { radius.clear(); stylesLive(500); });
+  let presetsSet = false;
   const frostNorm = (t: number) => 1 / (0.1 + 8 * (0.045 + (t >= 16 ? 0.04 : 0) + (t >= 24 ? 0.0275 : 0)));
 
+  // which panels are on screen: worked out while something can be changing them (and twice a second
+  // regardless), not on every frame
+  type Panel = { el: HTMLElement; home: boolean; view: HTMLElement | null; art: HTMLElement | null; blk: HTMLElement | null; preset: number };
+  const info = new WeakMap<HTMLElement, Panel>();
+  const panelOf = (el: HTMLElement) => {
+    let p = info.get(el);
+    if (!p) {
+      const view = el.closest<HTMLElement>('.pview');
+      p = { el, home: !!homeGrid?.contains(el), view, art: el.closest<HTMLElement>('.pp'), blk: view ? el.parentElement?.closest<HTMLElement>('.blk') ?? null : null, preset: el.classList.contains('socials__stripes') ? 1 : 0 };
+      info.set(el, p);
+    }
+    return p;
+  };
+  let panels: Panel[] = [], listedAt = -1e9;
   let lastGlass = '';
   const render = (still = false) => {
     const cr = canvas.getBoundingClientRect();
@@ -401,53 +439,58 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     }
     // up to 8 panels: skip the faded-out home grid while a view is open, and project panels
     // that are scrolled out of sight, so the visible ones always get the glass
-    const wh = innerHeight;
-    const glassEls = glassAll.filter((el) => {
-      if (el.closest('[hidden]') || el.closest('.pview:not(.is-active)')) return false;
-      if (gridA === 0 && homeGrid?.contains(el)) return false;
-      if (el.closest('.pview')) { const b = el.getBoundingClientRect(); if (b.bottom < 0 || b.top > wh) return false; }
-      return true;
-    }).slice(0, 8);
-    glassEls.forEach((el, i) => {
+    const nowT = performance.now();
+    if (live || nowT - listedAt > 500) {
+      listedAt = nowT;
+      const wh = innerHeight;
+      panels = glassAll.filter((el) => {
+        const p = panelOf(el);
+        if (el.closest('[hidden]') || (p.view && !p.view.classList.contains('is-active'))) return false;
+        if (gridA === 0 && p.home) return false;
+        if (p.view) { const b = el.getBoundingClientRect(); if (b.bottom < 0 || b.top > wh) return false; }
+        return true;
+      }).slice(0, 8).map(panelOf);
+    }
+    let clipV: HTMLElement | null = null, clipR: DOMRect | null = null;
+    panels.forEach(({ el, home, view, art, blk, preset }, i) => {
       glassClip[i * 2] = -1e5; glassClip[i * 2 + 1] = 1e5;
-      if (homeGrid?.contains(el)) glassA[i] = gridA;
-      else {
-        const view = el.closest<HTMLElement>('.pview');
-        if (view) {
-          // frosted card in a project view: fades with the view / its article / its own entrance
-          if (live || !alphaCache.has(el)) {
-            const cs = getComputedStyle(el);
-            const art = el.closest<HTMLElement>('.pp')!;
-            // a glass card inside a block (stat cards) also fades with that block's entrance
-            const blk = el.parentElement?.closest<HTMLElement>('.blk');
-            alphaCache.set(el, cs.visibility === 'hidden' ? 0
-              : parseFloat(cs.opacity) * parseFloat(getComputedStyle(art).opacity) * parseFloat(getComputedStyle(view).opacity)
-                * (blk ? parseFloat(getComputedStyle(blk).opacity) : 1));
-          }
-          glassA[i] = alphaCache.get(el)!;
-          const sc = view.firstElementChild!.getBoundingClientRect();
-          glassClip[i * 2] = cr.bottom - sc.bottom; glassClip[i * 2 + 1] = cr.bottom - sc.top;
-        } else glassA[i] = 1;
-      }
-      glassP[i] = el.classList.contains('socials__stripes') ? 1 : 0;
+      if (home) glassA[i] = gridA;
+      else if (view) {
+        // frosted card in a project view: fades with the view / its article / its own entrance
+        if (live || !alphaCache.has(el)) {
+          const cs = getComputedStyle(el);
+          // a glass card inside a block (stat cards) also fades with that block's entrance
+          alphaCache.set(el, cs.visibility === 'hidden' ? 0
+            : parseFloat(cs.opacity) * parseFloat(getComputedStyle(art!).opacity) * parseFloat(getComputedStyle(view).opacity)
+              * (blk ? parseFloat(getComputedStyle(blk).opacity) : 1));
+        }
+        glassA[i] = alphaCache.get(el)!;
+        if (clipV !== view) { clipV = view; clipR = view.firstElementChild!.getBoundingClientRect(); }
+        glassClip[i * 2] = cr.bottom - clipR!.bottom; glassClip[i * 2 + 1] = cr.bottom - clipR!.top;
+      } else glassA[i] = 1;
+      glassP[i] = preset;
       const b = el.getBoundingClientRect();
       // panel centre in the canvas's own space (y up)
-      glassData.set([b.left - cr.left + b.width / 2, cr.bottom - (b.top + b.height / 2), b.width / 2, b.height / 2], i * 4);
+      const o = i * 4;
+      glassData[o] = b.left - cr.left + b.width / 2; glassData[o + 1] = cr.bottom - (b.top + b.height / 2);
+      glassData[o + 2] = b.width / 2; glassData[o + 3] = b.height / 2;
       let rr = radius.get(el);
       if (rr === undefined) { rr = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0; radius.set(el, rr); }
       glassR[i] = rr;
     });
 
-    // frozen redraws: the liquid hasn't moved, so if no glass panel moved either, skip it
-    if (still) {
-      const key = glassData.join(',') + glassA.join(',') + glassClip.join(',');
-      if (key === lastGlass) return;
+    // redraws between background frames (and while frozen): the background hasn't moved, so if
+    // no glass panel moved either, skip it
+    if (still || live) {
+      const key = `${panels.length},${glassData.join(',')}${glassA.join(',')}${glassClip.join(',')}`;
+      if (still && key === lastGlass) return;
       lastGlass = key;
     }
     // 1) shade the liquid once into the surface texture (unchanged while frozen)
     const q1 = still ? null : pBegin('surface');
     if (!still) {
     P.surface.use();
+    gl.uniform4fv(P.surface.u['uLobe[0]'], lobesAt(bgTime * 0.035 * (BG.u_speed as number), gl.drawingBufferWidth / gl.drawingBufferHeight));
     gl.uniform2f(P.surface.u.u_resolution, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.uniform1f(P.surface.u.uPx, gl.drawingBufferWidth / Math.max(1, vw));
     gl.uniform1f(P.surface.u.u_time, bgTime);
@@ -466,11 +509,14 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     gl.uniform1fv(P.display.u['uGlassR[0]'], glassR);
     gl.uniform1fv(P.display.u['uGlassA[0]'], glassA);
     gl.uniform2fv(P.display.u['uGlassClip[0]'], glassClip);
-    gl.uniform1i(P.display.u.uGlassCount, fxOff('glass') ? 0 : glassEls.length);
+    gl.uniform1i(P.display.u.uGlassCount, fxOff('glass') ? 0 : panels.length);
     gl.uniform1fv(P.display.u['uGlassP[0]'], glassP);
-    gl.uniform3fv(P.display.u['uTint[0]'], GLASS_PRESETS.flatMap((g) => g.tint));
-    gl.uniform4fv(P.display.u['uPA[0]'], GLASS_PRESETS.flatMap((g) => g.a));
-    gl.uniform4fv(P.display.u['uPB[0]'], GLASS_PRESETS.flatMap((g) => g.b));
+    if (!presetsSet) {
+      presetsSet = true; // they never change: uploaded once
+      gl.uniform3fv(P.display.u['uTint[0]'], GLASS_PRESETS.flatMap((g) => g.tint));
+      gl.uniform4fv(P.display.u['uPA[0]'], GLASS_PRESETS.flatMap((g) => g.a));
+      gl.uniform4fv(P.display.u['uPB[0]'], GLASS_PRESETS.flatMap((g) => g.b));
+    }
     gl.uniform1i(P.display.u.uFrost, k.frost);
     gl.uniform1f(P.display.u.uFrostNorm, frostNorm(k.frost));
     gl.uniform1i(P.display.u.uSurface, surface.attach(0));
@@ -535,10 +581,22 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   // clock starts at a random point so each visit opens on a different arrangement
   let bgTime = 40 + Math.random() * 400;
 
+  /* The background drifts a fraction of a pixel per frame, so it is redrawn about 30 times a second
+     and looks the same as at 60 / 120 / 144 — for half to a fifth of the GPU work. In between, only
+     the glass is redrawn, and only when a panel has really moved (scrolling, transitions). */
+  const SURF_MS = 26; // → every 2nd frame at 60 Hz, every 4th at 120 / 144 Hz
+  // the fullscreen playground board covers everything here
+  const covered = () => { const c = document.documentElement.classList; return c.contains('survival-open') || (c.contains('view-lab') && performance.now() > stylesLiveUntil); };
   const frame = (now: number) => {
-    if (fxOff('fluid') || document.documentElement.classList.contains('survival-open')) { last = now; raf = requestAnimationFrame(frame); return; }
+    if (fxOff('fluid') || covered()) { last = now; raf = requestAnimationFrame(frame); return; }
+    // (a colour change between projects blends at the full rate)
+    if (palT0 < 0 && now - last < SURF_MS && now >= last) {
+      if (performance.now() < stylesLiveUntil) { const t0 = performance.now(); render(true); reportCpu('fluid', performance.now() - t0); }
+      raf = frozen ? 0 : requestAnimationFrame(frame);
+      return;
+    }
     const t0 = performance.now();
-    const dt = Math.min((now - last) / 1000, 1 / 30);
+    const dt = Math.min((now - last) / 1000, 1 / 20);
     last = now;
     resize();
     const timing = !!timer && !profOn() && pending.length < 3 && (timedFrames++ & 3) === 0;
@@ -546,7 +604,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     if (timing) { q = gl.createQuery(); gl.beginQuery(timer!.TIME_ELAPSED_EXT, q!); }
 
     // the background drifts on its own clock (stopped while frozen / reduced motion)
-    if (!reduceMotion && !fxOff('sim')) bgTime += dt;
+    if (!reduceMotion && !fxOff('sim')) bgTime += Math.max(0, dt);
     stepPalette(now);
     render();
     if (q) { gl.endQuery(timer!.TIME_ELAPSED_EXT); pending.push(q); }

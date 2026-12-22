@@ -195,6 +195,8 @@ async function runShader(canvas: HTMLCanvasElement, url: string) {
 
   const start = performance.now();
   let lastDraw = -1e9;
+  let cw = canvas.clientWidth, ch = canvas.clientHeight; // asking for these every frame forced a layout
+  new ResizeObserver(() => { cw = canvas.clientWidth; ch = canvas.clientHeight; }).observe(canvas);
   const frame = (now: number) => {
     // the governor may cap this to 30 fps at 1× pixels, or a still frame, on a struggling GPU
     const k = getKnobs();
@@ -205,8 +207,8 @@ async function runShader(canvas: HTMLCanvasElement, url: string) {
     if (!high && !still && now - lastDraw < 1000 / k.smallFps - 2) { requestAnimationFrame(frame); return; }
     lastDraw = now;
     const dpr = high ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-    const w = Math.round(canvas.clientWidth * dpr);
-    const h = Math.round(canvas.clientHeight * dpr);
+    const w = Math.round(cw * dpr);
+    const h = Math.round(ch * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h);
     gl.uniform2f(uRes, w, h);

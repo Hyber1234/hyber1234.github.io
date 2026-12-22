@@ -52,6 +52,8 @@ interface Hx {
   live: boolean;
   /** pending return to sleep after the pointer left the window */
   sleepT: number;
+  /** on (or near) the screen */
+  seen: boolean;
   blobUrl: string;
 }
 const reduce = (win: Window) => win.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -73,7 +75,7 @@ function setup(el: HTMLElement) {
   const hx: Hx = {
     el, win: el.querySelector<HTMLElement>('.hx__win')!, stage: el.querySelector<HTMLElement>('.hx__stage')!, frame: null,
     w: d.w, h: d.h, lw: d.w, sizes: { d, t: { w: n('tw', d.w), h: n('th', d.h) }, p: { w: n('pw', 390), h: n('ph', 844) } }, rs: el.hasAttribute('data-rs'), fs: 1,
-    pos: 0, max: 0, pending: null, focused: false, live: false, sleepT: 0, blobUrl: '',
+    pos: 0, max: 0, pending: null, focused: false, live: false, sleepT: 0, seen: true, blobUrl: '',
   };
   all.set(el, hx);
   // the page size follows the device (re-laid-out in place when the window crosses a breakpoint)
@@ -269,6 +271,7 @@ async function load(hx: Hx) {
     else if (hx.pending === 'fwd') hx.pos = Math.min(hx.max, hx.pos + 1);
     else if (hx.pending !== 'reload') hx.max = ++hx.pos;
     hx.pending = null;
+    restable(hx, f);
     watchInner(hx, f);
     dressInner(hx, f);
     buttons(hx);
@@ -276,6 +279,49 @@ async function load(hx: Hx) {
   f.src = src;
   hx.frame = f;
   hx.stage.insertBefore(f, hx.stage.firstChild);
+}
+
+/* An embedded page keeps its animation loops running even when it is scrolled away or its project is
+   closed (browsers only pause frames from other sites), and a prototype can cost several ms per
+   frame. Its requestAnimationFrame callbacks are held while it can't be seen and handed back,
+   in order, the moment it can — for the page it's the same as its tab being in the background. */
+type Rest = { off: boolean; held: Map<number, FrameRequestCallback>; flush: () => void };
+const rests = new WeakMap<Window, Rest>();
+function restable(hx: Hx, f: HTMLIFrameElement) {
+  const top = hx.el.ownerDocument.defaultView!;
+  if (/^\/admin/.test(top.location.pathname) || top !== top.top || !('IntersectionObserver' in top)) return; // the CMS previews stay as they are
+  try {
+    const w = f.contentWindow as (Window & typeof globalThis) | null;
+    if (!w || rests.has(w) || !w.document?.documentElement) return;
+    const raf = w.requestAnimationFrame.bind(w), caf = w.cancelAnimationFrame.bind(w);
+    const given = new Map<number, number>(); // our id → the browser's, for callbacks handed back
+    let id = 0;
+    const rest: Rest = {
+      off: false, held: new Map(),
+      flush: () => { const h = [...rest.held]; rest.held.clear(); for (const [n, cb] of h) given.set(n, raf((t) => { given.delete(n); cb(t); })); },
+    };
+    w.requestAnimationFrame = (cb) => { if (!rest.off) return raf(cb); rest.held.set(--id, cb); return id; };
+    w.cancelAnimationFrame = (n) => { if (n >= 0) { caf(n); return; } rest.held.delete(n); const g = given.get(n); if (g !== undefined) { caf(g); given.delete(n); } };
+    rests.set(w, rest);
+    watchRest(hx);
+  } catch { /* another origin: the browser already pauses it */ }
+}
+const watched = new WeakSet<HTMLElement>();
+function applyRest(hx: Hx, seen: boolean) {
+  const w = hx.frame?.contentWindow, r = w && rests.get(w);
+  if (!r) return;
+  const view = hx.el.closest('.pview');
+  const on = hx.focused || (seen && (!view || view.classList.contains('is-active')) && !hx.el.ownerDocument.documentElement.classList.contains('survival-open'));
+  if (r.off === !on) return;
+  r.off = !on;
+  if (on) r.flush();
+}
+function watchRest(hx: Hx) {
+  if (watched.has(hx.el)) { applyRest(hx, hx.seen); return; }
+  watched.add(hx.el);
+  const top = hx.el.ownerDocument.defaultView!;
+  new top.IntersectionObserver(([e]) => { hx.seen = e.isIntersecting; applyRest(hx, hx.seen); }, { rootMargin: '200px' }).observe(hx.stage);
+  top.addEventListener('viewchange', () => { for (const ms of [0, 400, 1500]) top.setTimeout(() => applyRest(hx, hx.seen), ms); });
 }
 
 /** same-page navigation inside the file (#hash links, pushState apps) doesn't fire 'load' */
@@ -415,6 +461,7 @@ function focus(hx: Hx) {
   layer.setAttribute('popover', 'manual');
   try { layer.showPopover(); } catch { layer.removeAttribute('popover'); }
   hx.el.classList.add('is-focused');
+  applyRest(hx, true);
   setLive(hx, true);
   // the top layer paints above every z-index: the site's cursor joins it, above the window
   const cur = doc.querySelector<HTMLElement>('.cursor');

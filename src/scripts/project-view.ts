@@ -12,6 +12,7 @@
  *   openProject(slug,'fade') / close()   everything else: fade
  */
 import type { Mode, ViewController } from './router';
+import { wakeVideos, restVideos } from './project-media';
 import { playWave, resetWave, ensureWaves } from './text';
 
 const EASE = 'cubic-bezier(0.65, 0, 0.25, 1)';
@@ -139,14 +140,16 @@ export function createProjectView(): ProjectViewController | null {
   const reset = (a: HTMLElement) => {
     a.querySelectorAll<HTMLElement>('.pp-reveal').forEach((el) => { io.unobserve(el); el.classList.remove('is-in'); el.style.transitionDelay = ''; });
     resetWave(a);
+    restVideos(a);
   };
   // show one article, staged (laid out, content hidden) until unstage()
   const stage = (s: string) => {
-    for (const a of articles) a.hidden = a.dataset.slug !== s;
+    for (const a of articles) { const hide = a.dataset.slug !== s; if (hide && !a.hidden) restVideos(a); a.hidden = hide; }
     slug = s;
     const a = articleOf(s)!;
     ensureWaves(a); // usually already split in idle time
     reset(a);
+    wakeVideos(a);
     // only the hero is needed now; the rest stays lazy (decoding them all at once during the
     // card flight caused 200 ms frames)
     const hi = a.querySelector<HTMLImageElement>('.pp-hero__img');
@@ -195,6 +198,7 @@ export function createProjectView(): ProjectViewController | null {
   if (open && slug) {
     const a = articleOf(slug)!;
     a.querySelectorAll('.pp-reveal').forEach((el) => el.classList.add('is-in'));
+    wakeVideos(a);
     requestAnimationFrame(() => playWave(a, 0.1, 0.04));
   }
 
