@@ -573,8 +573,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     palTo = cols;
     if (reduceMotion || k.lite) { setPal(cols); palT0 = -1; lastGlass = ''; render(); return; }
     palT0 = performance.now();
-    // frozen (low-power) mode: drive the blend with its own short loop
-    if (frozen) { const tick = (now: number) => { const going = stepPalette(now); lastGlass = ''; render(); if (going) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+    if (frozen) redrawFor(PAL_MS);
   });
 
   /* ---------- Loop ---------- */
@@ -627,7 +626,9 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     const wasFrozen = frozen;
     frozen = k.frozen;
     if (wasFrozen && !frozen && !raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); }
-    if (!first && frozen && (liteFlip || rebuild)) { lastGlass = ''; render(); } // redraw the still picture (with / without its glass)
+    // resizing wipes the canvas: draw it again right away, or it shows black until the next frame
+    if (!first && (rebuild || (frozen && liteFlip))) { lastGlass = ''; render(); }
+    if (!first && frozen && palT0 >= 0) redrawFor(PAL_MS); // frozen in the middle of a colour blend: finish it
     first = false;
   });
   // frozen: keep glass panels aligned while a view scrolls
@@ -638,13 +639,23 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     requestAnimationFrame(() => { scrollQueued = false; render(true); });
   }, { capture: true, passive: true });
   window.addEventListener('resize', () => { if (frozen) requestAnimationFrame(() => { lastGlass = ''; render(); }); });
-  // frozen: still redraw while a view change fades / moves the glass panels
-  window.addEventListener('viewchange', () => {
-    if (!frozen) return;
-    const until = performance.now() + 2600;
-    const tick = () => { render(true); if (frozen && performance.now() < until) requestAnimationFrame(tick); };
+  /* Frozen: the picture is still redrawn while a view change moves the glass panels or blends the
+     colours. There is only ever ONE such loop; another view change just extends it. (Each used to
+     start loops of its own, and the colour ones kept each other alive: after a dozen quick
+     reopenings the background was redrawn 30 times per screen frame.) */
+  let redrawUntil = 0, redrawing = false;
+  function redrawFor(ms: number) {
+    redrawUntil = Math.max(redrawUntil, performance.now() + ms);
+    if (redrawing) return;
+    redrawing = true;
+    const tick = (now: number) => {
+      if (!frozen) { redrawing = false; return; } // thawed: the main loop has taken over
+      if (palT0 >= 0) { stepPalette(now); lastGlass = ''; render(); } else render(true);
+      if (palT0 >= 0 || performance.now() < redrawUntil) requestAnimationFrame(tick); else redrawing = false;
+    };
     requestAnimationFrame(tick);
-  });
+  }
+  window.addEventListener('viewchange', () => { if (frozen) redrawFor(2600); });
   document.addEventListener('visibilitychange', () => {
     cancelAnimationFrame(raf);
     raf = 0;
@@ -673,7 +684,8 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     const first = needsCalibration();
     bootGpu(ms0); // may switch the whole page to lite mode, before any of it is shown
     let g = k.gpu, msG = ms0;
-    if (!first || k.lite) { /* a remembered level stays the starting point */ }
+    if (!first && !k.lite && k.gpu > 0 && ms0 < BUDGET / 2) { g = 0; seedGpu(0); } // remembered as weak, measured as strong: believe the measurement
+    else if (!first || k.lite) { /* a remembered level stays the starting point */ }
     else if (ms0 > BUDGET) {
       const ratio = ms0 / BUDGET;
       g = ratio < 1.4 ? 1 : ratio < 2 ? 2 : ratio < 2.8 ? 3 : ratio < 4.5 ? 4 : 5;

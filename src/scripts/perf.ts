@@ -52,8 +52,8 @@ export interface Knobs {
 }
 
 const GPU_MAX = 5, CPU_MAX = 3;
-const LITE_KEY = 'perf-lite-v2', LITE_FOR = 7 * 24 * 3600e3; // { at, n }: n visits in a row that turned out slow in use
-const KEY = 'perf-level-v3'; // v3: every device re-measures once with the startup GPU calibration
+const LITE_KEY = 'perf-lite-v3', LITE_FOR = 7 * 24 * 3600e3; // { at, n }: n visits in a row that turned out slow in use
+const KEY = 'perf-level-v4'; // v4: levels remembered before the 22 Dec fixes could be wrong (reopening projects pushed fast devices down)
 
 export function knobsFor(gpu: number, cpu: number, lite = false): Knobs {
   return {
@@ -91,7 +91,7 @@ let seeded = false; // a remembered level or an override exists — no startup c
     if (saved && typeof saved.g === 'number') { gpu = Math.min(GPU_MAX, saved.g); cpu = Math.min(CPU_MAX, saved.c); seeded = true; }
   } catch { /* none */ }
   try {
-    localStorage.removeItem('perf-lite-v1');
+    for (const old of ['perf-lite-v1', 'perf-lite-v2', 'perf-level-v3']) localStorage.removeItem(old);
     const was = JSON.parse(localStorage.getItem(LITE_KEY) || 'null');
     if (was && Date.now() - was.at < LITE_FOR) {
       strikes = was.n;
@@ -191,6 +191,9 @@ function judge() {
 /** fluid.ts: ms this GPU needs for one full quality frame, glass included (measured on every load) */
 export const wantsGpuCheck = () => canCheck() && !lite;
 export function bootGpu(ms: number) { boot.gpu = ms; judge(); }
+/** both measured comfortably fast while loading: a jerky page change is then the change itself (pictures
+ *  decoding, a video starting), and says nothing about the device */
+const provenFast = () => boot.gpu >= 0 && boot.gpu < BOOT.GPU_SOSO && boot.cpu >= 0 && boot.cpu < BOOT.CPU_SOSO;
 /** counts frames from the first script until the page is revealed; call the result right before that */
 export function bootCheck() {
   if (!canCheck() || lite) return () => {};
@@ -360,7 +363,10 @@ export function startGovernor() {
   const restart = (now: number) => { ivs = []; longs = []; frames = 0; windowStart = now; cpuAcc.clear(); };
   let moveFrom = 0, moveFrames = 0;
   window.addEventListener('viewchange', () => { settleUntil = performance.now() + W.SETTLE; moveFrom = 0; });
+  // a desktop window behind another one is slowed down by the browser: its pace isn't the device's
+  const desk = matchMedia('(hover: hover) and (pointer: fine)').matches;
   const tick = (now: number) => {
+    if (desk && !document.hasFocus()) { prev = moveFrom = 0; restart(now); requestAnimationFrame(tick); return; }
     if (now < settleUntil) {
       if (!moveFrom) { moveFrom = now; moveFrames = 0; } else moveFrames++;
       prev = now; restart(now); requestAnimationFrame(tick); return;
@@ -369,7 +375,7 @@ export function startGovernor() {
       // the transition just ended: opening a page this jerkily is lag as well
       const f = moveFrames / ((now - moveFrom) / 1000);
       moveFrom = 0;
-      if (!lite && canLite && !document.hidden && f < Math.min(W.TRANSITION_FPS, 0.75 * (1000 / Math.max(1000 / 60, capMs)))) {
+      if (!lite && canLite && !document.hidden && !provenFast() && f < Math.min(W.TRANSITION_FPS, 0.75 * (1000 / Math.max(1000 / 60, capMs)))) {
         score += 2;
         if (score >= W.LITE_ALWAYS) goLite(`opening pages: ${Math.round(f)} fps`);
       }
