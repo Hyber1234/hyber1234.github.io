@@ -209,8 +209,8 @@
     "live": null,
     "display": {
       "hero": "full",
-      "heroHeight": "tall",
-      "shade": 45,
+      "heroHeight": "short",
+      "shade": 47,
       "showYear": true,
       "showTags": true,
       "showStatement": false,
@@ -283,7 +283,7 @@
         "rowHeight": "m"
       }
     ],
-    "updated": "2026-12-19T18:58:34.779Z",
+    "updated": "2026-12-22T13:23:05.632Z",
     "logo": "/media/fulfilled-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
@@ -355,20 +355,44 @@
         },
         "type": "video",
         "source": "upload",
-        "url": "/media/1102-9oqzi.mp4",
+        "url": "/media/hypetally-walkthrough-vbipv.mp4",
         "poster": "",
         "aspect": "true",
-        "autoplay": false,
+        "autoplay": true,
         "loop": true,
         "controls": true,
         "full": true
+      },
+      {
+        "id": "bsak05jbom",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "desktop",
+          "hidden": false
+        },
+        "type": "html",
+        "src": "/media/hypetally-xwro2.html",
+        "width": 1440,
+        "height": 900,
+        "tablet": null,
+        "phone": {
+          "w": 390,
+          "h": 844
+        },
+        "phoneOn": true,
+        "responsive": true
       }
     ],
-    "updated": "2026-12-19T12:06:57.711Z",
+    "updated": "2026-12-22T14:13:53.681Z",
     "logo": "/media/hypetally-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
-    "hoverVideo": "/media/1102-ukjhk.mp4"
+    "hoverVideo": "/media/hypetally-walkthrough-vbipv.mp4"
   },
   {
     "slug": "rudescore",
