@@ -354,7 +354,7 @@ html.revealing :is(
 
 .hero__accent { color: var(--accent); }
 .hero__amp { color: #f0f1f2; }
-.hero__headline.is-one-line { white-space: nowrap; }
+.hero__headline { white-space: nowrap; } /* the two written lines only: hero.ts sizes the text to the card, so it never needs to wrap */
 .hero__headline.is-one-line br { display: none; }
 /* letters get knocked around by the cursor (hero.ts): no clipping once the intro is done,
    and no roll copy underneath */

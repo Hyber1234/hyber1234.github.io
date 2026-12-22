@@ -1,6 +1,7 @@
 /**
  * Hero headline:
- *  - Fit: sized to the card. Two lines when they fit at a readable size; when the card is
+ *  - Fit: sized to the card, and never more than the two written lines (the text can't wrap
+ *    by itself). Two lines when they fit at a readable size; when the card is
  *    too short for that (phones), it switches to one line so the text stays large.
  *  - Scatter: the cursor (or a finger) sweeping through the letters knocks them along its
  *    direction of travel, with a little spin; springs pull them back home. A letter can be
@@ -41,10 +42,11 @@ export function initHero(hero: HTMLElement) {
     const prev = head.style.cssText;
     head.style.fontSize = '100px';
     head.style.width = 'max-content';
+    head.style.maxWidth = 'none';
     head.classList.remove('is-one-line');
-    const w2 = head.scrollWidth;
+    const w2 = Math.max(1, Math.ceil(head.getBoundingClientRect().width) + 1); // +1: a rounded-off pixel must never push past the edge
     head.classList.add('is-one-line');
-    const w1 = head.scrollWidth;
+    const w1 = Math.max(1, Math.ceil(head.getBoundingClientRect().width) + 1);
     head.style.cssText = prev;
     const size2 = Math.min((W / w2) * 100, H / (2 * FIT.LINE), FIT.MAX);
     const size1 = Math.min((W / w1) * 100, H / FIT.LINE, FIT.MAX);
