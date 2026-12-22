@@ -22,9 +22,12 @@ export function initPerfOverlay() {
   setInterval(() => {
     const p = (window as unknown as { __perf?: { state(): { gpu: number; cpu: number; gpuMs: number; cpuMs: number } } }).__perf?.state();
     const k = getKnobs();
+    const b = (p as unknown as { boot: { gpu: number; cpu: number; pace: number; points: number } }).boot;
     box.textContent = [
       `fps ${stats.fps}  p50 ${stats.p50}ms / target ${stats.target}ms  slow ${stats.slowPct}%`,
       `level gpu ${p?.gpu} cpu ${p?.cpu}${k.lite ? '  LITE' : ''}  gpu ${p?.gpuMs}ms  cpu ${p?.cpuMs}ms`,
+      `load check: gpu ${b.gpu.toFixed(1)}ms  cpu ${b.cpu.toFixed(1)}x  intro ${b.pace.toFixed(1)}ms  = ${b.points} pts`,
+      k.lite ? `lite because ${stats.lite || 'remembered / forced'}` : `lag score ${stats.score}`,
       `calib ${stats.calibration || '(remembered level)'}`,
       `canvas ${bg?.width}x${bg?.height}  dpr ${devicePixelRatio}  frost ${k.frost}  sim ${k.sim}/${k.dye}${k.frozen ? ' FROZEN' : ''}`,
       renderer.slice(0, 48),

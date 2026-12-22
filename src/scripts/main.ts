@@ -11,7 +11,7 @@ import { initWaves } from './text';
 import { fxOff } from './fx';
 import { initPerfOverlay } from './perf-overlay';
 import { initCursor } from './cursor';
-import { getKnobs, onKnobs, startGovernor } from './perf';
+import { bootCheck, getKnobs, onKnobs, startGovernor } from './perf';
 
 const cursorFx = !document.documentElement.classList.contains('no-cursor-fx');
 applyPreview(); // ?preview: show the CMS draft before anything reads the DOM (cards, tilt, waves)
@@ -81,7 +81,9 @@ initHomeCovers();
 initCardVideo();
 // hero headline: fitted before the intro so its size never jumps
 document.querySelectorAll<HTMLElement>('.hero').forEach(initHero);
+const loaded = bootCheck(); // is this device up to the full page? (perf.ts)
 runIntro(() => {
+  loaded(); // the verdict, right before anything is shown
   startGovernor(); // measures this device's real frame pacing and adapts only what it must
   document.querySelectorAll<HTMLElement>('.playground').forEach(initPlayground);
   // header logo hover animation: build its frames once the page is up

@@ -7,7 +7,7 @@
  * Based on the approach popularised by Pavel Dobryakov's WebGL-Fluid-Simulation (MIT).
  */
 
-import { onKnobs, getKnobs, reportGpu, reportCpu, needsCalibration, seedGpu, stats } from './perf';
+import { onKnobs, getKnobs, reportGpu, reportCpu, needsCalibration, seedGpu, stats, wantsGpuCheck, bootGpu, knobsFor } from './perf';
 import { site } from '../lib/content';
 import { fxOff } from './fx';
 
@@ -427,6 +427,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   };
   let panels: Panel[] = [], listedAt = -1e9;
   let lastGlass = '';
+  let measuring = false; // load-time check: the page is still hidden, but its glass has to count
   const render = (still = false) => {
     if (still && k.lite) return; // lite mode: one still picture, the panels are plain CSS
     const cr = canvas.getBoundingClientRect();
@@ -436,7 +437,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     if (homeGrid) {
       if (live) {
         const gs = getComputedStyle(homeGrid);
-        gridA = gs.visibility === 'hidden' ? 0 : parseFloat(gs.opacity);
+        gridA = measuring ? 1 : gs.visibility === 'hidden' ? 0 : parseFloat(gs.opacity);
         alphaCache.set(homeGrid, gridA);
       } else gridA = alphaCache.get(homeGrid) ?? 1;
     }
@@ -653,20 +654,34 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
      A few real frames are rendered and timed (synchronised with a 1-pixel read), at full
      quality first. Only if they cost more than half a 60 fps frame does the starting level
      drop — proportionally, then re-checked once. Devices that handle it keep everything. */
-  if (needsCalibration() && !reduceMotion) {
+  if ((needsCalibration() || wantsGpuCheck()) && !reduceMotion) {
     const px = new Uint8Array(4);
     const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     const time = (n: number) => { sync(); const t = performance.now(); for (let i = 0; i < n; i++) { bgTime += 1 / 60; render(); } sync(); return (performance.now() - t) / n; };
     const BUDGET = 8; // ms of GPU work per frame we allow the background at 60 fps
+    // always at full quality, whatever level is remembered; the best of a few frames, because an idle
+    // GPU needs a moment to clock up
+    const keep = k;
+    const use = (q: typeof k) => { const re = q.scale !== k.scale; k = q; if (re) { dirty = true; resize(); } };
+    use(knobsFor(0, 0));
+    measuring = true; stylesLive(1000); listedAt = -1e9;
     time(1); // warm-up (shader compile, first texture uploads)
-    const ms0 = time(3);
-    let g = 0, msG = ms0;
-    if (ms0 > BUDGET) {
+    const until = performance.now() + 120;
+    let ms0 = Infinity;
+    for (let i = 0; i < 6 && (i < 3 || performance.now() < until); i++) ms0 = Math.min(ms0, time(1));
+    use(keep);
+    const first = needsCalibration();
+    bootGpu(ms0); // may switch the whole page to lite mode, before any of it is shown
+    let g = k.gpu, msG = ms0;
+    if (!first || k.lite) { /* a remembered level stays the starting point */ }
+    else if (ms0 > BUDGET) {
       const ratio = ms0 / BUDGET;
       g = ratio < 1.4 ? 1 : ratio < 2 ? 2 : ratio < 2.8 ? 3 : ratio < 4.5 ? 4 : 5;
       seedGpu(g);
       if (g < 5) { msG = time(3); if (msG > BUDGET * 1.3) { g = Math.min(5, g + 1); seedGpu(g); } }
-    } else seedGpu(0);
+    } else { g = 0; seedGpu(0); }
+    measuring = false; alphaCache.clear(); listedAt = -1e9; lastGlass = '';
+    if (frozen) render();
     stats.calibration = `full ${ms0.toFixed(1)} ms → rung ${g}${g ? ` (${msG.toFixed(1)} ms)` : ''}`;
   }
   // the canvas is invisible until the intro reveals the page: don't simulate/draw before that
