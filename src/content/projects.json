@@ -690,11 +690,11 @@
         "source": "upload",
         "url": "/media/cs2dle-guess-the-price-showcase-wenls.mp4",
         "poster": "",
-        "aspect": "16:9",
+        "aspect": "true",
         "autoplay": true,
         "loop": true,
         "controls": true,
-        "full": true
+        "full": false
       },
       {
         "id": "bk91rtoshi",
@@ -754,7 +754,7 @@
         "color": "accent"
       }
     ],
-    "updated": "2026-12-23T03:18:31.760Z",
+    "updated": "2026-12-23T03:22:23.653Z",
     "logo": "/media/cs2dle-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
