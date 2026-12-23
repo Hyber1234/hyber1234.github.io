@@ -53,7 +53,7 @@ Astro (static), TypeScript, plain CSS (`src/styles/global.css`), matter-js (logo
 - **Diagonal lines bar:** pill (999px radius), spacing 27.52 (CSS px), thickness .05, speed 19, line #6E6E6E.
 - **No static strokes anywhere** (`--border*` = transparent); the proximity shine and link-card full-outline glow remain. About skill tags keep a #ffffff40 border.
 - **Carousel container:** transparent (no bg).
-- **Project cards:** year as an inverted pill top-left, title bottom-left, no arrows; hover = full outline glow + title letter roll + 3D tilt.
+- **Project cards:** no year pill (CMS toggle `projectsPage.fields.year` is off), title bottom-left, no arrows; hover = full outline glow + title letter roll + 3D tilt.
 - **Projects banner** has the proximity shine (`data-glow`); its text hides immediately when returning home.
 - **Word windows** clip only at the bottom (`clip-path`) so rising letters aren't cut at the sides/top; `.pcard .split-word` clips tight at the top for the roll.
 - **Overview card text** no longer vanishes on hover (the text roll excludes wave text).

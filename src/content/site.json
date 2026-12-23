@@ -102,7 +102,7 @@
     "title": "Projects",
     "layout": "grid",
     "fields": {
-      "year": true,
+      "year": false,
       "title": true,
       "tags": true,
       "statement": false
