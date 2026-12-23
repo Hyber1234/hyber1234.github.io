@@ -667,9 +667,58 @@
         "width": 1440,
         "height": 900,
         "tablet": null,
-        "phone": null,
-        "phoneOn": false,
+        "phone": {
+          "w": 390,
+          "h": 844
+        },
+        "phoneOn": true,
         "responsive": false
+      },
+      {
+        "id": "bk8n54y5j8",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "video",
+        "source": "upload",
+        "url": "/media/cs2dle-guess-the-price-showcase-wenls.mp4",
+        "poster": "",
+        "aspect": "16:9",
+        "autoplay": true,
+        "loop": true,
+        "controls": true,
+        "full": true
+      },
+      {
+        "id": "bk91rtoshi",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "desktop",
+          "hidden": false
+        },
+        "type": "html",
+        "src": "/media/cs2dle-guess-the-price-prototype-0ya6w.html",
+        "width": 900,
+        "height": 600,
+        "tablet": null,
+        "phone": {
+          "w": 390,
+          "h": 600
+        },
+        "phoneOn": true,
+        "responsive": true
       },
       {
         "id": "b822434cg8",
@@ -705,7 +754,7 @@
         "color": "accent"
       }
     ],
-    "updated": "2026-12-23T01:34:00.586Z",
+    "updated": "2026-12-23T03:18:31.760Z",
     "logo": "/media/cs2dle-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
