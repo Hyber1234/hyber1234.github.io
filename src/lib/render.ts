@@ -137,6 +137,8 @@ export const htmlSizes = (b: { width: number; height: number; tablet?: { w: numb
 /* what an embed shows until it's used: a picture of its page at each device's size, made at build
    time (scripts/posters.mjs). None yet (a new upload in the CMS): a plain dark window. */
 const POSTERS: Record<string, { base: string; ws: number[] }> = (Object.values(import.meta.glob('./posters.json', { eager: true, import: 'default' }))[0] as Record<string, { base: string; ws: number[] }> | undefined) ?? {};
+/** a build-time picture exists for this file at this page size */
+export const hasPoster = (src: string, w: number, h: number) => !!POSTERS[`${src}|${w}x${h}`];
 function hxPoster(src: string, s: ReturnType<typeof htmlSizes>, phone: boolean) {
   const at = (z: { w: number; h: number }) => {
     const p = POSTERS[`${src}|${z.w}x${z.h}`];

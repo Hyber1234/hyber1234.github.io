@@ -16,7 +16,8 @@
  * On the site nothing of the page is loaded until the visitor uses it (the cover, or Focus): until
  * then the stage holds a picture of it (scripts/posters.mjs). While it's in use the site's own
  * background waits; when the visitor is done the page is held still, and it is removed again when
- * the project is closed. The CMS previews load it straight away.
+ * the project is closed. The CMS previews show the picture too (three live copies made editing lag)
+ * and load the page only for Focus, letting go of it when that closes.
  *
  * Used by the site (initBlocks) and by the CMS builder previews (each preview is its own
  * document, so everything here works on the element's ownerDocument / defaultView).
@@ -67,8 +68,8 @@ interface Hx {
 }
 const reduce = (win: Window) => win.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const all = new WeakMap<HTMLElement, Hx>();
-/** CMS previews (or the site shown inside another page): the embed loads by itself, as a preview should */
-const isCms = (win: Window) => /^\/admin/.test(win.location.pathname) || win !== win.top;
+/** one of the CMS builder's previews (srcdoc frames) */
+const isCms = (win: Window) => /^\/admin/.test(win.location.pathname) || win.location.href === 'about:srcdoc';
 
 /** wire every .hx inside root (safe to call again: each one is set up once) */
 export function initHtmlEmbeds(root: ParentNode = document) {
@@ -103,12 +104,8 @@ function setup(el: HTMLElement) {
   pickSize();
   if (hx.rs) grips(hx);
   // contentRect is the layout width (fractional, and not affected by the CMS canvas zoom)
-  // in the CMS the page loads the first time the window has a size; on the site, when it's used
-  let loaded = false;
   const ro = new win.ResizeObserver((es) => {
-    const w = es[0]?.contentRect.width ?? 0;
-    fit(hx, w);
-    if (w > 0 && !loaded && isCms(win)) { loaded = true; load(hx); }
+    fit(hx, es[0]?.contentRect.width ?? 0);
   });
   ro.observe(hx.stage);
   hx.win.addEventListener('click', (e) => {
@@ -187,10 +184,11 @@ function reveal(hx: Hx, f: HTMLIFrameElement) {
 }
 /** the project was closed: let go of the page (its memory, timers, sounds) and show the picture again */
 function unload(hx: Hx) {
-  if (!hx.frame) return;
+  if (!hx.asked) return;
   setLive(hx, false);
-  hx.frame.remove();
+  hx.frame?.remove();
   hx.frame = null;
+  if (hx.blobUrl) { URL.revokeObjectURL(hx.blobUrl); hx.blobUrl = ''; }
   hx.asked = false;
   hx.stage.querySelector('.hx__sb')?.remove();
   hx.el.classList.remove('is-ready', 'is-loading');
@@ -335,13 +333,13 @@ async function load(hx: Hx) {
   if (/^https:\/\/raw\.githubusercontent\.com\//.test(url)) {
     try {
       const text = await (await fetch(url)).text();
+      if (hx.frame || !hx.focused) return; // closed again while it was on its way
       hx.blobUrl = src = URL.createObjectURL(new Blob([text], { type: 'text/html' }));
     } catch { hx.stage.insertAdjacentHTML('beforeend', '<span class="hx__msg">Couldn’t load the file</span>'); return; }
   }
   const f = doc.createElement('iframe');
   f.className = 'hx__frame';
   f.title = hx.el.dataset.title || 'Embedded page';
-  if (isCms(doc.defaultView!)) f.setAttribute('loading', 'lazy');
   f.setAttribute('allow', 'fullscreen; autoplay; clipboard-write');
   f.style.width = `${hx.lw}px`;
   f.style.height = `${hx.h}px`;
@@ -610,6 +608,7 @@ function unfocus(hx: Hx, instant = false) {
     const cur = doc.querySelector<HTMLElement>('.cursor[popover]');
     if (cur) { try { cur.hidePopover(); } catch { /* closed */ } cur.removeAttribute('popover'); }
     setLive(hx, false);
+    if (isCms(win)) unload(hx);
     fit(hx);
     if (!instant && !gone(hx)) quieted.forEach((v) => v.play().catch(() => {}));
     quieted = [];

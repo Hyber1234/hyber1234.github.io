@@ -9,8 +9,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useStore, state, updateProject, undo, redo, toast } from '../store';
 import type { Block, BlockType, Project, Site } from '../../lib/types';
-import { renderArticle, renderBlock, esc, projectBg } from '../../lib/render';
+import { renderArticle, renderBlock, esc, projectBg, hasPoster, htmlSizes } from '../../lib/render';
 import { initHtmlEmbeds } from '../../scripts/html-embed';
+import { shot, shotNow } from '../shots';
 import { fitLines } from '../../scripts/fit-line';
 import { I } from '../ui';
 import { META, newBlock, blockLabel, blockKind } from '../blocks-def';
@@ -62,6 +63,11 @@ const publishedList = (p: Project) => state.draft!.projects.filter((x) => x.stat
 const sanitizeRich = (h: string) => h.replace(/<(?!\/?(b|strong|i|em|a|br|p|ul|ol|li|mark)\b)[^>]*>/gi, '').replace(/\s(style|class)="[^"]*"/gi, '');
 /** is the block shown at this device (site CSS: "desktop" = ≥640px, "phone" = <640px) */
 export const visibleOn = (b: Block, d: Dev) => !b.common.hidden && (b.type === 'html' ? d !== 'phone' || !!b.phoneOn : b.common.show === 'all' || (b.common.show === 'phone' ? d === 'phone' : d !== 'phone'));
+
+/** An embed in a preview never matches its own markup again (it's wired up, scaled, given its picture),
+    so what it was made from is kept: only a change to the embed itself replaces it. */
+const madeFrom = new WeakMap<Element, string>();
+const isEmbed = (e: Element) => e.classList.contains('blk--html');
 
 /* ------------------------------------------------------------------ one device preview */
 function DeviceFrame({ dev, site, pal, active, height, onDoc, onFocus }: { dev: (typeof DEVS)[number]; site: Site; pal?: string[]; active: boolean; height: number; onDoc: (d: Dev, doc: Document, el: HTMLIFrameElement) => void; onFocus: (d: Dev) => void }) {
@@ -335,11 +341,13 @@ export function Builder({ p }: { p: Project }) {
         tpl.innerHTML = html;
         const next = [...tpl.content.children] as HTMLElement[], prev = art ? [...art.children].filter((c) => !c.classList.contains('ov')) as HTMLElement[] : [];
         const key = (e: HTMLElement) => e.dataset.block ?? e.className.split(' ')[0];
+        const norm = (h: string) => h.replace(/ (contenteditable|spellcheck|data-pseudo)="[^"]*"/g, '');
+        const embeds = next.filter(isEmbed).map((e) => norm(e.outerHTML));
         const sameShape = art && next.length === prev.length && next.every((n2, i) => key(n2) === key(prev[i]));
         if (sameShape) {
-          const norm = (h: string) => h.replace(/ (contenteditable|spellcheck|data-pseudo)="[^"]*"/g, '');
-          next.forEach((n2, i) => { const o = prev[i]; if (norm(o.outerHTML) !== norm(n2.outerHTML)) o.replaceWith(n2); });
+          next.forEach((n2, i) => { const o = prev[i]; const src = norm(n2.outerHTML); if (isEmbed(n2) ? madeFrom.get(o) !== src : norm(o.outerHTML) !== src) o.replaceWith(n2); });
         } else root.innerHTML = `<article class="pp cms-editing">${html}</article>`;
+        root.querySelectorAll('.blk--html').forEach((e, i) => madeFrom.set(e, embeds[i]));
         root.dataset.html = html;
         root.querySelector('.pp-hero')?.setAttribute('data-pseudo', 'hero');
         root.querySelector('.pp-overview')?.setAttribute('data-pseudo', 'overview');
@@ -406,6 +414,33 @@ export function Builder({ p }: { p: Project }) {
   };
   const onWheelAtRef = useRef(onWheelAt); onWheelAtRef.current = onWheelAt;
 
+  /** embeds without a picture from the build (just uploaded, or a new page size) get one made here */
+  const embedPictures = (art: HTMLElement, d: Dev) => {
+    art.querySelectorAll<HTMLElement>('.blk--html').forEach((el) => {
+      const b = pRef.current.blocks.find((x) => x.id === el.dataset.block);
+      const stage = el.querySelector<HTMLElement>('.hx__stage');
+      if (b?.type !== 'html' || !b.src || !stage || !visibleOn(b, d)) return;
+      const z = htmlSizes(b)[d === 'desktop' ? 'd' : d === 'tablet' ? 't' : 'p'];
+      const key = `${b.src}|${z.w}x${z.h}`;
+      if (stage.dataset.shot === key || hasPoster(b.src, z.w, z.h)) return;
+      const show = (u: string) => {
+        if (!u || !stage.isConnected) return;
+        const img = stage.ownerDocument.createElement('img');
+        img.className = 'hx__poster';
+        img.alt = '';
+        img.draggable = false;
+        img.src = u;
+        stage.querySelector('picture, .hx__poster')?.remove();
+        stage.prepend(img);
+      };
+      stage.dataset.shot = key;
+      const now = shotNow(b.src, z.w, z.h);
+      if (now) { show(now); return; }
+      // wait for the size to settle: typing 1440 passes through 1, 14, 144
+      setTimeout(() => { if (stage.isConnected) shot(b.src, z.w, z.h).then(show); }, 700);
+    });
+  };
+
   /** selection outline, toolbar, insert points and inline editing in one preview */
   const decorate = (doc: Document, d: Dev) => {
     const root = doc.getElementById('root')!;
@@ -415,6 +450,7 @@ export function Builder({ p }: { p: Project }) {
     const art = root.querySelector<HTMLElement>('.pp');
     if (!art) return;
     initHtmlEmbeds(art);
+    embedPictures(art, d);
     fitLines(art.ownerDocument);
     const rr = root.getBoundingClientRect();
     const els = Array.from(art.querySelectorAll<HTMLElement>(':scope > [data-block]')).filter((el) => el.offsetParent !== null);
