@@ -19,7 +19,7 @@
     "live": null,
     "display": {
       "hero": "full",
-      "heroHeight": "tall",
+      "heroHeight": "short",
       "shade": 26,
       "showYear": true,
       "showTags": true,
@@ -397,7 +397,7 @@
         "marks": true
       }
     ],
-    "updated": "2026-12-26T14:44:12.000Z",
+    "updated": "2026-12-26T14:52:13.356Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
