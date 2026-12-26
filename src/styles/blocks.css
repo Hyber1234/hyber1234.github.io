@@ -49,7 +49,8 @@
 html.glass-live .pview .blk-bg-glass { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; box-shadow: none; }
 .blk-bg-accent { background: var(--accent); color: var(--accent-ink, #031417); }
 .blk-bg-accent .blk-eyebrow, .blk-bg-accent .blk-rich, .blk-bg-accent .blk-stat__l { color: rgb(3 20 23 / 0.75); }
-.blk-bg-none { padding: 0 clamp(4px, 1vw, 12px); }
+/* no background = no inset: what's in it lines up with the edges of the cards around it */
+.blk-bg-none { padding: 0; }
 @media (max-width: 639px) { .blk-only-desktop { display: none !important; } }
 @media (min-width: 640px) { .blk-only-phone { display: none !important; } }
 .blk-empty { display: grid; place-items: center; min-height: 160px; border: 1px dashed rgb(255 255 255 / 0.2); border-radius: 14px; color: var(--faint); font-family: var(--font-mono); font-size: 12px; }
@@ -412,15 +413,27 @@ html.glass-live .pview .blk-stats.st-glass .blk-stat { background: transparent; 
 .blk-gif.is-full.is-true .blk-gif__frame { display: block; }
 .blk-gif.is-full.is-true .blk-gif__frame img, .blk-gif.is-full.is-true .blk-gif__frame video { width: 100%; max-height: none; }
 
+/* ---------- "Full" means edge to edge, for every block ----------
+   Things with a width of their own (true-size media, capped GIFs and videos, vertical timelines,
+   true-size slides) give it up as soon as the block, or its own setting, says full width. */
+.blk.bw-full > .blk-gif.is-ratio { width: 100%; }
+.blk.bw-full > .blk-gif.is-true .blk-gif__frame, .blk.bw-full > .blk-image.is-true .blk-image__frame, .blk-image.w-full.is-true .blk-image__frame { display: block; }
+.blk.bw-full > .blk-gif.is-true .blk-gif__frame :is(img, video), .blk.bw-full > .blk-image.is-true .blk-image__frame img, .blk-image.w-full.is-true .blk-image__frame img, .blk.bw-full > .blk-video.is-true video { width: 100%; max-width: none; max-height: none; }
+.blk-video.is-landscape { width: 100%; } /* the screen-height cap is for square and portrait ones */
+.blk.bw-full .blk-tl__steps { max-width: none !important; }
+.blk-car.z-full.sh-true .blk-car__slide { width: 100%; }
+.blk-car.z-full.sh-true .blk-car__slide img { width: 100%; max-width: none; max-height: none; }
+.blk.bw-full .blk-car__slide { flex: 1 0 auto; } /* too few slides to fill the row: they grow */
+
 /* ---------- justified gallery: equal-height rows that fill the width ----------
-   Each tile grows in proportion to its image (--r = width/height); the last row keeps the
-   target height instead of stretching (the ::after filler soaks up the slack). */
+   Each tile grows in proportion to its image (--r = width/height), so every row reaches both edges,
+   the last one too. scripts/fit-line.ts shares the images out over the rows (--b = a tile's width)
+   so a leftover one isn't blown up on a row of its own. */
 .blk-gallery.g-justified { display: flex; flex-wrap: wrap; gap: var(--gg, var(--gap)); --rh: clamp(180px, 22vw, 320px); }
 .blk-gallery.g-justified.rh-s { --rh: clamp(140px, 15vw, 220px); }
 .blk-gallery.g-justified.rh-l { --rh: clamp(220px, 30vw, 440px); }
 .blk-gallery.g-justified.gap-tight { --gg: 6px; } .blk-gallery.g-justified.gap-loose { --gg: 32px; }
-.blk-gallery.g-justified::after { content: ''; flex: 999 1 0; }
-.blk-gallery.g-justified .blk-gallery__tile { flex: var(--r, 1.5) 1 calc(var(--r, 1.5) * var(--rh)); min-width: 0; margin: 0; }
+.blk-gallery.g-justified .blk-gallery__tile { flex: var(--r, 1.5) 1 var(--b, calc(var(--r, 1.5) * var(--rh))); min-width: 0; margin: 0; }
 .blk-gallery.g-justified .blk-gallery__tile img { display: block; width: 100%; height: auto; aspect-ratio: var(--r, 1.5); object-fit: cover; border-radius: calc(var(--radius) * 0.7); }
 @media (max-width: 639px) { .blk-gallery.g-justified { --rh: 120px; } .blk-gallery.g-justified.rh-s { --rh: 90px; } .blk-gallery.g-justified.rh-l { --rh: 160px; } }
 

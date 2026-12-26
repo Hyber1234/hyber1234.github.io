@@ -81,6 +81,7 @@ Astro (static), TypeScript, plain CSS (`src/styles/global.css`), matter-js (logo
 - Governor also: judges pages under 12 fps (it used to skip them), ignores 1.4 s after a view change, and treats a steady 30 fps that doesn't react to lighter rungs as a browser cap (battery saver) and restores full quality.
 
 ## Features (unchanged basics)
+- **Full width means edge to edge** (owner's choice): blocks without a background have no side padding, so they line up with the cards; "Full" (block or shared Width setting) overrides true-size / capped media (end of `blocks.css`). Justified galleries fill every row (`fitRows` in `scripts/fit-line.ts`).
 - **Overview text width** (`display.bodyWidth`, px; builder → Overview): applies on every screen whose card has that room, full width on narrower ones. Unset = 60ch.
 - **Project banner title** (`fitHero` in `scripts/fit-line.ts`): desktop / tablet: the title shrinks so the tags always fit beside it, with at least 130px between them on desktop (owner's choice). Phones (< 640px, and small tablets when the title would lose a third of its size): tags go under it, scaled to one row.
 - **No video plays in the CMS** (owner's choice): `src/admin/stills.tsx` turns videos into still pictures (one frame grabbed per video, one at a time, then unloaded). Preview HTML goes through `stillHtml` + `fillStills`; lists use `<Still>`. Never put a `<video src>` into the CMS that loads by itself.

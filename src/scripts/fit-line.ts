@@ -8,6 +8,7 @@
  */
 const SEL = '.pp-next__id';
 const HERO = '.pp-hero__shade';
+const ROWS = '.blk-gallery.g-justified';
 const ros = new WeakMap<object, ResizeObserver>();
 const watched = new WeakSet<Element>();
 
@@ -21,6 +22,35 @@ function fit(id: HTMLElement) {
   if (need <= avail + 0.5) return;
   const fs = parseFloat(getComputedStyle(id).fontSize) || 16;
   id.style.setProperty('--fit', `${Math.floor(fs * (avail / need) * 0.98 * 100) / 100}px`);
+}
+
+/** justified gallery: which images share a row. Picks the split whose rows come closest to the
+ *  chosen row height when stretched to the full width */
+function fitRows(g: HTMLElement) {
+  const tiles = [...g.children].filter((t) => t.matches('.blk-gallery__tile')) as HTMLElement[];
+  const W = g.clientWidth, n = tiles.length;
+  if (!W || !n) return;
+  const cs = g.ownerDocument.defaultView!.getComputedStyle(g), gap = parseFloat(cs.columnGap) || 0;
+  const r = tiles.map((t) => parseFloat(t.style.getPropertyValue('--r')) || 1.5);
+  tiles.forEach((t) => t.style.removeProperty('--b'));
+  // the row height asked for (--rh is a clamp(): read it back from a tile's flex-basis)
+  const want = (parseFloat(g.ownerDocument.defaultView!.getComputedStyle(tiles[0]).flexBasis) || 300 * r[0]) / r[0];
+  const best = [0], from = [0];
+  for (let j = 1; j <= n; j++) {
+    best[j] = Infinity;
+    for (let i = j - 1, sum = 0; i >= 0; i--) {
+      sum += r[i];
+      const h = (W - gap * (j - i - 1)) / sum;
+      if (h <= 0) break;
+      const cost = best[i] + Math.log(h / want) ** 2;
+      if (cost < best[j]) { best[j] = cost; from[j] = i; }
+    }
+  }
+  for (let j = n; j > 0; j = from[j]) {
+    const i = from[j], sum = r.slice(i, j).reduce((a, b) => a + b, 0), room = W - gap * (j - i - 1);
+    // a hair under, so the row never wraps on rounding; growing closes it
+    for (let k = i; k < j; k++) tiles[k].style.setProperty('--b', `${((room * r[k]) / sum - 0.5).toFixed(2)}px`);
+  }
 }
 
 function fitHero(box: HTMLElement) {
@@ -77,8 +107,8 @@ function fitHero(box: HTMLElement) {
 }
 
 export function fitLines(root: ParentNode = document) {
-  const ids = root.querySelectorAll<HTMLElement>(SEL), heroes = root.querySelectorAll<HTMLElement>(HERO);
-  const any = ids[0] ?? heroes[0];
+  const ids = root.querySelectorAll<HTMLElement>(SEL), heroes = root.querySelectorAll<HTMLElement>(HERO), rows = root.querySelectorAll<HTMLElement>(ROWS);
+  const any = ids[0] ?? heroes[0] ?? rows[0];
   if (!any) return;
   const win = (any.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
   // one observer per window: the CMS builder runs this inside each preview iframe
@@ -87,6 +117,7 @@ export function fitLines(root: ParentNode = document) {
     ro = new win.ResizeObserver((es) => es.forEach((e) => {
       const el = e.target as HTMLElement;
       if (el.matches(HERO)) { fitHero(el); return; }
+      if (el.matches(ROWS)) { fitRows(el); return; }
       const id = el.querySelector<HTMLElement>(SEL);
       if (id) fit(id);
     }));
@@ -95,5 +126,10 @@ export function fitLines(root: ParentNode = document) {
   const watch = (el: Element | null) => { if (el && !watched.has(el)) { watched.add(el); ro!.observe(el); } };
   ids.forEach((id) => { fit(id); watch(id.parentElement); });
   heroes.forEach((h) => { fitHero(h); watch(h); });
+  rows.forEach((g) => {
+    fitRows(g);
+    if (!watched.has(g)) g.addEventListener('load', () => fitRows(g), true); // proportions can arrive with the image
+    watch(g);
+  });
   any.ownerDocument.fonts?.ready.then(() => { ids.forEach(fit); heroes.forEach(fitHero); });
 }

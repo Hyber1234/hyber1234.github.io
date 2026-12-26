@@ -258,7 +258,7 @@ export function renderBlock(b: Block): string {
     case 'video': {
       const tru = b.aspect === 'true' && b.source === 'upload';
       const full = b.full ? ' is-full' : '';
-      const ar = tru ? `class="blk-video is-true${full}"` : `class="blk-video${full}" style="aspect-ratio:${(b.aspect === 'true' ? '16:9' : b.aspect).replace(':', '/')};--ar:${(() => { const [w, h] = (b.aspect === 'true' ? '16:9' : b.aspect).split(':').map(Number); return (w / h).toFixed(4); })()}"`;
+      const ar = tru ? `class="blk-video is-true${full}"` : `class="blk-video${full}${b.aspect === '16:9' || b.aspect === 'true' || b.aspect === '4:3' ? ' is-landscape' : ''}" style="aspect-ratio:${(b.aspect === 'true' ? '16:9' : b.aspect).replace(':', '/')};--ar:${(() => { const [w, h] = (b.aspect === 'true' ? '16:9' : b.aspect).split(':').map(Number); return (w / h).toFixed(4); })()}"`;
       let inner = '<div class="blk-empty">Add a video</div>';
       if (b.source === 'upload' && b.url) inner = `<video src="${esc(R(b.url))}"${b.poster ? ` poster="${esc(R(b.poster))}"` : ''}${b.controls ? ' controls' : ''}${b.loop ? ' loop' : ''}${b.autoplay ? ' autoplay muted' : ''} playsinline preload="metadata"></video>`;
       else if (b.url) {

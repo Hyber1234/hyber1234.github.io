@@ -361,15 +361,15 @@ export function Builder({ p }: { p: Project }) {
         const key = (e: HTMLElement) => e.dataset.block ?? e.className.split(' ')[0];
         const norm = (h: string) => h.replace(/ (contenteditable|spellcheck|data-pseudo)="[^"]*"/g, '');
         const embeds = next.filter(isEmbed).map((e) => norm(e.outerHTML));
-        // the banner and the next card get their text fitted after they're drawn: compare what they were made from
-        const isFitted = (e: Element) => e.matches('.pp-hero, .pp-next');
+        // the banner, the next card and galleries get fitted after they're drawn: compare what they were made from
+        const isFitted = (e: Element) => e.matches('.pp-hero, .pp-next, .blk--gallery');
         const fitted = next.filter(isFitted).map((e) => norm(e.outerHTML));
         const sameShape = art && next.length === prev.length && next.every((n2, i) => key(n2) === key(prev[i]));
         if (sameShape) {
           next.forEach((n2, i) => { const o = prev[i]; const src = norm(n2.outerHTML); if (isEmbed(n2) || isFitted(n2) ? madeFrom.get(o) !== src : norm(o.outerHTML) !== src) o.replaceWith(n2); });
         } else root.innerHTML = `<article class="pp cms-editing">${html}</article>`;
         root.querySelectorAll('.blk--html').forEach((e, i) => madeFrom.set(e, embeds[i]));
-        root.querySelectorAll('.pp > .pp-hero, .pp > .pp-next').forEach((e, i) => madeFrom.set(e, fitted[i]));
+        root.querySelectorAll('.pp > .pp-hero, .pp > .pp-next, .pp > .blk--gallery').forEach((e, i) => madeFrom.set(e, fitted[i]));
         root.dataset.html = html;
         root.querySelector('.pp-hero')?.setAttribute('data-pseudo', 'hero');
         root.querySelector('.pp-overview')?.setAttribute('data-pseudo', 'overview');
