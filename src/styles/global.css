@@ -1567,9 +1567,21 @@ html.glass-live .playground { background: transparent; -webkit-backdrop-filter: 
   padding: 6px 12px; border-radius: 999px; background: rgb(0 0 0 / 0.35);
   font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.04em; color: rgb(255 255 255 / 0.75);
 }
+/* videos, embeds and sliders fill the room there is, whatever their own size */
+.lightbox .lightbox__video[controls] { cursor: pointer; background: #000; }
+.lightbox__video[controls], .lightbox__node {
+  aspect-ratio: var(--ar, 1.7778); width: min(calc(100vw - 132px), calc((100dvh - 156px) * var(--ar, 1.7778))); height: auto; max-width: none; max-height: none;
+}
+.lightbox .lightbox__node { cursor: auto; border: 0; background-color: #0b0f11; }
+.lightbox__node.is-page { aspect-ratio: auto; width: calc(100vw - 132px); height: calc(100dvh - 156px); background-color: #fff; }
+.lightbox.is-player .lightbox__prev { left: 7px; }
+.lightbox.is-player .lightbox__next { right: 7px; }
 html.lb-open, html.lb-open body { overflow: hidden; }
 @media (max-width: 639px) {
   .lightbox__img { max-width: calc(100vw - 24px); max-height: calc(100dvh - 160px); border-radius: 10px; }
+  .lightbox__video[controls], .lightbox__node { width: min(calc(100vw - 24px), calc((100dvh - 160px) * var(--ar, 1.7778))); }
+  .lightbox__node.is-page { width: calc(100vw - 24px); height: calc(100dvh - 160px); }
+  .lightbox.is-player .lightbox__prev { left: 18px; } .lightbox.is-player .lightbox__next { right: 18px; }
   .lightbox__btn { width: 46px; height: 46px; }
   .lightbox__close { top: 14px; right: 14px; }
   .lightbox__prev, .lightbox__next { top: auto; bottom: 18px; margin-top: 0; }
@@ -1726,6 +1738,7 @@ a.labx-edit { text-decoration: none; }
 }
 .pp .blk-gallery__tile [data-zoomable] { --hr: calc(var(--radius) * 0.7); }
 .blk-car__slide img { --hr: var(--radius); }
+.pp .blk-video.is-true video[data-zoomable] { --hr: var(--radius); }
 .mockups__item { --hr: 12px; }
 @media (hover: hover) {
   .pp [data-zoomable]:hover, .blk-car__slide:hover img, .mockups__item:hover {

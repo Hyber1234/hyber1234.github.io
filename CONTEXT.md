@@ -81,6 +81,7 @@ Astro (static), TypeScript, plain CSS (`src/styles/global.css`), matter-js (logo
 - Governor also: judges pages under 12 fps (it used to skip them), ignores 1.4 s after a view change, and treats a steady 30 fps that doesn't react to lighter rungs as a browser cap (battery saver) and restores full quality.
 
 ## Features (unchanged basics)
+- **Focus viewer** (`scripts/lightbox.ts`, wired in `blocks.ts`): on project pages a click opens images, GIFs and videos **without** controls; videos with controls keep their own player and fullscreen (owner's choice). Video links, embeds and compare sliders get a corner `.blk-focus` button. In the viewer a video continues from the page's position, has controls, and hands its position back on close.
 - Intro: logo clip → flies to header → outlines draw then fade → images + letter-wave text → background fades in. Skipped when entering a view URL.
 - Mini-game (logo box): drag/throw, health, score, charge blasts, golden logo, mute (no score/sound on touch devices).
 - Mockups carousel: drift, drag/flick with momentum (touch tuned), wheel ticks.

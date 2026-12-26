@@ -1,6 +1,7 @@
 /**
- * Focused media viewer, shared by the home mockups carousel and every image / GIF on project
- * pages. The picture grows out of the one that was clicked, centred on a darkened, blurred
+ * Focused media viewer, shared by the home mockups carousel and everything visual on project
+ * pages: images, GIFs, videos, video links / embeds and before-after sliders.
+ * The picture grows out of the one that was clicked, centred on a darkened, blurred
  * backdrop, then swaps to a higher-resolution file. Arrows / keys / swipes step through the
  * set; the ✕, Esc or a click anywhere off the picture closes it (it shrinks back into its
  * thumbnail when that is still on screen), and the page is exactly where it was.
@@ -8,6 +9,10 @@
  * Zoom: the wheel or a pinch zooms around the pointer, a double-click (or double-tap) toggles
  * 2.5×, the + / − / fit buttons and the + − 0 keys work too; while zoomed, dragging pans and
  * swipes don't change pictures.
+ *
+ * Videos carry on from the moment they were at on the page, with the player's controls (Space
+ * plays / pauses), and hand their position back on close. Whatever was playing on the page rests
+ * while the viewer is open.
  */
 export interface LightboxItem {
   /** shown at once (usually what the thumbnail already loaded) */
@@ -16,7 +21,11 @@ export interface LightboxItem {
   full?: string;
   alt?: string;
   /** 'video' for MP4 / WebM GIFs (played muted on a loop) */
-  kind?: 'image' | 'video';
+  kind?: 'image' | 'video' | 'node';
+  /** a real video (not a GIF): controls, and it continues where the page's one was */
+  player?: boolean;
+  /** 'node': builds the element to show (an embed, a compare slider) */
+  make?: () => HTMLElement;
   poster?: string;
   /** the on-page element this item came from: the open / close animation starts / ends there */
   from?: HTMLElement | null;
@@ -58,8 +67,25 @@ export const itemFromImg = (img: HTMLImageElement): LightboxItem => ({
   from: img,
 });
 export const itemFromVideo = (v: HTMLVideoElement): LightboxItem => ({
-  kind: 'video', src: v.currentSrc || v.src, poster: v.poster || undefined, from: v,
+  kind: 'video', src: v.currentSrc || v.src, poster: v.poster || undefined, from: v, player: !!v.closest('.blk-video'),
 });
+/** the frame a video is showing right now, so the viewer opens on it instead of on black */
+function frameOf(v: HTMLVideoElement): string {
+  if (v.readyState < 2 || !v.videoWidth) return '';
+  try {
+    const k = Math.min(1, 1920 / v.videoWidth);
+    const c = document.createElement('canvas');
+    c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+    c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.85);
+  } catch { return ''; }
+}
+/** the strip of a video's own controls: a press there is for the player, not for the viewer */
+function onControls(v: HTMLVideoElement, y: number) {
+  if (!v.controls) return false;
+  const r = v.getBoundingClientRect();
+  return y > r.bottom - Math.min(84, r.height * 0.4);
+}
 export const itemFromMedia = (el: HTMLElement): LightboxItem =>
   el instanceof HTMLVideoElement ? itemFromVideo(el) : itemFromImg(el as HTMLImageElement);
 
@@ -84,7 +110,8 @@ export function openLightbox(items: LightboxItem[], start = 0) {
   const vid = document.createElement('video');
   vid.className = 'lightbox__img lightbox__video';
   vid.muted = true; vid.loop = true; vid.playsInline = true; vid.autoplay = true;
-  let pic: HTMLImageElement | HTMLVideoElement = img;
+  let pic: HTMLElement = img;
+  let node: HTMLElement | null = null; // an embed / slider: it handles its own pointer
   const btn = (cls: string, label: string, path: string) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -143,6 +170,17 @@ export function openLightbox(items: LightboxItem[], start = 0) {
   const centre = () => ({ x: innerWidth / 2, y: innerHeight / 2 });
   const resetZoom = (animate = false) => { z = 1; tx = 0; ty = 0; applyZoom(animate); };
 
+  // the page's own videos rest while the viewer covers them
+  const resting = Array.from(document.querySelectorAll('video')).filter((v) => !v.paused);
+  resting.forEach((v) => v.pause());
+  /** hand the position back, so the page's video goes on from here */
+  let shown: LightboxItem | null = null;
+  const handBack = () => {
+    const from = shown?.from;
+    if (shown?.player && from instanceof HTMLVideoElement && from.isConnected && vid.readyState >= 1) from.currentTime = vid.currentTime;
+    shown = null;
+  };
+
   let i = Math.min(Math.max(start, 0), items.length - 1);
   let token = 0;
   const show = (dir = 0) => {
@@ -150,12 +188,31 @@ export function openLightbox(items: LightboxItem[], start = 0) {
     const t = ++token;
     resetZoom();
     count.textContent = `${i + 1} / ${items.length}`;
-    const next = it.kind === 'video' ? vid : img;
+    handBack();
+    node = null;
+    if (it.kind === 'node') { node = it.make!(); node.classList.add('lightbox__img', 'lightbox__node'); }
+    const next = node ?? (it.kind === 'video' ? vid : img);
     if (next !== pic || !pic.isConnected) { pic.remove(); pic = next; zoomer.append(pic); }
+    box.classList.toggle('is-player', !!it.player || !!node);
     if (pic === vid) {
-      if (it.poster) vid.poster = it.poster; else vid.removeAttribute('poster');
+      const from = it.from instanceof HTMLVideoElement ? it.from : null;
+      const poster = (it.player && from && frameOf(from)) || it.poster;
+      if (poster) vid.poster = poster; else vid.removeAttribute('poster');
+      vid.controls = !!it.player;
+      vid.loop = !it.player || !from || from.loop;
+      vid.style.setProperty('--ar', from?.videoWidth ? String(from.videoWidth / from.videoHeight) : '1.7778');
+      vid.defaultPlaybackRate = from?.playbackRate || 1;
       vid.src = it.src;
-      vid.play().catch(() => {});
+      if (it.player && from) {
+        const at = from.ended ? 0 : from.currentTime;
+        vid.muted = from.muted;
+        if (at > 0.05) vid.addEventListener('loadedmetadata', () => { if (t === token) vid.currentTime = at; }, { once: true });
+      }
+      shown = it;
+      // a browser may refuse sound without a fresh click: then start silent, the controls bring it back
+      vid.play().catch((err: Error) => { if (t === token && err.name === 'NotAllowedError') { vid.muted = true; vid.play().catch(() => {}); } });
+    } else if (node) {
+      vid.pause();
     } else {
       vid.pause();
       img.alt = it.alt || '';
@@ -169,7 +226,7 @@ export function openLightbox(items: LightboxItem[], start = 0) {
       }
     }
     // warm the neighbours so stepping through feels instant
-    for (const k of [i + 1, i - 1]) { const n = items[(k + items.length) % items.length]; if (n?.full && n.kind !== 'video') new Image().src = n.full; }
+    for (const k of [i + 1, i - 1]) { const n = items[(k + items.length) % items.length]; if (n?.full && !n.kind) new Image().src = n.full; }
     if (dir && !reduce()) pic.animate([{ opacity: 0, translate: `${dir * 48}px 0`, scale: '0.97' }, { opacity: 1, translate: '0 0', scale: '1' }], { duration: 320, easing: EASE });
   };
   const go = (d: number) => { if (!many) return; i = (i + d + items.length) % items.length; show(d); };
@@ -192,6 +249,10 @@ export function openLightbox(items: LightboxItem[], start = 0) {
     box.classList.remove('is-open');
     root.classList.remove('lb-open');
     resetZoom(); // shrink back from the un-zoomed picture
+    window.removeEventListener('resize', onResize);
+    vid.pause();
+    handBack();
+    resting.forEach((v) => { if (v.offsetParent && v.dataset.playback !== 'hover') v.play().catch(() => {}); });
     const f = reduce() ? null : flipFrom(items[i].from);
     const anim = f
       ? pic.animate([{ translate: '0 0', scale: '1', opacity: 1 }, { translate: `${f.x}px ${f.y}px`, scale: String(f.s), opacity: 0.35 }], { duration: 320, easing: EASE, fill: 'forwards' })
@@ -202,8 +263,11 @@ export function openLightbox(items: LightboxItem[], start = 0) {
   };
   current = { close };
 
+  const onResize = () => { if (!closing) applyZoom(); };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (node && node.contains(document.activeElement)) return; // the slider's / embed's own keys
+    else if (e.key === ' ' && pic === vid && !(document.activeElement instanceof HTMLButtonElement)) { e.preventDefault(); if (vid.paused) vid.play().catch(() => {}); else vid.pause(); }
     else if (e.key === 'ArrowRight' && z === 1) { e.preventDefault(); go(1); }
     else if (e.key === 'ArrowLeft' && z === 1) { e.preventDefault(); go(-1); }
     else if (e.key === '+' || e.key === '=') { e.preventDefault(); const c = centre(); zoomAt(z * 1.5, c.x, c.y, true); }
@@ -222,12 +286,16 @@ export function openLightbox(items: LightboxItem[], start = 0) {
   // (pointer capture while panning retargets click events to the box, so remember where the
   // press actually started)
   let dragged = false, downOnPic = false;
+  /** pressed on something with a job of its own: a button, the player's controls, a slider */
+  const isControl = (e: MouseEvent) => !!(e.target as Element).closest('.lightbox__btn, .lightbox__tools') || !!node?.contains(e.target as Node) || (e.target === vid && onControls(vid, e.clientY));
+  let onCtl = false;
   box.addEventListener('click', (e) => {
-    if (dragged) { dragged = false; return; }
+    if (dragged) { dragged = false; if (!onCtl) e.preventDefault(); return; } // (or the player would toggle after a pan)
+    if (onCtl || isControl(e)) return;
     if (!downOnPic && e.target !== pic && !(e.target as Element).closest('.lightbox__btn, .lightbox__tools')) close();
   });
   box.addEventListener('dblclick', (e) => {
-    if (!downOnPic && e.target !== pic) return;
+    if ((!downOnPic && e.target !== pic) || isControl(e)) return;
     e.preventDefault();
     if (z > 1) resetZoom(true); else zoomAt(2.5, e.clientX, e.clientY, true);
   });
@@ -237,14 +305,16 @@ export function openLightbox(items: LightboxItem[], start = 0) {
     const k = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018));
     zoomAt(z * k, e.clientX, e.clientY);
   }, { passive: false });
-  box.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  box.addEventListener('touchmove', (e) => { if (!onCtl) e.preventDefault(); }, { passive: false });
 
   // pointers: drag pans while zoomed; two fingers pinch; on touch a swipe steps / pulls down closes
   const pts = new Map<number, { x: number; y: number }>();
   let sx = 0, sy = 0, panX = 0, panY = 0, pinch0 = 0, pinchZ = 1, lastTap = 0, moved = 0;
   box.addEventListener('pointerdown', (e) => {
     downOnPic = e.target === pic;
-    if ((e.target as Element).closest('.lightbox__btn, .lightbox__tools')) return;
+    dragged = false;
+    onCtl = isControl(e);
+    if (onCtl) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     sx = e.clientX; sy = e.clientY; panX = tx; panY = ty; moved = 0;
     if (pts.size === 2) {
@@ -298,7 +368,7 @@ export function openLightbox(items: LightboxItem[], start = 0) {
   document.body.append(box);
   root.classList.add('lb-open');
   // wait for the first picture to have a size, so the grow starts exactly on the thumbnail
-  const ready = pic === img ? img.decode().catch(() => {}) : new Promise<void>((res) => {
+  const ready = pic === img ? img.decode().catch(() => {}) : pic !== vid ? Promise.resolve() : new Promise<void>((res) => {
     if (vid.readyState >= 1) res(); else { vid.addEventListener('loadedmetadata', () => res(), { once: true }); setTimeout(res, 600); }
   });
   ready.then(() => requestAnimationFrame(() => {
@@ -308,7 +378,7 @@ export function openLightbox(items: LightboxItem[], start = 0) {
     if (f) pic.animate([{ translate: `${f.x}px ${f.y}px`, scale: String(f.s), opacity: 0.6 }, { translate: '0 0', scale: '1', opacity: 1 }], { duration: 420, easing: EASE });
     else pic.animate([{ opacity: 0, scale: '0.96' }, { opacity: 1, scale: '1' }], { duration: 280, easing: EASE });
   }));
-  addEventListener('resize', () => { if (!closing) applyZoom(); });
+  window.addEventListener('resize', onResize);
   // focus the dialog itself (keys work at once) without lighting up the ✕ for mouse users
   box.tabIndex = -1;
   box.focus({ preventScroll: true });

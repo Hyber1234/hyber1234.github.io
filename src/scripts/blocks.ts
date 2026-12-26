@@ -8,7 +8,7 @@ import { isLite } from './perf';
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 import { fitLines } from './fit-line';
 import { initHtmlEmbeds } from './html-embed';
-import { openLightbox, itemFromMedia } from './lightbox';
+import { openLightbox, itemFromMedia, type LightboxItem } from './lightbox';
 import { splitLetters } from './intro';
 let delegated = false;
 
@@ -184,11 +184,59 @@ function initTimeline(tl: HTMLElement) {
   mo.observe(section, { attributes: true, attributeFilter: ['class'] });
 }
 
-/** project media that open in the viewer: content images and GIFs (MP4 ones too), not the
- *  compare slider, linked images, avatars or real videos / embeds */
-const ZOOMABLE = '.pp .blk img:not(.blk-compare img):not(a img):not(.blk-quote__avatar):not(.blk-video img):not(.blk-embed img), .pp .pp-gallery img, .pp .blk-gif video, .pp .blk-split__media video';
+/** project media that open in the viewer on a click: content images, GIFs and videos without
+ *  controls (ones with controls have their own fullscreen button), not linked images or avatars.
+ *  What needs its clicks for itself (video links, embeds, the compare slider)
+ *  gets a focus button in its corner instead: see addFocusButtons */
+const ZOOMABLE = '.pp .blk img:not(.blk-compare img):not(a img):not(.blk-quote__avatar):not(.blk-video img):not(.blk-embed img), .pp .pp-gallery img, .pp .blk-gif video, .pp .blk-split__media video, .pp .blk-video video:not([controls])';
+const FRAMED = '.pp .blk-video:has(iframe, .blk-video__poster), .pp .blk-embed, .pp .blk-split__media:has(iframe), .pp .blk-compare';
+function addFocusButtons(root: ParentNode) {
+  root.querySelectorAll<HTMLElement>(FRAMED).forEach((el) => {
+    if (el.dataset.focusable !== undefined || el.closest('.cms-canvas, .cms-editing')) return;
+    el.dataset.focusable = '';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'blk-focus';
+    b.setAttribute('aria-label', 'Focus');
+    b.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>';
+    // the slider follows the pointer from the first press: this press isn't for it
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.append(b);
+  });
+}
+function itemFromFramed(el: HTMLElement): LightboxItem {
+  return {
+    kind: 'node', src: '', from: el,
+    make: () => {
+      if (el.matches('.blk-compare')) {
+        const c = el.cloneNode(true) as HTMLElement;
+        c.querySelector('.blk-focus')?.remove();
+        delete c.dataset.ready;
+        c.classList.remove('has-hint');
+        c.querySelectorAll('img').forEach((im) => { im.loading = 'eager'; im.sizes = '100vw'; });
+        initCompare(c);
+        return c;
+      }
+      const f = document.createElement('iframe');
+      f.src = el.querySelector('iframe')?.src || el.querySelector<HTMLElement>('[data-src]')?.dataset.src || '';
+      f.allow = 'autoplay; fullscreen; picture-in-picture';
+      f.allowFullscreen = true;
+      f.title = el.matches('.blk-video') ? 'Video' : 'Embedded content';
+      if (el.matches('.blk-video')) f.style.setProperty('--ar', el.style.getPropertyValue('--ar') || '1.7778'); else f.classList.add('is-page');
+      return f;
+    },
+  };
+}
+const itemFrom = (el: HTMLElement) => (el.dataset.focusable !== undefined ? itemFromFramed(el) : itemFromMedia(el));
+/** open the viewer on this one; arrows step through everything on the page */
+function focusOn(z: HTMLElement) {
+  const scope = z.closest('.pp') ?? z.closest('.blk') ?? document;
+  const all = Array.from(scope.querySelectorAll<HTMLElement>('[data-zoomable], [data-focusable]')).filter((el) => el.offsetParent !== null || el === z);
+  openLightbox(all.map(itemFrom), Math.max(0, all.indexOf(z)));
+}
 export function initBlocks(root: ParentNode = document) {
   root.querySelectorAll<HTMLElement>(ZOOMABLE).forEach((im) => { im.dataset.zoomable = ''; });
+  addFocusButtons(root);
   io ??= new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { onView(e.target); io!.unobserve(e.target); } }), { threshold: 0.25 });
   root.querySelectorAll<HTMLElement>('.blk-car').forEach(initCarousel);
   root.querySelectorAll<HTMLElement>('.blk-compare').forEach(initCompare);
@@ -209,16 +257,14 @@ export function initBlocks(root: ParentNode = document) {
     if (vp) { const f = document.createElement('iframe'); f.src = vp.dataset.src!; f.allow = 'autoplay; fullscreen; picture-in-picture'; f.allowFullscreen = true; f.title = 'Video'; vp.replaceWith(f); return; }
     const ld = t.closest<HTMLElement>('.blk-embed__load');
     if (ld) { const f = document.createElement('iframe'); f.src = ld.dataset.src!; f.title = 'Embedded content'; if (ld.dataset.fs !== undefined) f.allowFullscreen = true; ld.replaceWith(f); return; }
-    // every image on a project page opens in the focused viewer; arrows step through the page
+    // every image and video on a project page opens in the focused viewer; arrows step through the page
     // carousel images ignore the pointer (for dragging), so a click on their slide counts too
-    const z = t.closest<HTMLElement>('[data-zoomable]') ?? t.closest('.blk-car__slide')?.querySelector<HTMLElement>('[data-zoomable]') ?? null;
+    const z = t.closest('.blk-focus')?.closest<HTMLElement>('[data-focusable]') ?? t.closest<HTMLElement>('[data-zoomable]') ?? t.closest('.blk-car__slide')?.querySelector<HTMLElement>('[data-zoomable]') ?? null;
     if (z && !t.closest('.cms-canvas, .cms-editing')) {
       const car = z.closest<HTMLElement>('.blk-car');
       if (car && performance.now() - Number(car.dataset.dragEnd || 0) < 350) return; // that was a drag
-      const scope = z.closest('.pp') ?? z.closest('.blk') ?? document;
-      const all = Array.from(scope.querySelectorAll<HTMLElement>('[data-zoomable]')).filter((im) => im.offsetParent !== null || im === z);
       e.preventDefault();
-      openLightbox(all.map(itemFromMedia), Math.max(0, all.indexOf(z)));
+      focusOn(z);
     }
   });
   // GIF "on hover": swap to the animated file while hovered
