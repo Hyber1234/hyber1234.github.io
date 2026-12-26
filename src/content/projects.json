@@ -13,8 +13,8 @@
       "Illustration"
     ],
     "statement": "A community bio link platform",
-    "body": "",
-    "role": "Web Designer, Brand Designer",
+    "body": "A bio link for groups. Some pages show who you are, this one shows who you're with. I designed the logo, the masked mascot and the landing page.",
+    "role": "Brand & Web Designer",
     "services": "Branding, UI/UX, Web Design",
     "live": null,
     "display": {
@@ -53,11 +53,105 @@
     },
     "blocks": [
       {
-        "id": "b8q7zbifrp",
+        "id": "b1rni65cj4",
         "common": {
-          "name": "Intro",
+          "name": "Timeline",
+          "anchor": "",
+          "bg": "glass",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "timeline",
+        "eyebrow": "Timeline",
+        "steps": [
+          {
+            "label": "Phase 1",
+            "title": "Lettering and sketches",
+            "text": "Spray cans, typefaces, first colours",
+            "image": ""
+          },
+          {
+            "label": "Phase 2",
+            "title": "The logo",
+            "text": "From a spray can to a bandana",
+            "image": ""
+          },
+          {
+            "label": "Phase 3",
+            "title": "The mascot",
+            "text": "The face behind the scarf",
+            "image": ""
+          },
+          {
+            "label": "Phase 4",
+            "title": "The landing page",
+            "text": "Desktop, tablet and phone",
+            "image": ""
+          }
+        ],
+        "direction": "horizontal",
+        "markers": "dots",
+        "highlight": 3,
+        "stepImages": false,
+        "drawLine": true
+      },
+      {
+        "id": "b79sq2s9io",
+        "common": {
+          "name": "Logo animation",
           "anchor": "",
           "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "video",
+        "source": "upload",
+        "url": "/media/gang-exposed-logo-animation-ojqpc.mp4",
+        "poster": "",
+        "aspect": "16:9",
+        "autoplay": true,
+        "loop": true,
+        "controls": false,
+        "full": true
+      },
+      {
+        "id": "btftguwbxa",
+        "common": {
+          "name": "The mark",
+          "anchor": "",
+          "bg": "glass",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "imageText",
+        "media": {
+          "kind": "image",
+          "src": "/media/gang-exposed-mark-kh1t7.webp",
+          "poster": ""
+        },
+        "position": "left",
+        "ratio": "1/2",
+        "valign": "center",
+        "eyebrow": "The mark",
+        "heading": "A bandana, seen from above",
+        "body": "<p>The red point, the white fold and the knot are one scarf, tied around a face you never see. Turn the mascot's head and you get the logo.</p>",
+        "stack": true
+      },
+      {
+        "id": "bnyi5matj3",
+        "common": {
+          "name": "Rejected options",
+          "anchor": "",
+          "bg": "glass",
           "above": "m",
           "below": "m",
           "entrance": "fade",
@@ -65,38 +159,57 @@
           "hidden": false
         },
         "type": "text",
-        "eyebrow": "The brief",
-        "showEyebrow": false,
-        "heading": "",
-        "level": "none",
-        "body": "<p>One or two lines about the piece — what it is sdddddes</p>",
-        "width": "narrow",
-        "align": "center",
+        "eyebrow": "What didn't make it",
+        "showEyebrow": true,
+        "heading": "The spray can came first",
+        "level": "h2",
+        "body": "<p>I drew it sharp, rounded and smooth, and tried it with six typefaces.</p>",
+        "width": "full",
+        "align": "left",
         "columns": 1,
-        "size": "large"
+        "size": "body"
       },
       {
-        "id": "b8q7zb19ks",
+        "id": "b184m4hebp",
         "common": {
-          "name": "Divider",
+          "name": "Options",
           "anchor": "",
-          "bg": "none",
+          "bg": "glass",
           "above": "m",
           "below": "m",
           "entrance": "fade",
           "show": "all",
           "hidden": false
         },
-        "type": "spacer",
-        "size": "m",
-        "divider": "lines",
-        "dividerWidth": "content",
-        "phoneSmaller": true
+        "type": "gallery",
+        "images": [
+          {
+            "src": "/media/gang-exposed-logo-spray-can-zengy.webp",
+            "alt": "Spray can logo sketches in sharp, light rounded and smooth versions",
+            "caption": "The can: sharp, rounded, smooth"
+          },
+          {
+            "src": "/media/gang-exposed-logo-typefaces-c302a.webp",
+            "alt": "The spray can logo beside six different typefaces",
+            "caption": "Six typefaces beside it"
+          },
+          {
+            "src": "/media/gang-exposed-logo-bandana-0ge9k.webp",
+            "alt": "Six early versions of the bandana logo",
+            "caption": "The bandana, before the final curves"
+          }
+        ],
+        "layout": "grid",
+        "rowHeight": "m",
+        "columns": 3,
+        "phoneColumns": 1,
+        "gap": "normal",
+        "lightbox": true
       },
       {
-        "id": "b8q7zbplck",
+        "id": "brmoy7i10l",
         "common": {
-          "name": "Closing image",
+          "name": "In the real world",
           "anchor": "",
           "bg": "none",
           "above": "m",
@@ -106,19 +219,68 @@
           "hidden": false
         },
         "type": "image",
-        "src": "",
-        "alt": "",
+        "src": "/media/gang-exposed-night-wall-f59l8.webp",
+        "alt": "The gang.exposed logo sprayed on a concrete wall in an alley at night",
         "width": "wide",
-        "aspect": "original",
+        "aspect": "16:9",
         "focus": "50% 50%",
-        "caption": "",
+        "caption": "The logo where it belongs.",
         "zoom": true,
         "parallax": false
       },
       {
+        "id": "bgtv36d8x7",
+        "common": {
+          "name": "Mascot",
+          "anchor": "",
+          "bg": "glass",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "imageText",
+        "media": {
+          "kind": "image",
+          "src": "/media/gang-exposed-mascot-7877i.webp",
+          "poster": ""
+        },
+        "position": "right",
+        "ratio": "1/2",
+        "valign": "center",
+        "eyebrow": "The mascot",
+        "heading": "Then the scarf got a face",
+        "body": "<p>Same bandana, now on a hooded writer. He looks out from the landing page's hero and sprays his way into the features.</p>",
+        "stack": true
+      },
+      {
+        "id": "b2rgvwyoax",
+        "common": {
+          "name": "Landing page",
+          "anchor": "",
+          "bg": "glass",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "text",
+        "eyebrow": "The landing page",
+        "showEyebrow": true,
+        "heading": "One job: claim your handle",
+        "level": "h2",
+        "body": "<p>The claim field sits in the hero and comes back at the very end, so there's always one next step.</p>",
+        "width": "full",
+        "align": "left",
+        "columns": 1,
+        "size": "body"
+      },
+      {
         "id": "b8145eib1n",
         "common": {
-          "name": "",
+          "name": "Walkthrough",
           "anchor": "",
           "bg": "none",
           "above": "m",
@@ -134,12 +296,65 @@
         "aspect": "16:9",
         "autoplay": true,
         "loop": true,
-        "controls": true
+        "controls": false,
+        "full": true
+      },
+      {
+        "id": "b50c86dwqs",
+        "common": {
+          "name": "Features",
+          "anchor": "",
+          "bg": "glass",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "imageText",
+        "media": {
+          "kind": "image",
+          "src": "/media/gang-exposed-features-hojes.webp",
+          "poster": ""
+        },
+        "position": "left",
+        "ratio": "1/2",
+        "valign": "center",
+        "eyebrow": "Detail",
+        "heading": "Red means \"this one\"",
+        "body": "<p>Cards stay dark until you point at them. Only the one you're on lights up.</p>",
+        "stack": true
+      },
+      {
+        "id": "b0blhharcp",
+        "common": {
+          "name": "Pricing",
+          "anchor": "",
+          "bg": "glass",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "imageText",
+        "media": {
+          "kind": "image",
+          "src": "/media/gang-exposed-pricing-oaaa8.webp",
+          "poster": ""
+        },
+        "position": "right",
+        "ratio": "1/2",
+        "valign": "center",
+        "eyebrow": "Detail",
+        "heading": "A can or a diamond",
+        "body": "<p>The free plan gets the spray can, premium gets the diamond. You can tell them apart before you read a word.</p>",
+        "stack": true
       },
       {
         "id": "b71om0i0ko",
         "common": {
-          "name": "",
+          "name": "Live page",
           "anchor": "",
           "bg": "none",
           "above": "m",
@@ -152,38 +367,37 @@
         "src": "/media/gangexposed-prototype-m575w.html",
         "width": 1920,
         "height": 1080,
-        "phoneOn": true,
+        "tablet": null,
         "phone": {
           "w": 390,
           "h": 800
         },
+        "phoneOn": true,
         "responsive": true
       },
       {
-        "id": "bzkoz89edd",
+        "id": "bqtj7tj9p3",
         "common": {
-          "name": "",
+          "name": "Client quote",
           "anchor": "",
-          "bg": "none",
+          "bg": "glass",
           "above": "m",
           "below": "m",
           "entrance": "fade",
           "show": "all",
-          "hidden": false
+          "hidden": true
         },
-        "type": "text",
-        "eyebrow": "",
-        "showEyebrow": true,
-        "heading": "A heading for this sectionjbvkjhgkjhgkjhgkjhgkjhgkjhgkjhgkjhg",
-        "level": "h2",
-        "body": "<p>dsdfsdfsdfsdfsdfsdfsdfsdfsdfsdffffffffffffffffffsdfsdfsdfsdfsdfsdfsdfsdfsdfsdfsdffsddddfdddddfffffdfsdfsdfsdfsdfdfgdfgdfgdgdfgfKLJJKGHKJHGKJHGKJHGKJHGKJHGKJHGKJHGKJHGKJHGKJHGKJHG</p>",
-        "width": "narrow",
-        "align": "left",
-        "columns": 1,
-        "size": "body"
+        "type": "quote",
+        "text": "[One or two sentences from the client: what changed after launch, in their own words.]",
+        "name": "[Client name]",
+        "role": "[Role], gang.exposed",
+        "avatar": "",
+        "style": "large",
+        "showAvatar": false,
+        "marks": true
       }
     ],
-    "updated": "2026-12-25T19:25:54.302Z",
+    "updated": "2026-12-26T14:44:12.000Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
