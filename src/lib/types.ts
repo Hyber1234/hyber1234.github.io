@@ -79,6 +79,8 @@ export interface ProjectDisplay {
   showStatement: boolean;
   cardYear: boolean;
   sections: { overview: boolean; facts: boolean; live: boolean; next: boolean };
+  /** overview card: width of the body text in px. Applies wherever it fits; narrower screens use their full width. Unset = 60 characters */
+  bodyWidth?: number;
   next: string; // 'auto' or a slug
   nextStyle: 'image' | 'text';
 }

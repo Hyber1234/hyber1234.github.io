@@ -201,6 +201,7 @@ export function Inspector({ p, sel, block, onDup, onRemove, activeDev }: { p: Pr
       <div class="ihead"><span class="ihead__icon"><I n="file-text" s={15} /></span><div><b>Overview</b><span>Statement, text and project facts</span></div></div>
       <Field label="Statement"><Area value={p.statement} onInput={(v) => upd((x) => { x.statement = v; }, 'statement')} rows={3} /></Field>
       <Field label="Text"><Area value={p.body} onInput={(v) => upd((x) => { x.body = v; }, 'body')} rows={5} /></Field>
+      <BodyWidth p={p} upd={upd} />
       <Toggle on={p.display.sections.facts} onChange={(v) => upd((x) => { x.display.sections.facts = v; })} label="Project facts" desc="Role and live link" />
       <Toggle on={p.display.sections.live} onChange={(v) => upd((x) => { x.display.sections.live = v; })} label="Live link" />
       <Toggle on={p.display.sections.overview} onChange={(v) => upd((x) => { x.display.sections.overview = v; })} label="Show overview card" />
@@ -218,6 +219,18 @@ export function Inspector({ p, sel, block, onDup, onRemove, activeDev }: { p: Pr
       <div class="empty" style={{ padding: '40px 10px' }}><I n="mouse-pointer-click" s={22} /><b style={{ color: '#fff' }}>Select a block</b><span>Click a block on the canvas or in the outline to edit it. Press <span class="kbd">/</span> to add one, or <span class="kbd">N</span> for a sticky note.</span></div>
     </div>
   );
+}
+
+/** the card's room for text in each preview (frame width − page padding − card padding) */
+const TEXT_ROOM = [['Desktop', 1326], ['Tablet', 724], ['Phone', 324]] as const;
+function BodyWidth({ p, upd }: { p: Project; upd: (fn: (x: Project) => void, key?: string) => void }) {
+  const w = p.display.bodyWidth;
+  const full = w ? TEXT_ROOM.filter(([, room]) => room <= w).map(([n]) => n.toLowerCase()) : [];
+  return <div class="col" style={{ gap: '8px' }}>
+    <Slider label="Text width" value={w ?? 610} min={240} max={1360} step={10} onInput={(v) => upd((x) => { x.display.bodyWidth = v; }, 'bodyWidth')} fmt={(v) => (w ? `${v} px` : 'Default')} />
+    <span class="small faint">{!w ? 'Drag to set how wide the text runs. Screens with less room use their full width.' : full.length === 3 ? 'Full width on every device.' : full.length ? `${w} px where it fits · full width on ${full.join(' and ')}.` : `${w} px on every device.`}</span>
+    {w && <button type="button" class="add-line" onClick={() => upd((x) => { delete x.display.bodyWidth; })}><I n="rotate-ccw" s={13} />Back to the default width</button>}
+  </div>;
 }
 
 const HERO_H: { value: 'short' | 'tall' | 'full'; label: string }[] = [{ value: 'short', label: 'Short' }, { value: 'tall', label: 'Tall' }, { value: 'full', label: 'Full screen' }];

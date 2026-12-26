@@ -1040,6 +1040,15 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
     margin-top: calc((12px * 1.5 - 2.2em - 1px) / 2); }
   .pp-overview .pp-facts > div:first-child { padding-top: 0; border-top: 0; }
 }
+/* a body text width set in the CMS (px): used wherever the card has that much room, otherwise the text
+   takes the card's full width. So it gets rows of its own, clear of the role on the right */
+.pp-overview.has-body-w .pp-body-copy { width: min(100%, var(--body-w)); max-width: none; }
+.pp-overview.has-body-w .pp-overview__lead { flex-basis: 100%; }
+@media (min-width: 900px) {
+  .pp-overview.has-body-w .pp-body-copy { grid-column: 1 / -1; }
+  .pp-overview.has-body-w .pp-facts { grid-row: 1; }
+  .pp-overview.has-body-w.has-statement .pp-facts { grid-row: 1 / span 2; }
+}
 /* label and value stay together as one unit, on the right edge of the overview */
 .pp-facts div { display: flex; justify-content: flex-end; align-items: center; gap: 14px; padding: 16px 0; border-top: 1px solid var(--border-soft); }
 .pp-facts dt { font-family: var(--font-mono); font-size: 12px; color: var(--faint); }
