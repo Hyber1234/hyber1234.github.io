@@ -24,6 +24,14 @@ body { padding: var(--pad, 16px); min-height: 100%; }
 .blk-video:has(video[data-video], .cms-still), .blk-gif__frame:has(video[data-video]), .blk-split__media:has(video[data-video]) { position: relative; }
 .blk-video:has(video[data-video], .cms-still)::after, .blk-gif__frame:has(video[data-video])::after, .blk-split__media:has(video[data-video])::after { content: ''; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; pointer-events: none; background: rgb(8 14 16 / 0.62) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Cpath d='M8 5.5v13l11-6.5z'/%3E%3C/svg%3E") center / 30px no-repeat; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25); }
 .frame-bg { position: fixed; inset: 0; z-index: -1; }
+/* the overview card's tinted glass: the live site draws it with WebGL, which doesn't run here, so it
+   gets the same CSS stand-in as the Glass blocks (.blk-bg-glass in blocks.css) */
+.pp > .pp-overview {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.024), rgb(255 255 255 / 0) 40%), rgb(1 15 18 / 0.42);
+  -webkit-backdrop-filter: blur(23px) saturate(1.05) brightness(0.8); backdrop-filter: blur(23px) saturate(1.05) brightness(0.8);
+  border: 1px solid rgb(255 255 255 / 0.08); border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 1px 0 rgb(0 0 0 / 0.25);
+}
 [data-block], [data-pseudo] { cursor: pointer; }
 .cms-editing [data-block]:hover, .cms-editing [data-pseudo]:hover { outline: 1px solid rgba(255,255,255,.35); outline-offset: 2px; }
 .cms-editing .is-sel { outline: 2px solid #50ecff !important; outline-offset: 2px; }
