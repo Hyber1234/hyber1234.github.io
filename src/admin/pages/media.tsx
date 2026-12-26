@@ -1,3 +1,4 @@
+import { Still, useStill } from '../stills';
 import { useEffect, useState } from 'preact/hooks';
 import { useStore, state, usageOf, replaceEverywhere, discardUpload, edit, toast, resolveMedia, emit, MEDIA_DIR } from '../store';
 import { I, Btn, Field, Text, FocusGrid, Seg, allMedia, fileName, isVid, isHtml, thumb, uploadMany, useDrop, Note } from '../ui';
@@ -62,7 +63,7 @@ export function MediaPage() {
               return (
                 <button type="button" class={`asset ${sel === u ? 'is-sel' : ''}`} onClick={() => setSel(u)}>
                   <span class="asset__img" style={{ backgroundImage: isVid(u) || /\.pdf/i.test(u) || isHtml(u) ? undefined : `url("${thumb(u, 400)}")` }}>
-                    {isVid(u) && <video src={resolveMedia(u)} muted />}
+                    {isVid(u) && <Still url={u} />}
                     {/\.pdf/i.test(u) && <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><I n="file-text" s={28} /></span>}
                     {isHtml(u) && <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><I n="file-code" s={28} /></span>}
                     <span class={`asset__badge ${b.c}`}>{b.t}</span>
@@ -132,11 +133,12 @@ function Details({ url, onReplaced }: { url: string; onReplaced: (u: string) => 
     }
   };
   const size = up?.size ?? repo?.size;
+  const pic = useStill(isVid(url) ? url : ''); // the file itself only loads if you press play
   return (
     <div class="card" style={{ width: '330px', flex: 'none', overflowY: 'auto' }}>
       <div class="row" style={{ alignItems: 'center', flex: 'none' }}><b class="ellipsis grow" style={{ fontSize: '14px' }} title={fileName(url)}>{fileName(url)}</b></div>
-      <div style={{ height: '180px', borderRadius: '10px', background: `#ffffff0f url("${thumb(url, 800)}") center / ${/\.svg/i.test(url) ? 'contain' : 'cover'} no-repeat`, flex: 'none', position: 'relative', overflow: 'hidden' }}>
-        {isVid(url) && <video src={resolveMedia(url)} muted controls style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+      <div style={{ height: '180px', borderRadius: '10px', background: `#ffffff0f ${isVid(url) ? '' : `url("${thumb(url, 800)}")`} center / ${/\.svg/i.test(url) ? 'contain' : 'cover'} no-repeat`, flex: 'none', position: 'relative', overflow: 'hidden' }}>
+        {isVid(url) && <video key={url} src={resolveMedia(url)} poster={pic || undefined} preload="none" muted controls style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
         {/\.pdf/i.test(url) && <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><I n="file-text" s={40} /></span>}
         {isHtml(url) && <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><I n="file-code" s={40} /></span>}
       </div>

@@ -940,7 +940,7 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
   scrollbar-color: rgb(255 255 255 / 0.2) transparent;
   border-radius: var(--radius) var(--radius) 0 0;
 }
-.pp { display: flex; flex-direction: column; gap: var(--gap); padding-bottom: var(--pad); }
+.pp { --pp-gap: 30px; display: flex; flex-direction: column; gap: var(--pp-gap); padding-bottom: var(--pad); }
 .pp[hidden] { display: none; }
 .header__link.is-active { color: var(--text); }
 .header__link.is-active::after { transform: scaleX(1); }

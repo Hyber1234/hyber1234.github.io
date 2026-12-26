@@ -42,7 +42,9 @@ export type BlockType = Block['type'];
 
 interface Base { id: string; common: BlockCommon }
 export interface TextBlock extends Base { eyebrow: string; showEyebrow: boolean; heading: string; level: 'h2' | 'h3' | 'none'; body: string; width: 'narrow' | 'wide' | 'full'; align: 'left' | 'center' | 'right'; columns: 1 | 2; size: 'body' | 'large' }
-export interface QuoteBlock extends Base { text: string; name: string; role: string; avatar: string; style: 'line' | 'large' | 'card'; showAvatar: boolean; marks: boolean }
+export interface QuoteBlock extends Base { text: string; name: string; role: string; avatar: string; style: 'line' | 'large' | 'card'; showAvatar: boolean; marks: boolean; /** fine tuning; unset values follow the style */ look?: QuoteLook }
+/** sizes in px, `line` = line height, `tracking` = letter spacing in % of the text size (see lib/quote.ts) */
+export interface QuoteLook { /** 'heading' / 'body' = the site's fonts, else a family from FONTS */ font?: string; weight?: 400 | 500 | 600 | 700; color?: 'white' | 'muted' | 'accent'; size?: number; line?: number; tracking?: number; width?: number; align?: 'left' | 'center' | 'right'; gap?: number; nameSize?: number; roleSize?: number; nameGap?: number; avatar?: number; avatarGap?: number; pad?: number }
 export interface ListBlock extends Base { style: 'bullets' | 'numbers' | 'checks' | 'icons'; items: { title: string; desc: string; icon: string }[]; showDesc: boolean; columns: 1 | 2 | 3; marker: 'accent' | 'white' | 'muted'; stagger: boolean }
 export interface ImageBlock extends Base { src: string; alt: string; width: 'inset' | 'wide' | 'full'; aspect: 'original' | 'true' | '16:9' | '4:3' | '1:1'; focus: string; caption: string; zoom: boolean; parallax: boolean }
 export interface ImageTextBlock extends Base { media: { kind: 'image' | 'gif' | 'video' | 'embed'; src: string; poster: string }; position: 'left' | 'right' | 'top'; ratio: '1/3' | '1/2' | '2/3'; valign: 'top' | 'center' | 'bottom'; eyebrow: string; heading: string; body: string; stack: boolean }

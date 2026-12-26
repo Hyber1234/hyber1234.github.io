@@ -29,8 +29,10 @@
 
 /* block wrapper */
 .blk { position: relative; min-width: 0; }
-.blk-above-s { margin-top: 0; } .blk-above-m { margin-top: 16px; } .blk-above-l { margin-top: 56px; }
-.blk-below-s { margin-bottom: 0; } .blk-below-m { margin-bottom: 16px; } .blk-below-l { margin-bottom: 56px; }
+/* the space between a project's cards is .pp's own gap (--pp-gap, 30px) and that is what M, the
+   default, means. S and L take off / add half of the difference on their side: S to S = 16px, L to L = 128px */
+.blk-above-s { margin-top: calc((16px - var(--pp-gap, 30px)) / 2); } .blk-above-m { margin-top: 0; } .blk-above-l { margin-top: calc((128px - var(--pp-gap, 30px)) / 2); }
+.blk-below-s { margin-bottom: calc((16px - var(--pp-gap, 30px)) / 2); } .blk-below-m { margin-bottom: 0; } .blk-below-l { margin-bottom: calc((128px - var(--pp-gap, 30px)) / 2); }
 .blk-bg-card, .blk-bg-glass, .blk-bg-accent { padding: clamp(24px, 3.4vw, 48px) clamp(20px, 3vw, 40px); border-radius: var(--radius); }
 .blk-bg-card { background: var(--card); }
 /* Glass: on the live site the WebGL background draws the same black-tinted frosted glass as the
@@ -71,7 +73,7 @@ h3.blk-heading { font-size: clamp(22px, 2vw, 30px); }
 
 /* quote */
 .blk-quote { margin: 0 auto; max-width: 960px; }
-.blk-quote blockquote { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(24px, 2.6vw, 40px); line-height: 1.18; letter-spacing: -0.035em; }
+.blk-quote blockquote { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(24px, 2.6vw, 40px); line-height: 1.18; letter-spacing: -0.035em; white-space: pre-line; }
 .blk-quote.q-marks blockquote::before { content: '“'; } .blk-quote.q-marks blockquote::after { content: '”'; }
 .blk-quote.q-line { padding-left: 28px; border-left: 3px solid var(--accent); }
 .blk-quote.q-large { text-align: center; } .blk-quote.q-large blockquote { font-size: clamp(30px, 4vw, 60px); }

@@ -135,7 +135,7 @@ async function toSvg(d: Document, w: number, h: number) {
     if (tag === 'canvas' || tag === 'video') {
       try {
         let c = el as HTMLCanvasElement;
-        if (tag === 'video') { const v = el as unknown as HTMLVideoElement; c = d.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d')!.drawImage(v, 0, 0); }
+        if (tag === 'video') { const v = el as unknown as HTMLVideoElement; if (!v.videoWidth) { if (v.poster) work.push(inlined(v.poster).then((u) => picture(el, to, u))); return; } c = d.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d')!.drawImage(v, 0, 0); }
         picture(el, to, c.toDataURL());
       } catch { to.removeAttribute('src'); }
       return;

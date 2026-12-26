@@ -1,8 +1,9 @@
 /** Settings panel (inspector) for every page-builder block. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Block, Project } from '../lib/types';
-import { updateProject, resolveMedia } from './store';
+import type { Block, Project, QuoteBlock, QuoteLook } from '../lib/types';
+import { QUOTE_FONTS, QUOTE_LIMITS, quoteDefaults } from '../lib/quote';
+import { state, updateProject, resolveMedia } from './store';
 import { I, Field, Text, Area, Seg, SegField, Toggle, Slider, MediaField, MediaStrip, Note, Select, FocusGrid, fileName } from './ui';
 import { LIST_ICONS, youtubeId, vimeoId, embedUrl, embedKind, sanitize } from '../lib/render';
 
@@ -93,6 +94,38 @@ const Mini = ({ k, v, set, multi }: { k: string; v: string; set: (s: string) => 
   </div>
 );
 
+/* ---------- quote: fine tuning ---------- */
+function QuoteTuning({ b, set }: { b: QuoteBlock; set: Setter }) {
+  const ap = state.draft!.site.appearance;
+  const d = quoteDefaults(b.style), l = { ...d, ...b.look };
+  const put = <K extends keyof QuoteLook>(key: K) => (v: QuoteLook[K]) => set('look', { ...b.look, [key]: v }, `${b.id}.look.${key}`);
+  const num = (key: keyof typeof QUOTE_LIMITS, label: string, step = 1, fmt = (v: number) => `${v} px`) =>
+    <Slider label={label} value={l[key]} min={QUOTE_LIMITS[key][0]} max={QUOTE_LIMITS[key][1]} step={step} onInput={put(key)} fmt={fmt} />;
+  const serif = (l.font === 'heading' ? ap.headingFont : l.font) === 'Instrument Serif';
+  return <>
+    <Sec label="Quote text">
+      <Field label="Font"><Select value={l.font} onChange={put('font')} options={[{ value: 'heading', label: `Site heading font (${ap.headingFont})` }, { value: 'body', label: `Site body font (${ap.bodyFont})` }, ...QUOTE_FONTS.map((f) => ({ value: f, label: f }))]} /></Field>
+      {serif ? <Note>Instrument Serif comes in one weight only.</Note>
+        : <SegField label="Weight" value={l.weight} onChange={put('weight')} options={[{ value: 400, label: 'Regular' }, { value: 500, label: 'Medium' }, { value: 600, label: 'Semi' }, { value: 700, label: 'Bold' }]} />}
+      {num('size', 'Text size')}
+      {num('line', 'Row spacing', 0.01, (v) => `${v.toFixed(2)}×`)}
+      {num('tracking', 'Letter spacing', 0.5, (v) => `${v} %`)}
+      {num('width', 'Max width', 10)}
+      <SegField label="Alignment" value={l.align} onChange={put('align')} options={[{ value: 'left', icon: 'text-align-start', title: 'Left' }, { value: 'center', icon: 'text-align-center', title: 'Centre' }, { value: 'right', icon: 'text-align-end', title: 'Right' }]} />
+      <SegField label="Colour" value={l.color} onChange={put('color')} options={[{ value: 'white', label: 'White' }, { value: 'muted', label: 'Muted' }, { value: 'accent', label: 'Accent' }]} />
+      {b.style === 'card' && num('pad', 'Card padding')}
+    </Sec>
+    <Sec label="Name & role">
+      {num('gap', 'Gap under the quote')}
+      {num('nameSize', 'Name size')}
+      {num('roleSize', 'Role size')}
+      {num('nameGap', 'Gap between name and role')}
+      {b.avatar && b.showAvatar && <>{num('avatar', 'Picture size')}{num('avatarGap', 'Gap beside the picture')}</>}
+      {b.look && Object.keys(b.look).length > 0 && <button type="button" class="add-line" onClick={() => set('look', undefined, `${b.id}.look`)}><I n="rotate-ccw" s={13} />Back to the style's defaults</button>}
+    </Sec>
+  </>;
+}
+
 /* ---------- per-block settings ---------- */
 export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
   const k = (p: string) => `${b.id}.${p}`;
@@ -126,6 +159,7 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
         <Seg value={b.style} onChange={S('style')} options={[{ value: 'line', label: 'Side line' }, { value: 'large', label: 'Large' }, { value: 'card', label: 'Card' }]} />
         <Toggle on={b.marks} onChange={S('marks')} label="Quote marks" />
       </Sec>
+      <QuoteTuning b={b} set={set} />
     </>;
     case 'list': return <>
       <Sec label="Style">

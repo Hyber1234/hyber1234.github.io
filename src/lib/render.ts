@@ -4,6 +4,7 @@
  * see in the builder is exactly what ships.
  */
 import type { Block, Project, BlockCommon, MediaRef, Site } from './types';
+import { quoteStyles } from './quote';
 
 export const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -196,8 +197,10 @@ export function renderBlock(b: Block): string {
       return `${open()}<div class="blk-text w-${b.width} a-${b.align} c-${b.columns} s-${b.size}">${b.showEyebrow ? eyebrow(b.eyebrow) : ''}${h}<div class="blk-rich">${rich(b.body)}</div></div></section>`;
     }
     case 'quote': {
-      const av = b.showAvatar && b.avatar ? img(b.avatar, { cls: 'blk-quote__avatar', sizes: '48px', ws: [96, 160] }) : '';
-      return `${open()}<figure class="blk-quote q-${b.style}${b.marks ? ' q-marks' : ''}"><blockquote>${esc(b.text)}</blockquote>${b.name || b.role || av ? `<figcaption>${av}<span><strong>${esc(b.name)}</strong>${b.role ? `<span>${esc(b.role)}</span>` : ''}</span></figcaption>` : ''}</figure></section>`;
+      const q = quoteStyles(b);
+      const st = (v: string) => (v ? ` style="${esc(v)}"` : '');
+      const av = b.showAvatar && b.avatar ? img(b.avatar, { cls: 'blk-quote__avatar', sizes: `${q.avatarPx}px`, ws: [96, 160, 320], attrs: st(q.avatar).trim() }) : '';
+      return `${open()}<figure class="blk-quote q-${b.style}${b.marks ? ' q-marks' : ''}"${q.family ? ` data-font="${esc(q.family)}"` : ''}${st(q.figure)}><blockquote${st(q.text)}>${esc(b.text)}</blockquote>${b.name || b.role || av ? `<figcaption${st(q.foot)}>${av}<span${st(q.who)}><strong${st(q.name)}>${esc(b.name)}</strong>${b.role ? `<span${st(q.role)}>${esc(b.role)}</span>` : ''}</span></figcaption>` : ''}</figure></section>`;
     }
     case 'list': {
       const tag = b.style === 'numbers' ? 'ol' : 'ul';

@@ -3,6 +3,8 @@
  * real site stylesheets, so the builder shows exactly what visitors get — including the
  * responsive layout at tablet and phone widths.
  */
+import { fillStills, stillHtml } from './stills';
+import { loadQuoteFonts } from '../lib/quote';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { inkFor } from '../lib/color';
 import globalCss from '../styles/global.css?url';
@@ -17,6 +19,10 @@ html, body { margin: 0; background: transparent; }
 body { padding: var(--pad, 16px); min-height: 100%; }
 .pp-reveal, .blk-list.l-stagger li { opacity: 1 !important; transform: none !important; transition: none !important; }
 .blk-tl.is-draw .blk-tl__step::before { transform: none !important; }
+/* videos show as a still with a play mark, and never load or play here (stills.tsx) */
+.cms-still { position: absolute; inset: 0; display: block; background: #0b0f11 center / cover no-repeat; }
+.blk-video:has(video[data-video], .cms-still), .blk-gif__frame:has(video[data-video]), .blk-split__media:has(video[data-video]) { position: relative; }
+.blk-video:has(video[data-video], .cms-still)::after, .blk-gif__frame:has(video[data-video])::after, .blk-split__media:has(video[data-video])::after { content: ''; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; pointer-events: none; background: rgb(8 14 16 / 0.62) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Cpath d='M8 5.5v13l11-6.5z'/%3E%3C/svg%3E") center / 30px no-repeat; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25); }
 .frame-bg { position: fixed; inset: 0; z-index: -1; }
 [data-block], [data-pseudo] { cursor: pointer; }
 .cms-editing [data-block]:hover, .cms-editing [data-pseudo]:hover { outline: 1px solid rgba(255,255,255,.35); outline-offset: 2px; }
@@ -97,7 +103,7 @@ export function useFrame(site: Site, width: number, avail: number) {
 /** non-interactive preview of some HTML at a given width */
 export function MiniFrame({ html, site, width = 1440, avail = 360, maxH, round = true }: { html: string; site: Site; width?: number; avail?: number; maxH?: number; round?: boolean }) {
   const { ref, doc, h, scale } = useFrame(site, width, avail);
-  useEffect(() => { if (doc) doc.getElementById('root')!.innerHTML = html; }, [doc, html]);
+  useEffect(() => { if (doc) { const root = doc.getElementById('root')!; root.innerHTML = stillHtml(html); fillStills(root); loadQuoteFonts(doc); } }, [doc, html]);
   const vh = maxH ? Math.min(h, maxH / scale) : h;
   return (
     <div class="mini-wrap" style={{ height: `${vh * scale}px`, borderRadius: round ? '10px' : 0 }}>

@@ -1,4 +1,5 @@
 /** UI primitives for the CMS (styled by cms.css, matching the pen.dev design). */
+import { Still } from './stills';
 import type { ComponentChildren, ButtonHTMLAttributes } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ICONS } from './icons';
@@ -137,7 +138,7 @@ export const isVid = (u: string) => /\.(mp4|webm|mov)(\?|$)/i.test(u) || state.u
 export const thumb = (u: string, w = 300) => { const r = resolveMedia(u); return /images\.unsplash\.com/.test(r) ? r.replace(/([?&])w=\d+/, `$1w=${w}`) : r; };
 export function MediaThumb({ url, cls = 'mfield__thumb' }: { url: string; cls?: string }) {
   if (!url) return <span class={cls}><I n="image" s={16} /></span>;
-  if (isVid(url)) return <span class={cls}><video src={resolveMedia(url)} muted /></span>;
+  if (isVid(url)) return <span class={cls}><Still url={url} /></span>;
   if (/\.pdf(\?|$)/i.test(url)) return <span class={cls}><I n="file-text" s={16} /></span>;
   if (isHtml(url)) return <span class={cls}><I n="file-code" s={16} /></span>;
   return <span class={cls} style={{ backgroundImage: `url("${thumb(url)}")` }} />;
@@ -257,7 +258,7 @@ export function LibraryPicker({ onPick, onPickMany, onClose, kind = 'image', mul
       <div class="asset-grid" style={{ maxHeight: '56vh', overflowY: 'auto', padding: '2px' }}>
         {list.map((u) => (
           <button type="button" class={`asset ${sel.includes(u) ? 'is-sel' : ''}`} onClick={() => { if (multiple) setSel((s) => (s.includes(u) ? s.filter((x) => x !== u) : [...s, u])); else onPick(u); }} onDblClick={() => onPick(u)}>
-            <span class="asset__img" style={{ backgroundImage: isVid(u) ? undefined : `url("${thumb(u)}")` }}>{isVid(u) && <video src={resolveMedia(u)} muted />}{state.uploads[u] && <span class="asset__badge asset__badge--new">New</span>}{!usageOf(u).length && !state.uploads[u] && <span class="asset__badge asset__badge--warn">Unused</span>}</span>
+            <span class="asset__img" style={{ backgroundImage: isVid(u) ? undefined : `url("${thumb(u)}")` }}>{isVid(u) && <Still url={u} />}{state.uploads[u] && <span class="asset__badge asset__badge--new">New</span>}{!usageOf(u).length && !state.uploads[u] && <span class="asset__badge asset__badge--warn">Unused</span>}</span>
             <span class="asset__name">{fileName(u)}</span>
           </button>
         ))}

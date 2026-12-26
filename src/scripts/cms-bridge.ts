@@ -5,6 +5,7 @@
  *  - an owner-only "Edit" chip (only when signed in to the CMS in this browser) that opens
  *    the CMS on the section you're looking at.
  */
+import { loadQuoteFonts } from '../lib/quote';
 import { renderArticle, renderCard, projectBg, setMediaResolver } from '../lib/render';
 import type { Project, Site } from '../lib/types';
 import { initBlocks } from './blocks';
@@ -48,6 +49,7 @@ export function applyPreview() {
     const p = data!.projects.find((x) => x.slug === a.dataset.slug);
     if (p) { a.innerHTML = renderArticle(p, pub); const bg = projectBg(p); if (bg) a.dataset.bg = bg.join(','); else delete a.dataset.bg; }
   });
+  loadQuoteFonts(document);
   initBlocks();
   const bar = document.createElement('div');
   bar.className = 'cms-preview-bar';

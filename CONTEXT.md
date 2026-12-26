@@ -81,6 +81,9 @@ Astro (static), TypeScript, plain CSS (`src/styles/global.css`), matter-js (logo
 - Governor also: judges pages under 12 fps (it used to skip them), ignores 1.4 s after a view change, and treats a steady 30 fps that doesn't react to lighter rungs as a browser cap (battery saver) and restores full quality.
 
 ## Features (unchanged basics)
+- **No video plays in the CMS** (owner's choice): `src/admin/stills.tsx` turns videos into still pictures (one frame grabbed per video, one at a time, then unloaded). Preview HTML goes through `stillHtml` + `fillStills`; lists use `<Still>`. Never put a `<video src>` into the CMS that loads by itself.
+- **Project page spacing**: 30px between all cards (`--pp-gap` on `.pp`); that is a block's M spacing, S and L are relative to it.
+- **Quote fine tuning** (`look` on quote blocks, `lib/quote.ts`): font, weight, size, row / letter spacing, width, alignment, colour, name / role / picture sizes and gaps. Unset = the style's default. `scripts/fonts.mjs` self-hosts any font a quote uses.
 - **Focus viewer** (`scripts/lightbox.ts`, wired in `blocks.ts`): on project pages a click opens images, GIFs and videos **without** controls; videos with controls keep their own player and fullscreen (owner's choice). Video links, embeds and compare sliders get a corner `.blk-focus` button. In the viewer a video continues from the page's position, has controls, and hands its position back on close.
 - Intro: logo clip → flies to header → outlines draw then fade → images + letter-wave text → background fades in. Skipped when entering a view URL.
 - Mini-game (logo box): drag/throw, health, score, charge blasts, golden logo, mute (no score/sound on touch devices).

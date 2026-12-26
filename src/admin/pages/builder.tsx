@@ -20,6 +20,8 @@ import { I } from '../ui';
 import { META, newBlock, blockLabel, blockKind } from '../blocks-def';
 import { setPath, getPath } from '../blocks-ui';
 import { frameDoc } from '../frame';
+import { loadQuoteFonts } from '../../lib/quote';
+import { fillStills, stillHtml } from '../stills';
 import { newId } from './dialogs';
 import { OutlineItem, AddMenu, Inspector } from './editor';
 
@@ -330,9 +332,9 @@ export function Builder({ p }: { p: Project }) {
   }, [docVer, heights]);
 
   /* ================================================================ rendering into the previews */
-  const html = useMemo(() => renderArticle(p, publishedList(p), {
+  const html = useMemo(() => stillHtml(renderArticle(p, publishedList(p), {
     blockHtml: (b) => (b.common.hidden ? renderBlock({ ...b, common: { ...b.common, hidden: false } } as Block).replace('class="blk ', 'class="cms-hidden-ph blk ') : renderBlock(b)),
-  }), [p, s.uploads]);
+  })), [p, s.uploads]);
 
   const ratioOf = (d: Dev) => { const f = frames.current[d]; if (!f) return { r: 1, rect: new DOMRect() }; const rect = f.getBoundingClientRect(); return { r: rect.width / (f.offsetWidth || 1), rect }; };
 
@@ -370,6 +372,8 @@ export function Builder({ p }: { p: Project }) {
         root.querySelector('.pp-next')?.setAttribute('data-pseudo', 'next');
         root.querySelectorAll('a').forEach((a) => a.addEventListener('click', (e) => e.preventDefault()));
       }
+      fillStills(root);
+      loadQuoteFonts(doc);
       decorate(doc, dv.id);
     }
   };
