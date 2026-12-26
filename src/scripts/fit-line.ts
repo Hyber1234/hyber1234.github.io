@@ -40,7 +40,10 @@ function fitHero(box: HTMLElement) {
     for (let i = 0; i < 3 && need() > W; i++) { k *= (W / need()) * 0.99; tags.style.setProperty('--tag-k', k.toFixed(3)); }
   };
   if (win.innerWidth < 640) { stack(); return; }
-  const gap = parseFloat(cs.columnGap) || 0, max = parseFloat(win.getComputedStyle(title).fontSize);
+  // the least space between title and tags: 130px on desktop, easing to the plain gap on tablets
+  const plain = parseFloat(cs.columnGap) || 0;
+  const gap = plain + (130 - plain) * Math.max(0, Math.min(1, (win.innerWidth - 834) / (1100 - 834)));
+  const max = parseFloat(win.getComputedStyle(title).fontSize);
   // widths at the full size: the title on one line, and its longest word
   const measure = (w: string) => { title.style.width = w; const v = title.getBoundingClientRect().width / scale; title.style.width = ''; return v; };
   const scale = box.getBoundingClientRect().width / box.offsetWidth || 1;
