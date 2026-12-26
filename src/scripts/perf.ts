@@ -22,7 +22,7 @@
  * one is cut first; without timer data the GPU ladder is tried first (it's where nearly
  * all of the cost lives). After a sustained run of smooth frames the governor probes one
  * rung back up; if that probe stutters it steps back and stops probing that rung.
- * The level reached is remembered per device (localStorage) as the next starting point,
+ * The level reached is remembered for this tab only (sessionStorage) as the next starting point,
  * and is re-verified by the same probing. Override: ?quality=high|low|off|lite.
  *
  * LITE MODE is the emergency step below both ladders. It switches off what the ladders only
@@ -33,7 +33,7 @@
  *     counted. A clearly slow result, or two so-so ones, and the page is revealed light.
  *  2. While it's used: slow stretches add up (short ones too: lag only shows while someone is
  *     moving), and once the ladders have nothing left to give, lite mode takes over.
- * It then stays for the visit. The next visit measures again.
+ * It then stays for the visit, reloads included (sessionStorage). Closing the tab forgets it.
  * Browsers that cap every page at a steady 30 fps (battery savers) are recognised and left alone.
  */
 export interface Knobs {
@@ -52,8 +52,9 @@ export interface Knobs {
 }
 
 const GPU_MAX = 5, CPU_MAX = 3;
-const LITE_KEY = 'perf-lite-v3', LITE_FOR = 7 * 24 * 3600e3; // { at, n }: n visits in a row that turned out slow in use
-const KEY = 'perf-level-v4'; // v4: levels remembered before the 22 Dec fixes could be wrong (reopening projects pushed fast devices down)
+// both live in sessionStorage: a slow visit says nothing about the next one (busy PC, low battery …)
+const LITE_KEY = 'perf-lite';
+const KEY = 'perf-level';
 
 export function knobsFor(gpu: number, cpu: number, lite = false): Knobs {
   return {
@@ -82,23 +83,17 @@ const override = (() => {
 })();
 const forcedLite = !!override && new URLSearchParams(location.search).get('quality') === 'lite';
 let gpu = 0, cpu = 0, lite = forcedLite;
-let strikes = 0;
 let seeded = false; // a remembered level or an override exists — no startup calibration needed
 (() => {
-  if (override) { [gpu, cpu] = override; seeded = true; try { localStorage.removeItem(KEY); } catch {} return; }
+  if (override) { [gpu, cpu] = override; seeded = true; return; }
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
     if (saved && typeof saved.g === 'number') { gpu = Math.min(GPU_MAX, saved.g); cpu = Math.min(CPU_MAX, saved.c); seeded = true; }
   } catch { /* none */ }
   try {
-    for (const old of ['perf-lite-v1', 'perf-lite-v2', 'perf-level-v3']) localStorage.removeItem(old);
-    const was = JSON.parse(localStorage.getItem(LITE_KEY) || 'null');
-    if (was && Date.now() - was.at < LITE_FOR) {
-      strikes = was.n;
-      // slow twice: start light right away. Slow once: could have been a busy moment, so it's
-      // one point in this visit's check, not a verdict
-      if (strikes >= 2 && window.top === window) { lite = true; gpu = GPU_MAX; cpu = CPU_MAX; seeded = true; }
-    } else if (was) localStorage.removeItem(LITE_KEY);
+    if (sessionStorage.getItem(LITE_KEY) && window.top === window) { lite = true; gpu = GPU_MAX; cpu = CPU_MAX; seeded = true; }
+    // earlier versions remembered slow visits for days: forget all of that
+    for (const old of ['perf-lite-v1', 'perf-lite-v2', 'perf-lite-v3', 'perf-level-v3', 'perf-level-v4']) localStorage.removeItem(old);
   } catch { /* none */ }
   if (isSoftwareGL()) gpu = Math.max(gpu, 4);
 })();
@@ -127,7 +122,7 @@ function set(g: number, c: number) {
   c = Math.max(0, Math.min(CPU_MAX, c));
   if (g === gpu && c === cpu) return;
   gpu = g; cpu = c;
-  if (!override) try { localStorage.setItem(KEY, JSON.stringify({ g: gpu, c: cpu })); } catch {}
+  if (!override) try { sessionStorage.setItem(KEY, JSON.stringify({ g: gpu, c: cpu })); } catch {}
   apply();
 }
 function apply() {
@@ -139,6 +134,7 @@ function setLite(on: boolean) {
   if (on === lite) return;
   lite = on;
   gpu = GPU_MAX; cpu = CPU_MAX; // leaving goes to the bottom rungs first; the governor climbs from there
+  if (!override) try { if (on) sessionStorage.setItem(LITE_KEY, '1'); else sessionStorage.removeItem(LITE_KEY); } catch {}
   apply();
 }
 /** the page is in its emergency mode: skip whatever is only decoration */
@@ -182,7 +178,6 @@ function judge() {
   add(boot.gpu >= BOOT.GPU_BAD ? 2 : boot.gpu >= BOOT.GPU_SOSO ? 1 : 0, 'graphics');
   add(boot.cpu >= BOOT.CPU_BAD ? 2 : boot.cpu >= BOOT.CPU_SOSO ? 1 : 0, 'processor');
   if (!introCap) add(boot.pace >= BOOT.PACE_BAD ? 2 : boot.pace >= BOOT.PACE_SOSO ? 1 : 0, 'intro');
-  add(strikes ? 1 : 0, 'last visit');
   // the spec sheet alone never decides, it only tips a measurement that was already so-so
   if (p) add(weakHardware() ? 1 : 0, 'hardware');
   boot.points = p; boot.why = why;
@@ -267,8 +262,6 @@ export function startGovernor() {
   const goLite = (why: string) => {
     stats.lite = why;
     probe = null;
-    strikes++;
-    try { localStorage.setItem(LITE_KEY, JSON.stringify({ at: Date.now(), n: strikes })); } catch {}
     setLite(true);
   };
 
@@ -305,8 +298,6 @@ export function startGovernor() {
         liteForSteady = 0;
         if (steady && f) {
           capMs = 1000 / 30; score = 0; stats.lite = '';
-          strikes = Math.max(0, strikes - 1);
-          try { localStorage.removeItem(LITE_KEY); } catch {}
           setLite(false); set(f.g, f.c);
         }
       }
