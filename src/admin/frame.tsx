@@ -26,12 +26,18 @@ body { padding: var(--pad, 16px); min-height: 100%; }
 .frame-bg { position: fixed; inset: 0; z-index: -1; }
 /* the overview card's tinted glass: the live site draws it with WebGL, which doesn't run here, so it
    gets the same CSS stand-in as the Glass blocks (.blk-bg-glass in blocks.css) */
-.pp > .pp-overview {
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.024), rgb(255 255 255 / 0) 40%), rgb(1 15 18 / 0.42);
-  -webkit-backdrop-filter: blur(23px) saturate(1.05) brightness(0.8); backdrop-filter: blur(23px) saturate(1.05) brightness(0.8);
+.pp > .pp-overview:not(.ov-plain) {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.024), rgb(255 255 255 / 0) 40%), rgb(1 13 15 / 0.54);
   border: 1px solid rgb(255 255 255 / 0.08); border-radius: var(--radius);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 1px 0 rgb(0 0 0 / 0.25);
 }
+/* live blur is the most expensive thing a page can draw, three times over here, and behind these
+   panels is only a smooth gradient: the same tint, darkened as much, looks the same without it */
+*:not(.cms-lift) { will-change: auto !important; }
+*, *::before, *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.blk-bg-glass, .blk-stats.st-glass .blk-stat { background: linear-gradient(180deg, rgb(255 255 255 / 0.024), rgb(255 255 255 / 0) 40%), rgb(1 13 15 / 0.54); }
+.pp-tags li:not(.pp-tags__year) { background: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0) 55%), rgb(3 18 21 / 0.72); }
+.pp-back { background: rgb(0 0 0 / 0.6); }
 [data-block], [data-pseudo] { cursor: pointer; }
 .cms-editing [data-block]:hover, .cms-editing [data-pseudo]:hover { outline: 1px solid rgba(255,255,255,.35); outline-offset: 2px; }
 .cms-editing .is-sel { outline: 2px solid #50ecff !important; outline-offset: 2px; }
@@ -45,8 +51,11 @@ body { padding: var(--pad, 16px); min-height: 100%; }
 .ov-bar button { width: 22px; height: 22px; display: grid; place-items: center; border: 0; padding: 0; border-radius: 6px; background: #031417; color: #50ecff; cursor: pointer; }
 .ov-bar button:hover { background: #10343a; }
 .ov-bar button.danger { color: #ff8a90; }
-.ov-ins { left: 0; right: 0; height: 22px; margin-top: -11px; display: flex; align-items: center; gap: 8px; opacity: 0; transition: opacity .15s; padding: 0 8px; }
-.ov-ins:hover, .ov-ins.is-on { opacity: 1; }
+.ov-ins { left: 0; right: 0; height: 22px; margin-top: -11px; display: flex; align-items: center; gap: 8px; padding: 0 8px; }
+/* hidden, not see-through: see-through ones were still drawn, for every block, each time the canvas moved */
+.ov-ins > * { visibility: hidden; }
+.ov-ins:hover > *, .ov-ins.is-on > * { visibility: visible; animation: ov-in .15s; }
+@keyframes ov-in { from { opacity: 0; } }
 .ov-ins i { flex: 1; height: 2px; border-radius: 1px; background: #50ecff; }
 .ov-ins button { transform: scale(var(--ovs, 1)); width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; background: #50ecff; color: #031417; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
 .cms-editing .pp > [data-block] { cursor: grab; }
@@ -80,12 +89,66 @@ export function frameDoc(site: Site, pal?: string[] | null) {
   return `<!doctype html><html class="revealed skip-intro logo-landed view-open view-project no-wave" style="--accent:${accent};--accent-ink:${inkFor(accent)};--font-ui:'${ap.bodyFont}', system-ui, sans-serif;--font-display:'${ap.headingFont}', var(--font-ui)"><head><meta charset="utf-8"><link rel="stylesheet" href="${fonts}"><link rel="stylesheet" href="${globalCss}"><link rel="stylesheet" href="${blocksCss}"><style>${FRAME_CSS}</style></head><body><div class="frame-bg" style="background:${bg}"></div><div id="root" style="position:relative"></div></body></html>`;
 }
 
+/** what needs a new document; colours are changed in the open one (applyColours) */
+export const frameKey = (site: Site) => `${site.appearance.bodyFont}|${site.appearance.headingFont}`;
+/** the site's (or the project's own) colours, in a frame that's already open */
+export function applyColours(doc: Document, site: Site, pal?: string[] | null) {
+  const own = pal && pal.length === 5 ? pal : null, c = own ?? site.appearance.palette, accent = own ? own[2] : site.appearance.accent;
+  const h = doc.documentElement.style, bg = doc.querySelector<HTMLElement>('.frame-bg');
+  if (h.getPropertyValue('--accent') !== accent) { h.setProperty('--accent', accent); h.setProperty('--accent-ink', inkFor(accent)); }
+  const v = `radial-gradient(ellipse at 20% 0%, ${c[1]} 0%, ${c[0]} 55%), ${c[0]}`;
+  if (bg && bg.dataset.v !== v) { bg.dataset.v = v; bg.style.background = v; }
+}
+
+/* ---------- changing a page in place ---------- */
+/** turn `el` into `to`, keeping every element that stays (its image isn't loaded again, nothing flashes) */
+export function morph(el: Element, to: Element) {
+  for (const a of [...el.attributes]) if (!to.hasAttribute(a.name)) el.removeAttribute(a.name);
+  for (const a of [...to.attributes]) if (el.getAttribute(a.name) !== a.value) el.setAttribute(a.name, a.value);
+  const now = [...el.childNodes], next = [...to.childNodes];
+  next.forEach((n, i) => {
+    const o = now[i];
+    if (!o) el.append(n);
+    else if (o.nodeType === 1 && n.nodeType === 1 && (o as Element).tagName === (n as Element).tagName) morph(o as Element, n as Element);
+    else if (o.nodeType === 3 && n.nodeType === 3) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; } else el.replaceChild(n, o);
+  });
+  now.slice(next.length).forEach((o) => o.remove());
+}
+
+/** the parts on a page and the HTML each was made from. What's on the page can't be compared itself:
+ *  titles get fitted, embeds wired up, text is being edited */
+const made = new WeakMap<Element, { key: string; html: string }>();
+export const forget = (el: Element) => made.delete(el);
+/** make `art` show these parts: only the ones whose HTML changed are drawn again, the others are moved
+ *  if needed. Returns the new elements */
+export function patchParts(art: HTMLElement, parts: { key: string; html: string }[], prepare?: (el: HTMLElement) => void): HTMLElement[] {
+  const doc = art.ownerDocument, fresh: HTMLElement[] = [];
+  const old = new Map<string, HTMLElement>();
+  for (const el of [...art.children] as HTMLElement[]) { const m = made.get(el); if (m && !old.has(m.key)) old.set(m.key, el); else el.remove(); }
+  const list = parts.map(({ key, html }) => {
+    const o = old.get(key);
+    if (o && made.get(o)!.html === html) { old.delete(key); return o; }
+    const t = doc.createElement('template');
+    t.innerHTML = html;
+    const el = t.content.firstElementChild as HTMLElement;
+    prepare?.(el);
+    made.set(el, { key, html });
+    if (o) { o.replaceWith(el); old.delete(key); }
+    fresh.push(el);
+    return el;
+  });
+  old.forEach((el) => el.remove());
+  let at = art.firstElementChild;
+  for (const el of list) { if (el === at) at = at.nextElementSibling; else art.insertBefore(el, at); }
+  return fresh;
+}
+
 /** iframe sized to its content, scaled to fit the available width */
 export function useFrame(site: Site, width: number, avail: number) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [doc, setDoc] = useState<Document | null>(null);
   const [h, setH] = useState(600);
-  const key = `${site.appearance.accent}|${site.appearance.bodyFont}|${site.appearance.headingFont}|${site.appearance.palette.join()}`;
+  const key = frameKey(site);
   useLayoutEffect(() => {
     const f = ref.current;
     if (!f) return;
@@ -95,6 +158,7 @@ export function useFrame(site: Site, width: number, avail: number) {
     f.srcdoc = frameDoc(site);
     return () => f.removeEventListener('load', onload);
   }, [key]);
+  useEffect(() => { if (doc) applyColours(doc, site); }, [doc, site.appearance]);
   useEffect(() => {
     if (!doc) return;
     const root = doc.getElementById('root')!;
@@ -111,7 +175,19 @@ export function useFrame(site: Site, width: number, avail: number) {
 /** non-interactive preview of some HTML at a given width */
 export function MiniFrame({ html, site, width = 1440, avail = 360, maxH, round = true }: { html: string; site: Site; width?: number; avail?: number; maxH?: number; round?: boolean }) {
   const { ref, doc, h, scale } = useFrame(site, width, avail);
-  useEffect(() => { if (doc) { const root = doc.getElementById('root')!; root.innerHTML = stillHtml(html); fillStills(root); loadQuoteFonts(doc); } }, [doc, html]);
+  const drawn = useRef<Document | null>(null);
+  useEffect(() => {
+    if (!doc) return;
+    const draw = () => {
+      const root = doc.getElementById('root')!, t = doc.createElement('div');
+      if (drawn.current === doc) { t.id = 'root'; t.setAttribute('style', root.getAttribute('style') ?? ''); t.innerHTML = stillHtml(html); morph(root, t); } else root.innerHTML = stillHtml(html);
+      drawn.current = doc;
+      fillStills(root); loadQuoteFonts(doc);
+    };
+    if (drawn.current !== doc) { draw(); return; }
+    const id = setTimeout(draw, 70); // while typing: after the keystroke, not in it
+    return () => clearTimeout(id);
+  }, [doc, html]);
   const vh = maxH ? Math.min(h, maxH / scale) : h;
   return (
     <div class="mini-wrap" style={{ height: `${vh * scale}px`, borderRadius: round ? '10px' : 0 }}>

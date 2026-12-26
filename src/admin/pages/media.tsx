@@ -1,16 +1,23 @@
 import { Still, useStill } from '../stills';
 import { useEffect, useState } from 'preact/hooks';
-import { useStore, state, usageOf, replaceEverywhere, discardUpload, edit, toast, resolveMedia, emit, MEDIA_DIR } from '../store';
+import { useStore, content, inBlocks, state, usageOf, replaceEverywhere, discardUpload, edit, toast, resolveMedia, emit, MEDIA_DIR } from '../store';
 import { I, Btn, Field, Text, FocusGrid, Seg, allMedia, fileName, isVid, isHtml, thumb, uploadMany, useDrop, Note } from '../ui';
 import { TopBar, Header } from '../app';
 
 type Filter = 'all' | 'covers' | 'galleries' | 'site' | 'unused' | 'new';
 
+let kinds: { d: unknown; ups: unknown; of: Map<string, Filter[]> } | null = null;
 function kindOf(u: string): Filter[] {
+  if (!kinds || kinds.d !== state.draft || kinds.ups !== state.uploads) kinds = { d: state.draft, ups: state.uploads, of: new Map() };
+  let k = kinds.of.get(u);
+  if (!k) kinds.of.set(u, (k = findKind(u)));
+  return k;
+}
+function findKind(u: string): Filter[] {
   const d = state.draft!;
   const k: Filter[] = [];
   if (d.projects.some((p) => p.cover === u)) k.push('covers');
-  if (d.projects.some((p) => p.blocks.some((b) => JSON.stringify(b).includes(`"${u}"`)))) k.push('galleries');
+  if (inBlocks(u)) k.push('galleries');
   const s = d.site;
   if ([s.home.aboutImage, s.home.projectsCover, s.about.photo, s.meta.shareImage, s.meta.favicon, s.about.resume, ...s.home.mockups].includes(u)) k.push('site');
   if (!usageOf(u).length) k.push('unused');
@@ -27,7 +34,7 @@ const badge = (u: string) => {
 };
 
 export function MediaPage() {
-  const s = useStore();
+  const s = useStore(content);
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const all = allMedia();
@@ -41,7 +48,7 @@ export function MediaPage() {
   };
   const d = useDrop(upload);
   const pick = () => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = 'image/*,video/mp4,video/webm,application/pdf,.html,.htm,text/html'; i.onchange = () => upload(Array.from(i.files ?? [])); i.click(); };
-  useEffect(() => { if (sel && !all.includes(sel)) setSel(list[0] ?? ''); }, [all.join()]);
+  useEffect(() => { if (sel && !all.includes(sel)) setSel(list[0] ?? ''); }, [all]);
   return (
     <div class="cms-page" style={{ height: '100%', minHeight: 0 }}>
       <TopBar crumbs={[['Content'], ['Media library']]} />
@@ -61,7 +68,7 @@ export function MediaPage() {
             {list.map((u) => {
               const b = badge(u);
               return (
-                <button type="button" class={`asset ${sel === u ? 'is-sel' : ''}`} onClick={() => setSel(u)}>
+                <button key={u} type="button" class={`asset ${sel === u ? 'is-sel' : ''}`} onClick={() => setSel(u)}>
                   <span class="asset__img" style={{ backgroundImage: isVid(u) || /\.pdf/i.test(u) || isHtml(u) ? undefined : `url("${thumb(u, 400)}")` }}>
                     {isVid(u) && <Still url={u} />}
                     {/\.pdf/i.test(u) && <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><I n="file-text" s={28} /></span>}
@@ -85,7 +92,7 @@ export function MediaPage() {
 }
 
 function Details({ url, onReplaced }: { url: string; onReplaced: (u: string) => void }) {
-  const s = useStore();
+  const s = useStore(content);
   const [dims, setDims] = useState('');
   const up = s.uploads[url];
   const repo = s.repoMedia.find((m) => m.url === url);

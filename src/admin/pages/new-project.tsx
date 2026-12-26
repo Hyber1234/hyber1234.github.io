@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { useStore, edit, SLUG_RE, toast } from '../store';
+import { useStore, content, edit, SLUG_RE, toast } from '../store';
 import { Btn, Field, Text, MediaField, Select, I } from '../ui';
 import { nav } from '../app';
 import { newProject } from '../blocks-def';
@@ -9,7 +9,7 @@ import { allTemplates, templateById, instantiate, outline } from '../templates';
 const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-');
 
 export function NewProject({ template }: { template?: string }) {
-  const s = useStore();
+  const s = useStore(content);
   const d = s.draft!;
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');

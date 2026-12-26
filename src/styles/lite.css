@@ -6,7 +6,7 @@
 
 /* no live blur anywhere: solid tints that keep the same contrast behind the text */
 html.perf-min *, html.perf-min *::before, html.perf-min *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-html.perf-min :is(.header, .hero, .playground, .pp-overview, .pp .blk-bg-glass, .pp .blk-stats.st-glass .blk-stat),
+html.perf-min :is(.header, .hero, .playground, .pp-overview:not(.ov-plain), .pp .blk-bg-glass, .pp .blk-stats.st-glass .blk-stat),
 html.perf-min :is(.socials__link:not(:hover), .socials__stripes) { background: rgb(3 18 21 / 0.7) !important; }
 html.perf-min .pp-tags li:not(.pp-tags__year) { background: rgb(3 18 21 / 0.86); }
 html.perf-min .pp-back { background: rgb(0 0 0 / 0.72); }

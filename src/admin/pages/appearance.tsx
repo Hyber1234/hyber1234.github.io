@@ -1,4 +1,4 @@
-import { useStore, edit, state, setPref } from '../store';
+import { useStore, content, edit, state, setPref } from '../store';
 import { FONTS, type Site } from '../../lib/types';
 import { I, Btn, Card, Field, Toggle, Slider, Seg, Select, thumb } from '../ui';
 import { TopBar, Header } from '../app';
@@ -16,7 +16,7 @@ function loadFont(f: string) {
 }
 
 export function AppearancePage() {
-  const s = useStore();
+  const s = useStore(content);
   const ap = s.draft!.site.appearance;
   const set = <K extends keyof Site['appearance']>(k: K, v: Site['appearance'][K]) => edit((d) => { d.site.appearance[k] = v; }, `ap.${String(k)}`);
   [...FONTS.heading, ...FONTS.body, ...FONTS.cms].forEach(loadFont);

@@ -18,12 +18,13 @@ export const quoteDefaults = (style: QuoteBlock['style']): Required<QuoteLook> =
 });
 /** limits of every number, for the sliders and as a guard on what gets printed */
 export const QUOTE_LIMITS = {
-  size: [16, 120], line: [0.9, 2], tracking: [-8, 10], width: [320, 1600], gap: [0, 120], nameSize: [11, 40],
+  size: [16, 120], line: [0.9, 2], tracking: [-8, 10], width: [160, 1600], gap: [0, 120], nameSize: [11, 40],
   roleSize: [10, 32], nameGap: [0, 40], avatar: [24, 160], avatarGap: [0, 60], pad: [0, 120],
 } as const satisfies Partial<Record<keyof QuoteLook, readonly [number, number]>>;
 
 /** inline styles for each part; '' where nothing was changed */
-export function quoteStyles(b: Pick<QuoteBlock, 'style' | 'look'>) {
+/** exact = the size was picked for phones, so it's printed as it is */
+export function quoteStyles(b: Pick<QuoteBlock, 'style' | 'look'>, exact = false) {
   const l = b.look ?? {};
   const n = (k: keyof typeof QUOTE_LIMITS) => {
     const v = Number(l[k]);
@@ -41,7 +42,7 @@ export function quoteStyles(b: Pick<QuoteBlock, 'style' | 'look'>) {
       'font-family': family ? `'${family}',var(--font-ui)` : l.font === 'body' ? 'var(--font-ui)' : null,
       'font-weight': l.weight && [400, 500, 600, 700].includes(l.weight) ? l.weight : null,
       // the size set is the desktop one: it eases down with the screen, to about 60% on phones
-      'font-size': size === null ? null : `clamp(${Math.max(16, Math.round(size * 0.6))}px,${(size / 14.4).toFixed(2)}vw,${size}px)`,
+      'font-size': size === null ? null : exact ? `${size}px` : `clamp(${Math.max(16, Math.round(size * 0.6))}px,${(size / 14.4).toFixed(2)}vw,${size}px)`,
       'line-height': n('line'),
       'letter-spacing': tracking === null ? null : `${+(tracking / 100).toFixed(4)}em`,
       color: l.color === 'accent' ? 'var(--accent)' : l.color === 'muted' ? 'var(--muted)' : null,

@@ -7,19 +7,20 @@
  * deselects.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { useStore, state, updateProject, updateNotes, stageRef, resolveMedia, undo, redo, toast } from '../store';
+import { state, updateBlock, updateProject, updateNotes, stageRef, resolveMedia, undo, redo, toast } from '../store';
 import { createBoard, ic, type Board } from '../../scripts/board-editor';
 import { labBounds } from '../../lib/lab';
 import icEye from 'lucide-static/icons/eye.svg?raw';
 import type { Block, BlockType, Project, Site } from '../../lib/types';
-import { renderArticle, renderBlock, esc, projectBg, hasPoster, htmlSizes } from '../../lib/render';
+import { renderParts, renderBlockFor, esc, projectBg, hasPoster, htmlSizes, type For, type Part } from '../../lib/render';
+import { onPhone } from '../../lib/phone';
 import { initHtmlEmbeds } from '../../scripts/html-embed';
 import { shot, shotNow } from '../shots';
 import { fitLines } from '../../scripts/fit-line';
 import { I } from '../ui';
 import { META, newBlock, blockLabel, blockKind } from '../blocks-def';
 import { setPath, getPath } from '../blocks-ui';
-import { frameDoc } from '../frame';
+import { frameDoc, frameKey, applyColours, patchParts, forget } from '../frame';
 import { loadQuoteFonts } from '../../lib/quote';
 import { fillStills, stillHtml } from '../stills';
 import { newId } from './dialogs';
@@ -69,27 +70,46 @@ const OV_ICONS: Record<string, string> = {
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   mark: '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
 };
+/** the + buttons of each preview */
+const inserts = new WeakMap<Element, HTMLElement[]>();
+/** text fields on the canvas that already have their listeners */
+const wired = new WeakSet<Element>();
 const publishedList = (p: Project) => state.draft!.projects.filter((x) => x.status === 'published' || x.slug === p.slug);
 const sanitizeRich = (h: string) => h.replace(/<(?!\/?(b|strong|i|em|a|br|p|ul|ol|li|mark)\b)[^>]*>/gi, '').replace(/\s(style|class)="[^"]*"/gi, '');
 /** is the block shown at this device (site CSS: "desktop" = ≥640px, "phone" = <640px) */
 export const visibleOn = (b: Block, d: Dev) => !b.common.hidden && (b.type === 'html' ? d !== 'phone' || !!b.phoneOn : b.common.show === 'all' || (b.common.show === 'phone' ? d === 'phone' : d !== 'phone'));
 
-/** An embed in a preview never matches its own markup again (it's wired up, scaled, given its picture),
-    so what it was made from is kept: only a change to the embed itself replaces it. */
-const madeFrom = new WeakMap<Element, string>();
-const isEmbed = (e: Element) => e.classList.contains('blk--html');
+/* ---------- block HTML, worked out once per block ----------
+   Blocks are never changed in place (store.ts), so a block's HTML holds for as long as the block does.
+   It also depends on the uploads (their addresses) and the media details (alt texts). */
+let cache = { ups: null as unknown, media: null as unknown, of: new WeakMap<Block, Partial<Record<For, string>>>() };
+function blockHtml(b: Block, device: For): string {
+  if (cache.ups !== state.uploads || cache.media !== state.draft!.site.media) cache = { ups: state.uploads, media: state.draft!.site.media, of: new WeakMap() };
+  let c = cache.of.get(b);
+  if (!c) cache.of.set(b, (c = {}));
+  return (c[device] ??= stillHtml(b.common.hidden ? renderBlockFor({ ...b, common: { ...b.common, hidden: false } } as Block, device).replace('class="', 'class="cms-hidden-ph ') : renderBlockFor(b, device)));
+}
+const partsFor = (p: Project, device: For): Part[] => renderParts(p, publishedList(p), { device, blockHtml });
+
+/** The previews are looked at from a distance most of the time, so their pictures are asked for at half
+    the size; zoomed in, they get the full one (sharpen). */
+const halve = (sizes: string) => sizes.split(/(\((?:max|min)-width:[^)]*\))/).map((t, i) => (i % 2 ? t : t.replace(/(\d+(?:\.\d+)?)(px|vw)/g, (_, n, u) => `${Number(n) / 2}${u}`))).join('');
+const smaller = (el: HTMLElement) => el.querySelectorAll<HTMLImageElement>('img[srcset]').forEach((im) => { im.dataset.sizes = im.sizes; im.sizes = halve(im.sizes); });
+const sharpen = (root: ParentNode) => root.querySelectorAll<HTMLImageElement>('img[data-sizes]').forEach((im) => { im.sizes = im.dataset.sizes!; delete im.dataset.sizes; });
 
 /* ------------------------------------------------------------------ one device preview */
 function DeviceFrame({ dev, site, pal, active, height, onDoc, onFocus }: { dev: (typeof DEVS)[number]; site: Site; pal?: string[]; active: boolean; height: number; onDoc: (d: Dev, doc: Document, el: HTMLIFrameElement) => void; onFocus: (d: Dev) => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  const key = `${site.appearance.accent}|${site.appearance.bodyFont}|${site.appearance.headingFont}|${site.appearance.palette.join()}|${pal?.join() ?? ''}`;
+  const colours = useRef(() => {});
+  colours.current = () => { const d = ref.current?.contentDocument; if (d?.getElementById('root')) applyColours(d, site, pal); };
   useLayoutEffect(() => {
     const f = ref.current!;
-    const load = () => onDoc(dev.id, f.contentDocument!, f);
+    const load = () => { colours.current(); onDoc(dev.id, f.contentDocument!, f); };
     f.addEventListener('load', load);
     f.srcdoc = frameDoc(site, pal);
     return () => f.removeEventListener('load', load);
-  }, [key]);
+  }, [frameKey(site)]);
+  useEffect(() => colours.current(), [site.appearance, pal?.join()]);
   return (
     <div class={`bdev ${active ? 'is-active' : ''}`} data-dev={dev.id} style={{ width: `${dev.w}px` }}>
       <div class="bdev__label" style={{ height: `${LABEL_H}px` }}>
@@ -104,7 +124,7 @@ function DeviceFrame({ dev, site, pal, active, height, onDoc, onFocus }: { dev: 
 
 /* ------------------------------------------------------------------ builder */
 export function Builder({ p }: { p: Project }) {
-  const s = useStore();
+  const s = state; // redrawn by Editor
   const [sel, setSel] = useState<string | null>(p.blocks[0]?.id ?? null);
   const [active, setActive] = useState<Dev>('desktop');
   const [menu, setMenu] = useState<{ index: number; x: number; y: number } | null>(null);
@@ -112,10 +132,9 @@ export function Builder({ p }: { p: Project }) {
   const [over, setOver] = useState<{ id: string; pos: 'top' | 'bottom' } | null>(null);
   const [heights, setHeights] = useState<Record<Dev, number>>({ desktop: 1200, tablet: 1600, phone: 2400 });
   const [docVer, setDocVer] = useState(0);
-  const [zoomPct, setZoomPct] = useState(30);
+  const pct = useRef<HTMLButtonElement>(null);
   const [spaceDown, setSpaceDown] = useState(false);
   const spaceDownRef = useRef(false); spaceDownRef.current = spaceDown;
-  const [, setRerender] = useState(0);
   const canvasRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const docs = useRef<Partial<Record<Dev, Document>>>({});
@@ -140,22 +159,43 @@ export function Builder({ p }: { p: Project }) {
   const move = (id: string, d: number) => editBlocks((bs) => { const i = bs.findIndex((b) => b.id === id); const j = i + d; if (i < 0 || j < 0 || j >= bs.length) return; [bs[i], bs[j]] = [bs[j], bs[i]]; });
   const dup = (id: string) => { const nid = newId(); editBlocks((bs) => { const i = bs.findIndex((b) => b.id === id); const c = JSON.parse(JSON.stringify(bs[i])); c.id = nid; bs.splice(i + 1, 0, c); }); setSel(nid); toast('Block duplicated.'); };
   const remove = (id: string) => { const i = idx(id); editBlocks((bs) => { bs.splice(bs.findIndex((b) => b.id === id), 1); }); setSel(pRef.current.blocks[i + 1]?.id ?? pRef.current.blocks[i - 1]?.id ?? null); toast('Block deleted.', 'ok', { label: 'Undo', run: undo }); };
-  const toggleHide = (id: string) => editBlocks((bs) => { const b = bs.find((x) => x.id === id); if (b) b.common.hidden = !b.common.hidden; });
+  const toggleHide = (id: string) => updateBlock(p.slug, id, (b) => { b.common.hidden = !b.common.hidden; });
   const insert = (type: BlockType, at: number) => { const b = newBlock(type); editBlocks((bs) => { bs.splice(at, 0, b); }); setSel(b.id); setMenu(null); };
   const openMenuAt = (index: number, x: number, y: number) => setMenu({ index, x, y }); // AddMenu keeps itself on screen
 
   /* ================================================================ pan & zoom */
+  const lastZ = useRef(0), settle = useRef(0), sharp = useRef(false);
   const apply = () => {
     const v = view.current, w = worldRef.current;
     if (!w) return;
+    // moving the canvas moves one layer; the pages on it aren't touched
     w.style.transform = `translate3d(${v.x}px, ${v.y}px, 0) scale(${v.z})`;
-    const inv = Math.min(4, 1 / v.z);
-    w.style.setProperty('--inv', String(inv));
-    // overlays inside the previews stay a usable size at any zoom
-    for (const d of Object.values(docs.current)) d?.documentElement.style.setProperty('--ovs', String(Math.min(3, Math.max(1, 1 / v.z))));
-    canvasRef.current?.style.setProperty('--z', String(v.z));
-    setZoomPct(Math.round(v.z * 100));
+    if (lastZ.current !== v.z) {
+      lastZ.current = v.z;
+      if (pct.current) pct.current.textContent = `${Math.round(v.z * 100)}%`;
+      if (Math.abs(Math.log(v.z / shownZ.current)) > 0.08) labels(); // the labels keep their size; every step would be a restyle
+      clearTimeout(settle.current);
+      settle.current = window.setTimeout(zoomed, 140);
+    }
     canvasRef.current?.dispatchEvent(new Event('labview')); // the notes' selection box follows
+  };
+  const shownZ = useRef(1e-3);
+  const labels = () => {
+    const z = (shownZ.current = view.current.z);
+    canvasRef.current?.style.setProperty('--z', String(z));
+    worldRef.current?.style.setProperty('--inv', String(Math.min(4, 1 / z)));
+  };
+  /** once a zoom has come to rest: what lives inside the previews catches up (setting it restyles
+      all three pages, far too much to do on every step) */
+  const zoomed = () => {
+    const z = view.current.z;
+    if (z !== shownZ.current) labels();
+    if (z > 0.6) sharp.current = true;
+    for (const d of Object.values(docs.current)) {
+      if (!d) continue;
+      d.documentElement.style.setProperty('--ovs', String(Math.min(3, Math.max(1, 1 / z)))); // toolbars stay a usable size
+      if (sharp.current) sharpen(d);
+    }
   };
   const worldSize = () => ({ w: DEVS.reduce((a, d) => a + d.w, 0) + GAP * (DEVS.length - 1), h: Math.max(...DEVS.map((d) => heights[d.id])) + LABEL_H });
   const zoomAt = (cx: number, cy: number, factor: number) => {
@@ -196,7 +236,7 @@ export function Builder({ p }: { p: Project }) {
     const c = canvasRef.current!.getBoundingClientRect();
     zoomAt(c.left + c.width / 2, c.top + c.height / 3, 1 / view.current.z);
   };
-  useLayoutEffect(() => { apply(); }, []);
+  useLayoutEffect(() => { apply(); return () => clearTimeout(settle.current); }, []);
   useEffect(() => {
     if (fitted.current || !canvasRef.current) return;
     fitted.current = true;
@@ -332,72 +372,78 @@ export function Builder({ p }: { p: Project }) {
   }, [docVer, heights]);
 
   /* ================================================================ rendering into the previews */
-  const html = useMemo(() => stillHtml(renderArticle(p, publishedList(p), {
-    blockHtml: (b) => (b.common.hidden ? renderBlock({ ...b, common: { ...b.common, hidden: false } } as Block).replace('class="blk ', 'class="cms-hidden-ph blk ') : renderBlock(b)),
-  })), [p, s.uploads]);
+  const wide = useMemo(() => partsFor(p, 'wide'), [p, s.uploads, s.draft!.site.media, s.draft!.projects]);
+  const phone = useMemo(() => partsFor(p, 'phone'), [p, s.uploads, s.draft!.site.media, s.draft!.projects]);
+  const parts = useRef({ wide, phone }); parts.current = { wide, phone };
 
   const ratioOf = (d: Dev) => { const f = frames.current[d]; if (!f) return { r: 1, rect: new DOMRect() }; const rect = f.getBoundingClientRect(); return { r: rect.width / (f.offsetWidth || 1), rect }; };
+  const artOf = (doc?: Document) => doc?.querySelector<HTMLElement>('#root > .pp') ?? null;
 
-  const paint = () => {
+  /** bring one preview up to date; only what changed is drawn */
+  const paint = (d: Dev) => {
     // while you type, nothing re-renders (that made every preview snap on each letter): the text is
-    // mirrored into the other previews in place, and everything re-renders once on blur
+    // mirrored into the other previews in place, and what changed re-renders once on blur
     if (dragging.current || editingDev.current) return;
-    for (const dv of DEVS) {
-      const doc = docs.current[dv.id];
-      if (!doc || editingDev.current === dv.id) continue;
-      const root = doc.getElementById('root');
-      if (!root) continue;
-      // the project's own background colours, as the static stand-in the previews use
-      const pal = pRef.current.display.bg?.length === 5 ? pRef.current.display.bg : null;
-      const fbg = doc.querySelector<HTMLElement>('.frame-bg');
-      if (fbg) { fbg.dataset.base ??= fbg.style.background; fbg.style.background = pal ? `radial-gradient(ellipse at 20% 0%, ${pal[1]} 0%, ${pal[0]} 55%), ${pal[0]}` : fbg.dataset.base; }
-      if (root.dataset.html !== html) {
-        // patch only the parts that changed (an edit in the inspector re-rendered every block and
-        // the previews jumped on each keystroke); a different set or order of parts re-renders all
-        const art = root.querySelector<HTMLElement>(':scope > article.pp');
-        const tpl = doc.createElement('template');
-        tpl.innerHTML = html;
-        const next = [...tpl.content.children] as HTMLElement[], prev = art ? [...art.children].filter((c) => !c.classList.contains('ov')) as HTMLElement[] : [];
-        const key = (e: HTMLElement) => e.dataset.block ?? e.className.split(' ')[0];
-        const norm = (h: string) => h.replace(/ (contenteditable|spellcheck|data-pseudo)="[^"]*"/g, '');
-        const embeds = next.filter(isEmbed).map((e) => norm(e.outerHTML));
-        // the banner, the next card and galleries get fitted after they're drawn: compare what they were made from
-        const isFitted = (e: Element) => e.matches('.pp-hero, .pp-next, .blk--gallery');
-        const fitted = next.filter(isFitted).map((e) => norm(e.outerHTML));
-        const sameShape = art && next.length === prev.length && next.every((n2, i) => key(n2) === key(prev[i]));
-        if (sameShape) {
-          next.forEach((n2, i) => { const o = prev[i]; const src = norm(n2.outerHTML); if (isEmbed(n2) || isFitted(n2) ? madeFrom.get(o) !== src : norm(o.outerHTML) !== src) o.replaceWith(n2); });
-        } else root.innerHTML = `<article class="pp cms-editing">${html}</article>`;
-        root.querySelectorAll('.blk--html').forEach((e, i) => madeFrom.set(e, embeds[i]));
-        root.querySelectorAll('.pp > .pp-hero, .pp > .pp-next, .pp > .blk--gallery').forEach((e, i) => madeFrom.set(e, fitted[i]));
-        root.dataset.html = html;
-        root.querySelector('.pp-hero')?.setAttribute('data-pseudo', 'hero');
-        root.querySelector('.pp-overview')?.setAttribute('data-pseudo', 'overview');
-        root.querySelector('.pp-next')?.setAttribute('data-pseudo', 'next');
-        root.querySelectorAll('a').forEach((a) => a.addEventListener('click', (e) => e.preventDefault()));
-      }
-      fillStills(root);
-      loadQuoteFonts(doc);
-      decorate(doc, dv.id);
+    const doc = docs.current[d], art = artOf(doc);
+    if (!doc || !art) return;
+    const before = art.childElementCount;
+    const fresh = patchParts(art, parts.current[d === 'phone' ? 'phone' : 'wide'], (el) => {
+      const c = el.classList;
+      if (c.contains('pp-hero')) el.dataset.pseudo = 'hero'; else if (c.contains('pp-overview')) el.dataset.pseudo = 'overview'; else if (c.contains('pp-next')) el.dataset.pseudo = 'next';
+      if (!sharp.current) smaller(el);
+    });
+    const order = [...art.children].map((e) => (e as HTMLElement).dataset.block ?? '').join();
+    if (!fresh.length && order === art.dataset.order && before === art.childElementCount) return;
+    art.dataset.order = order;
+    for (const el of fresh) {
+      el.addEventListener('click', (e) => { if ((e.target as Element).closest('a')) e.preventDefault(); });
+      fillStills(el);
+      if (el.matches('.blk--html')) { initHtmlEmbeds(el); embedPicture(el, d); }
+      if (el.matches('.pp-hero, .pp-next, .blk--gallery')) fitLines(el);
     }
+    if (fresh.some((el) => el.matches('.blk--quote'))) loadQuoteFonts(doc);
+    decorate(doc, d);
   };
+  /** the preview you're working in is drawn at once, the others in the frames after it, so a slider
+      or a keystroke never waits for all three */
+  const queue = useRef(new Set<Dev>()), qRaf = useRef(0);
+  const paintSoon = () => {
+    const first = activeRef.current;
+    DEVS.forEach((d) => { if (d.id !== first) queue.current.add(d.id); });
+    paintRef.current(first);
+    const next = () => {
+      const d = queue.current.values().next().value;
+      qRaf.current = 0;
+      if (!d) return;
+      queue.current.delete(d);
+      paintRef.current(d);
+      if (queue.current.size) qRaf.current = requestAnimationFrame(next);
+    };
+    qRaf.current ||= requestAnimationFrame(next);
+  };
+  const decorateAll = () => { if (!dragging.current && !editingDev.current) DEVS.forEach((d) => { const doc = docs.current[d.id]; if (doc) decorateRef.current(doc, d.id); }); };
   const paintRef = useRef(paint); paintRef.current = paint;
-  useEffect(() => { paint(); });
+  useEffect(() => { paintSoon(); }, [wide, phone, docVer]);
+  useEffect(() => { decorateAll(); }, [sel, active, docVer]);
+  useEffect(() => () => cancelAnimationFrame(qRaf.current), []);
 
   const onDoc = (d: Dev, doc: Document, el: HTMLIFrameElement) => {
     docs.current[d] = doc;
     frames.current[d] = el;
     const root = doc.getElementById('root')!;
-    root.dataset.html = '';
+    root.innerHTML = '<article class="pp cms-editing"></article>';
+    let oRaf = 0;
+    const follow = () => { cancelAnimationFrame(oRaf); oRaf = requestAnimationFrame(() => { if (!dragging.current && !editingDev.current) decorateRef.current(doc, d); }); };
     const ro = new ResizeObserver(() => {
       const h = Math.max(400, root.scrollHeight + 40);
       setHeights((hs) => (Math.abs(hs[d] - h) > 2 ? { ...hs, [d]: h } : hs));
+      follow();
     });
     ro.observe(root);
     let t = 0;
-    doc.addEventListener('load', () => { clearTimeout(t); t = window.setTimeout(() => paintRef.current(), 80); }, true);
+    doc.addEventListener('load', () => { clearTimeout(t); t = window.setTimeout(follow, 80); }, true);
     bindDoc(d, doc);
-    apply();
+    zoomed();
     setDocVer((v) => v + 1);
   };
 
@@ -451,8 +497,7 @@ export function Builder({ p }: { p: Project }) {
   const onWheelAtRef = useRef(onWheelAt); onWheelAtRef.current = onWheelAt;
 
   /** embeds without a picture from the build (just uploaded, or a new page size) get one made here */
-  const embedPictures = (art: HTMLElement, d: Dev) => {
-    art.querySelectorAll<HTMLElement>('.blk--html').forEach((el) => {
+  const embedPicture = (el: HTMLElement, d: Dev) => {
       const b = pRef.current.blocks.find((x) => x.id === el.dataset.block);
       const stage = el.querySelector<HTMLElement>('.hx__stage');
       if (b?.type !== 'html' || !b.src || !stage || !visibleOn(b, d)) return;
@@ -474,20 +519,16 @@ export function Builder({ p }: { p: Project }) {
       if (now) { show(now); return; }
       // wait for the size to settle: typing 1440 passes through 1, 14, 144
       setTimeout(() => { if (stage.isConnected) shot(b.src, z.w, z.h).then(show); }, 700);
-    });
   };
 
   /** selection outline, toolbar, insert points and inline editing in one preview */
   const decorate = (doc: Document, d: Dev) => {
     const root = doc.getElementById('root')!;
-    root.querySelectorAll('.ov').forEach((e) => e.remove());
+    root.querySelectorAll('.ov:not(.ov-ins)').forEach((e) => e.remove());
     root.querySelectorAll('.is-sel').forEach((e) => e.classList.remove('is-sel'));
     root.querySelectorAll('[contenteditable]').forEach((e) => e.removeAttribute('contenteditable'));
     const art = root.querySelector<HTMLElement>('.pp');
     if (!art) return;
-    initHtmlEmbeds(art);
-    embedPictures(art, d);
-    fitLines(art.ownerDocument);
     const rr = root.getBoundingClientRect();
     const els = Array.from(art.querySelectorAll<HTMLElement>(':scope > [data-block]')).filter((el) => el.offsetParent !== null);
     const sid = selRef.current;
@@ -498,22 +539,34 @@ export function Builder({ p }: { p: Project }) {
     const points: { y: number; index: number }[] = [];
     if (anchor) points.push({ y: anchor.getBoundingClientRect().bottom - rr.top + 8, index: 0 });
     els.forEach((el) => points.push({ y: el.getBoundingClientRect().bottom - rr.top + 8, index: idx(el.dataset.block!) + 1 }));
-    for (const pt of points) {
-      const ins = doc.createElement('div');
-      ins.className = 'ov ov-ins';
-      ins.style.top = `${pt.y}px`;
-      ins.innerHTML = `<i></i><button type="button" title="Add a block here">${SVG(OV_ICONS.plus)}</button><i></i>`;
-      ins.querySelector('button')!.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const { r, rect } = ratioOf(d);
-        const br = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        openMenuAt(pt.index, rect.left + (br.left + br.width / 2) * r - 243, rect.top + br.bottom * r + 8);
-      });
-      root.append(ins);
-    }
+    // every position is read before anything is added, so the page is laid out once
+    const r = target?.getBoundingClientRect() ?? new DOMRect();
+    const added = doc.createDocumentFragment();
+    // the + buttons stay from one drawing to the next; they only follow their blocks
+    let pool = inserts.get(root);
+    if (!pool) inserts.set(root, (pool = []));
+    points.forEach((pt, n) => {
+      let ins = pool[n];
+      if (!ins) {
+        ins = pool[n] = doc.createElement('div');
+        ins.className = 'ov ov-ins';
+        ins.innerHTML = `<i></i><button type="button" title="Add a block here">${SVG(OV_ICONS.plus)}</button><i></i>`;
+        ins.querySelector('button')!.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const { r, rect } = ratioOf(d);
+          const br = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          openMenuAt(Number((e.currentTarget as HTMLElement).parentElement!.dataset.at), rect.left + (br.left + br.width / 2) * r - 243, rect.top + br.bottom * r + 8);
+        });
+      }
+      if (!ins.isConnected) added.append(ins);
+      const top = `${Math.round(pt.y * 10) / 10}px`, at = String(pt.index);
+      if (ins.style.top !== top) ins.style.top = top;
+      if (ins.dataset.at !== at) ins.dataset.at = at;
+    });
+    pool.splice(points.length).forEach((x) => x.remove());
+    if (added.childNodes.length) root.append(added);
     if (!target) return;
     target.classList.add('is-sel');
-    const r = target.getBoundingClientRect();
     if (target.dataset.block) {
       const b = pRef.current.blocks.find((x) => x.id === sid);
       if (!b) return;
@@ -540,11 +593,16 @@ export function Builder({ p }: { p: Project }) {
           if (getPath(b, real) === undefined) return;
           el.contentEditable = 'true';
           el.spellcheck = true;
+          // wired up once: the element stays while its text does
+          if (wired.has(el)) return;
+          wired.add(el);
           el.addEventListener('focus', () => { editingDev.current = d; });
-          el.addEventListener('blur', () => { editingDev.current = null; requestAnimationFrame(() => { root.dataset.html = ''; setRerender((x) => x + 1); }); });
+          el.addEventListener('blur', () => { editingDev.current = null; requestAnimationFrame(() => { if (!editingDev.current) { paintSoon(); decorateAll(); } }); });
           el.addEventListener('input', () => {
             const v = isRich ? sanitizeRich(el.innerHTML) : el.innerText.replace(/\n+$/, '');
-            updateProject(pRef.current.slug, (x) => { const bb = x.blocks.find((q) => q.id === b.id); if (bb) setPath(bb as unknown as Record<string, unknown>, real, v); }, `${b.id}.${real}`);
+            const mine = el.closest('[data-block]');
+            if (mine) forget(mine); // typed text isn't quite the HTML it's saved as: drawn again on blur
+            updateBlock(pRef.current.slug, b.id, (bb) => setPath(bb as unknown as Record<string, unknown>, real, v), `${b.id}.${real}`);
             // the other previews follow in place (no re-render)
             for (const od of DEVS) {
               if (od.id === d) continue;
@@ -564,6 +622,8 @@ export function Builder({ p }: { p: Project }) {
       t.textContent = target.dataset.pseudo === 'hero' ? 'HERO · ALWAYS FIRST · EDIT IN BASICS & DISPLAY' : 'OVERVIEW · EDIT IN BASICS'; root.append(t);
     }
   };
+
+  const decorateRef = useRef(decorate); decorateRef.current = decorate;
 
   /** formatting toolbar over a text selection inside a rich block */
   const richBar = (doc: Document, el: HTMLElement) => {
@@ -771,8 +831,8 @@ export function Builder({ p }: { p: Project }) {
           editBlocks((bs) => { bs.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); });
           toast(`Moved “${blockLabel(blk)}”.`, 'ok', { label: 'Undo', run: undo });
         } else {
-          for (const dv of DEVS) { const r = docs.current[dv.id]?.getElementById('root'); if (r) r.dataset.html = ''; }
-          paintRef.current();
+          paintSoon();
+          decorateAll();
         }
       };
     };
@@ -894,7 +954,8 @@ export function Builder({ p }: { p: Project }) {
     return () => { board.current = null; b.destroy(); };
   }, [p.slug]);
   // undo, redo, a reload: the board follows the draft (read from the store: `p` can be a render behind)
-  useEffect(() => { board.current?.setItems(state.draft?.projects.find((x) => x.slug === p.slug)?.notes ?? []); });
+  const notes = state.draft?.projects.find((x) => x.slug === p.slug)?.notes;
+  useEffect(() => { board.current?.setItems(state.draft?.projects.find((x) => x.slug === p.slug)?.notes ?? []); }, [notes, p.slug]); // the newest: typing may be ahead of this redraw
   useEffect(() => { if (sel) board.current?.clear(); }, [sel]);
 
   const onKeyRef = useRef(onKey); onKeyRef.current = onKey;
@@ -913,7 +974,7 @@ export function Builder({ p }: { p: Project }) {
         <div class="boutline__head"><span>PAGE BLOCKS</span><span>{blocks.length + 2}</span></div>
         <div class="col" style={{ gap: '2px' }}>
           <OutlineItem icon="image" title="Hero" kind="Cover + title" locked sel={sel === 'hero'} onClick={() => setSel('hero')} />
-          {p.display.sections.overview && <OutlineItem icon="file-text" title="Overview" kind="Statement + facts" locked sel={sel === 'overview'} onClick={() => setSel('overview')} />}
+          {(p.display.sections.overview || onPhone(p.display).sections.overview) && <OutlineItem icon="file-text" title="Overview" kind="Statement + facts" locked sel={sel === 'overview'} onClick={() => setSel('overview')} />}
           {blocks.map((b) => (
             <div key={b.id} draggable
               onDragStart={(e) => { setDrag(b.id); e.dataTransfer!.setData('text/plain', b.id); }}
@@ -924,7 +985,7 @@ export function Builder({ p }: { p: Project }) {
               <OutlineItem icon={META[b.type].icon} title={blockLabel(b)} kind={blockKind(b)} sel={sel === b.id} hidden={b.common.hidden} phoneOnly={b.common.show} dragging={drag === b.id} over={over?.id === b.id ? over.pos : undefined} onClick={() => setSel(b.id)} />
             </div>
           ))}
-          {p.display.sections.next && <OutlineItem icon="arrow-right" title="Next project" kind={p.display.next === 'auto' ? 'Automatic' : 'Chosen'} locked sel={sel === 'next'} onClick={() => setSel('next')} />}
+          {(p.display.sections.next || onPhone(p.display).sections.next) && <OutlineItem icon="arrow-right" title="Next project" kind={p.display.next === 'auto' ? 'Automatic' : 'Chosen'} locked sel={sel === 'next'} onClick={() => setSel('next')} />}
         </div>
         <button type="button" class="add-block" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); openMenuAt(selBlock ? idx(selBlock.id) + 1 : blocks.length, r.right + 12, r.top - 100); }}><I n="plus" s={14} />Add block</button>
         <div class="grow" />
@@ -939,7 +1000,7 @@ export function Builder({ p }: { p: Project }) {
         {spaceDown && <div class="bshield" />}
         <div class="bzoom" role="toolbar" aria-label="Canvas zoom">
           <button type="button" title="Zoom out (⌘−)" onClick={() => { const c = canvasRef.current!.getBoundingClientRect(); zoomAt(c.left + c.width / 2, c.top + c.height / 2, 0.8); }}><I n="minus" s={14} /></button>
-          <button type="button" class="bzoom__pct" title="Zoom to 100%" onClick={actualSize}>{zoomPct}%</button>
+          <button type="button" class="bzoom__pct" title="Zoom to 100%" ref={pct} onClick={actualSize} />
           <button type="button" title="Zoom in (⌘+)" onClick={() => { const c = canvasRef.current!.getBoundingClientRect(); zoomAt(c.left + c.width / 2, c.top + c.height / 2, 1.25); }}><I n="plus" s={14} /></button>
           <span class="bzoom__sep" />
           <button type="button" title="Reset view: fit all previews and notes (⌘0)" onClick={() => fit(true)}><I n="maximize" s={14} /><span>Fit all</span></button>
@@ -949,7 +1010,7 @@ export function Builder({ p }: { p: Project }) {
       </div>
       <aside class="binspector">
         <div class="bnoteprops" ref={notePropsRef} />
-        <Inspector p={p} sel={sel} block={selBlock} onDup={dup} onRemove={remove} activeDev={active} />
+        <Inspector p={p} sel={sel} block={selBlock} onDup={dup} onRemove={remove} activeDev={active} onDev={setActive} />
       </aside>
       {menu && <AddMenu x={menu.x} y={menu.y} onPick={(t) => insert(t, menu.index)} onClose={() => setMenu(null)} />}
     </div>

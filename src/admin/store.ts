@@ -3,10 +3,10 @@
  * (autosaved to this browser), pending uploads (IndexedDB), undo history, toasts and
  * the publish pipeline.
  */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { GitHub, GitHubError, b64encode, type Session } from './github';
-import type { LabItem, Project, Site } from '../lib/types';
-import { setMediaResolver } from '../lib/render';
+import type { Block, LabItem, Project, Site } from '../lib/types';
+import { setMediaResolver, hasVariants } from '../lib/render';
 import { setLabResolver } from '../lib/lab';
 
 export const SITE_PATH = 'src/content/site.json';
@@ -49,6 +49,30 @@ interface State {
 }
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
+/* The draft is never changed in place: an edit makes new objects for what it touches and keeps the
+   rest. So "is this the same object?" answers "did it change?", and anything worked out from an
+   object (its JSON, the files it uses, its HTML) can be kept with it for as long as it lives. */
+const jsons = new WeakMap<object, string>();
+const js = (v: unknown): string => {
+  if (!v || typeof v !== 'object') return JSON.stringify(v);
+  let j = jsons.get(v);
+  if (j === undefined) { j = JSON.stringify(v); jsons.set(v, j); }
+  return j;
+};
+/** `next` with every part that came out equal swapped for the object it had before */
+const keepBlocks = (was: Project, next: Project): Project => {
+  const old = new Map(was.blocks.map((b) => [b.id, b]));
+  next.blocks = next.blocks.map((b) => { const o = old.get(b.id); return o && (o === b || js(o) === JSON.stringify(b)) ? o : b; });
+  for (const k of ['display', 'seo', 'notes'] as const) if (was[k] && next[k] && was[k] !== next[k] && js(was[k]) === JSON.stringify(next[k])) (next as unknown as Record<string, unknown>)[k] = was[k];
+  return next;
+};
+const keepSame = (was: Draft, next: Draft): Draft => {
+  const old = new Map(was.projects.map((p) => [p.slug, p]));
+  next.projects = next.projects.map((p) => { const o = old.get(p.slug); return !o || o === p ? p : js(o) === JSON.stringify(p) ? o : keepBlocks(o, p); });
+  if (js(was.site) === JSON.stringify(next.site)) next.site = was.site;
+  else for (const k of Object.keys(next.site) as (keyof Site)[]) if (was.site[k] !== next.site[k] && js(was.site[k]) === JSON.stringify(next.site[k])) (next.site as unknown as Record<string, unknown>)[k] = was.site[k];
+  return next;
+};
 const SESSION_KEY = 'cms-session';
 const PREFS_KEY = 'cms-prefs';
 const OWNER_KEY = 'cms-owner';
@@ -85,11 +109,26 @@ export function emit() {
   queued = true;
   queueMicrotask(() => { queued = false; subs.forEach((f) => f()); });
 }
-export function useStore() {
+/** redraws the component when the store changes; with `on`, only when one of those values does */
+export function useStore(on?: (s: State) => unknown[]) {
   const [, set] = useState(0);
-  useEffect(() => { const f = () => set((n) => n + 1); subs.add(f); return () => { subs.delete(f); }; }, []);
+  const was = useRef<unknown[] | null>(null), pick = useRef(on);
+  pick.current = on;
+  was.current = on ? on(state) : null;
+  useEffect(() => {
+    const f = () => {
+      const now = pick.current?.(state), before = was.current;
+      if (now && before && now.length === before.length && now.every((v, i) => v === before[i])) return;
+      set((n) => n + 1);
+    };
+    subs.add(f);
+    if (pick.current) f(); // it may have changed between drawing and listening
+    return () => { subs.delete(f); };
+  }, []);
   return state;
 }
+/** what the content pages show: not toasts, publishing progress or the autosave clock */
+export const content = (s: State) => [s.draft, s.remote, s.uploads, s.deletions, s.repoMedia, s.session, s.prefs];
 export const gh = () => new GitHub(state.session!);
 
 /* ---------- toasts ---------- */
@@ -102,11 +141,15 @@ export function toast(text: string, kind: Toast['kind'] = 'ok', action?: Toast['
 }
 export const errText = (e: unknown) => (e instanceof GitHubError || e instanceof Error ? e.message : String(e));
 
+/** the CMS runs on the site itself, so published files can come from it (cached, resized) */
+const onSite = typeof location !== 'undefined' && (location.host === 'hyber1234.github.io' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
 /* ---------- media resolution (pending uploads → blob, repo files → raw GitHub) ---------- */
 export function resolveMedia(u: string): string {
   if (!u) return '';
   const up = state.uploads[u];
   if (up) return up.blob;
+  // built with smaller copies: used as it is, so previews and lists load the size they show
+  if (onSite && hasVariants(u)) return u;
   if (isRef(u)) return state.session ? new GitHub(state.session).rawUrl(`${REFS_DIR}/${u.slice(4)}`) : '';
   if (u.startsWith('/media/') && state.session) return new GitHub(state.session).rawUrl(`public${u}`);
   if (u.startsWith('/') && !u.startsWith('//') && typeof location !== 'undefined' && !location.host.endsWith('github.io')) return LIVE_URL + u;
@@ -129,7 +172,8 @@ async function idbAll(): Promise<Upload[]> {
 async function idbPut(u: Upload) { const db = await idb(); db.transaction('uploads', 'readwrite').objectStore('uploads').put({ ...u, blob: '' }); }
 async function idbDel(url: string) { const db = await idb(); db.transaction('uploads', 'readwrite').objectStore('uploads').delete(url); }
 async function idbClear() { const db = await idb(); db.transaction('uploads', 'readwrite').objectStore('uploads').clear(); }
-const blobUrl = (u: Upload) => { const bin = atob(u.base64); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return URL.createObjectURL(new Blob([a], { type: u.type })); };
+/** decoded by the browser, off the main thread (a 25 MB video held everything up) */
+const blobUrl = async (u: Upload) => URL.createObjectURL(await (await fetch(`data:${u.type || 'application/octet-stream'};base64,${u.base64}`)).blob());
 
 /* ---------- session / loading ---------- */
 export async function signIn(token: string, repo: string, branch: string, remember: boolean) {
@@ -218,11 +262,13 @@ export async function load() {
     state.deletions = saved?.deletions ?? [];
     state.savedAt = saved?.savedAt ?? 0;
     const ups = await idbAll().catch(() => [] as Upload[]);
-    state.uploads = Object.fromEntries(ups.map((u) => [u.url, { ...u, blob: blobUrl(u) }]));
+    state.uploads = Object.fromEntries(await Promise.all(ups.map(async (u) => [u.url, { ...u, blob: await blobUrl(u) }] as const)));
     state.past = []; state.future = [];
     state.status = 'ready';
-    try { const u = await g.user(); state.session = { ...state.session!, login: u.login, avatar: u.avatar_url, name: u.name || u.login }; } catch { /* keep */ }
-    loadStorage();
+    emit();
+    // the rest isn't needed to start working
+    g.user().then((u) => { if (state.session) { state.session = { ...state.session, login: u.login, avatar: u.avatar_url, name: u.name || u.login }; emit(); } }).catch(() => { /* keep */ });
+    idle(loadStorage);
     g.canWrite().catch((e) => toast(errText(e), 'err'));
   } catch (e) {
     state.status = 'error';
@@ -233,6 +279,7 @@ export async function load() {
 }
 
 /* ---------- editing + undo ---------- */
+const idle = (f: () => void) => { if ('requestIdleCallback' in window) requestIdleCallback(f, { timeout: 1500 }); else setTimeout(f, 200); };
 let saveTimer = 0;
 function persist() {
   clearTimeout(saveTimer);
@@ -254,7 +301,7 @@ const draftRecord = (): SavedDraft => ({ ...state.draft!, deletions: state.delet
 /** bring back a draft that was set aside because the published content had moved on */
 export function restoreDraft(d: SavedDraft) {
   if (!state.session) return;
-  state.past = state.draft ? [...state.past, clone(state.draft)] : state.past;
+  state.past = state.draft ? [...state.past, state.draft] : state.past;
   state.draft = { site: d.site, projects: d.projects };
   state.deletions = d.deletions ?? [];
   saveNow();
@@ -264,22 +311,28 @@ export function restoreDraft(d: SavedDraft) {
 let lastKey = '', lastAt = 0;
 /** mutate the draft; edits with the same key within a second merge into one undo step */
 export function edit(fn: (d: Draft) => void, key = '') {
+  const was = state.draft;
+  if (!was) return;
+  const d = clone(was);
+  fn(d);
+  commit(keepSame(was, d), key);
+}
+/** make this the draft, with the one before it as an undo step */
+function commit(next: Draft, key: string) {
   if (!state.draft) return;
   const now = Date.now();
   if (!(key && key === lastKey && now - lastAt < 1000)) {
-    state.past = [...state.past.slice(-99), clone(state.draft)];
+    state.past = [...state.past.slice(-99), state.draft];
     state.future = [];
   }
   lastKey = key; lastAt = now;
-  const d = clone(state.draft);
-  fn(d);
-  state.draft = d;
+  state.draft = next;
   persist();
   emit();
 }
 export function undo() {
   if (!state.past.length || !state.draft) return;
-  state.future = [clone(state.draft), ...state.future];
+  state.future = [state.draft, ...state.future];
   state.draft = state.past[state.past.length - 1];
   state.past = state.past.slice(0, -1);
   lastKey = '';
@@ -287,14 +340,28 @@ export function undo() {
 }
 export function redo() {
   if (!state.future.length || !state.draft) return;
-  state.past = [...state.past, clone(state.draft)];
+  state.past = [...state.past, state.draft];
   state.draft = state.future[0];
   state.future = state.future.slice(1);
   lastKey = '';
   persist(); emit();
 }
 export const setSite = <K extends keyof Site>(k: K, v: Site[K], key = `site.${String(k)}`) => edit((d) => { d.site[k] = v; }, key);
-export const updateProject = (slug: string, fn: (p: Project) => void, key = '') => edit((d) => { const p = d.projects.find((x) => x.slug === slug); if (p) { fn(p); p.updated = new Date().toISOString(); } }, key);
+const swap = (slug: string, p: Project, key: string) => commit({ site: state.draft!.site, projects: state.draft!.projects.map((x) => (x.slug === slug ? p : x)) }, key);
+export const updateProject = (slug: string, fn: (p: Project) => void, key = '') => {
+  const was = state.draft?.projects.find((x) => x.slug === slug);
+  if (!was) return;
+  const p = clone(was);
+  fn(p);
+  p.updated = new Date().toISOString();
+  swap(slug, keepBlocks(was, p), key);
+};
+/** the most common edit by far (typing, sliders): copies one block and nothing else */
+export const updateBlock = (slug: string, id: string, fn: (b: Block) => void, key = '') => {
+  const was = state.draft?.projects.find((x) => x.slug === slug);
+  if (!was?.blocks.some((b) => b.id === id)) return;
+  swap(slug, { ...was, updated: new Date().toISOString(), blocks: was.blocks.map((b) => { if (b.id !== id) return b; const c = clone(b); fn(c); return c; }) }, key);
+};
 
 /* ---------- uploads ---------- */
 const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-').slice(0, 40) || 'file';
@@ -365,8 +432,30 @@ export function discardUpload(url: string) {
 
 /* ---------- media usage ---------- */
 export interface Usage { label: string; href: string }
+/** every text in there that could be a file's address */
+const strings = new WeakMap<object, Set<string>>();
+function stringsIn(o: object): Set<string> {
+  let set = strings.get(o);
+  if (!set) {
+    const s = new Set<string>(), walk = (v: unknown) => { if (typeof v === 'string') { if (v) s.add(v); } else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+    walk(o);
+    strings.set(o, (set = s));
+  }
+  return set;
+}
+/** is this file used by one of the page blocks? */
+export const inBlocks = (url: string, d: Draft | null = state.draft) => !!d?.projects.some((p) => p.blocks.some((b) => stringsIn(b).has(url)));
+const usages = new WeakMap<Draft, Map<string, Usage[]>>();
+const NONE: Usage[] = [];
 export function usageOf(url: string, d: Draft | null = state.draft): Usage[] {
-  if (!d || !url) return [];
+  if (!d || !url) return NONE;
+  let all = usages.get(d);
+  if (!all) usages.set(d, (all = new Map()));
+  let u = all.get(url);
+  if (!u) all.set(url, (u = findUsage(url, d)));
+  return u;
+}
+function findUsage(url: string, d: Draft): Usage[] {
   const out: Usage[] = [];
   const s = d.site;
   if (s.home.aboutImage === url) out.push({ label: 'Home · About me card', href: '#/home' });
@@ -381,10 +470,10 @@ export function usageOf(url: string, d: Draft | null = state.draft): Usage[] {
     if (p.logo === url) out.push({ label: `${p.title} · logo`, href: `#/projects/${p.slug}/basics` });
     if (p.hoverVideo === url) out.push({ label: `${p.title} · hover video`, href: `#/projects/${p.slug}/basics` });
     if (p.seo.shareImage === url) out.push({ label: `${p.title} · share image`, href: `#/projects/${p.slug}/seo` });
-    const n = p.blocks.filter((b) => JSON.stringify(b).includes(`"${url}"`)).length;
+    const n = p.blocks.filter((b) => stringsIn(b).has(url)).length;
     if (n) out.push({ label: `${p.title} · ${n} block${n > 1 ? 's' : ''}`, href: `#/projects/${p.slug}/content` });
   }
-  for (const t of s.templates ?? []) if (JSON.stringify(t).includes(`"${url}"`)) out.push({ label: `Template · ${t.name}`, href: '#/templates' });
+  for (const t of s.templates ?? []) if (stringsIn(t).has(url)) out.push({ label: `Template · ${t.name}`, href: '#/templates' });
   return out;
 }
 export function replaceEverywhere(from: string, to: string) {
@@ -397,7 +486,12 @@ export function replaceEverywhere(from: string, to: string) {
 }
 
 /* ---------- changes vs published ---------- */
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) => a === b || js(a) === js(b);
+/** a project's JSON without its "updated" date (and, for the status on the list, its notes) */
+const datelessJ = new WeakMap<Project, string>();
+const dateless = (p: Project) => { let j = datelessJ.get(p); if (j === undefined) { const { updated: _, ...r } = p; j = JSON.stringify(r); datelessJ.set(p, j); } return j; };
+const sitelessJ = new WeakMap<Project, string>();
+export const siteJson = (p: Project) => { let j = sitelessJ.get(p); if (j === undefined) { const { updated: _, notes: _n, ...r } = p; j = JSON.stringify(r); sitelessJ.set(p, j); } return j; };
 const SITE_SECTIONS: { keys: (keyof Site)[]; title: string; icon: string }[] = [
   { keys: ['hero', 'home'], title: 'Home page', icon: 'house' },
   { keys: ['about'], title: 'About', icon: 'user' },
@@ -408,7 +502,14 @@ const SITE_SECTIONS: { keys: (keyof Site)[]; title: string; icon: string }[] = [
   { keys: ['media'], title: 'Media details (alt text, crop)', icon: 'images' },
   { keys: ['templates'], title: 'Templates', icon: 'layout-template' },
 ];
+let known: { of: unknown[]; list: Change[] } | null = null;
+/** asked for by several parts of the screen on every redraw: worked out once per change */
 export function changes(): Change[] {
+  const of = [state.remote, state.draft, state.uploads, state.deletions];
+  if (!known || known.of.some((v, i) => v !== of[i])) known = { of, list: findChanges() };
+  return known.list;
+}
+function findChanges(): Change[] {
   const r = state.remote, d = state.draft;
   if (!r || !d) return [];
   const out: Change[] = [];
@@ -425,8 +526,7 @@ export function changes(): Change[] {
       out.push({ id: `p:${p.slug}`, icon: 'plus', color: '#46F08C', title: p.title || p.slug, desc: p.status === 'draft' ? 'New project · stays a draft (hidden)' : 'New project · goes live', revert: () => edit((x) => { x.projects = x.projects.filter((q) => q.slug !== p.slug); }) });
       continue;
     }
-    const { updated: _u1, ...a } = p, { updated: _u2, ...b } = rp;
-    if (!same(a, b)) {
+    if (dateless(p) !== dateless(rp)) {
       const parts: string[] = [];
       if (p.status !== rp.status) parts.push(p.status === 'draft' ? 'unpublished (set to draft)' : 'published');
       if (!same(p.blocks, rp.blocks)) parts.push('page content');

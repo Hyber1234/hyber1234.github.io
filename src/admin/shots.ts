@@ -11,7 +11,7 @@ import { resolveMedia } from './store';
 
 const SETTLE = 3000; // ms for entrance animations to finish (as in scripts/posters.mjs)
 const OUT_W = 1600;
-const KEEP = 40;
+const KEEP = 160; // embeds and video stills
 
 const urls = new Map<string, string>(); // ready
 const jobs = new Map<string, Promise<string>>(); // asked for ('' = couldn't be made)
@@ -40,17 +40,18 @@ export function shot(src: string, w: number, h: number): Promise<string> {
 }
 
 /* ---------- storage ---------- */
-const db = (): Promise<IDBDatabase> => new Promise((res, rej) => {
+let opened: Promise<IDBDatabase> | null = null;
+const db = (): Promise<IDBDatabase> => (opened ??= new Promise((res, rej) => {
   const r = indexedDB.open('cms-shots', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('shots');
   r.onsuccess = () => res(r.result);
-  r.onerror = () => rej(r.error);
-});
-async function dbGet(key: string): Promise<Blob | undefined> {
+  r.onerror = () => { opened = null; rej(r.error); };
+}));
+export async function dbGet(key: string): Promise<Blob | undefined> {
   const d = await db();
   return new Promise((res, rej) => { const q = d.transaction('shots').objectStore('shots').get(key); q.onsuccess = () => res((q.result as { blob: Blob } | undefined)?.blob); q.onerror = () => rej(q.error); });
 }
-async function dbPut(key: string, blob: Blob) {
+export async function dbPut(key: string, blob: Blob) {
   const s = (await db()).transaction('shots', 'readwrite').objectStore('shots');
   s.put({ blob, at: Date.now() }, key);
   // the oldest ones go

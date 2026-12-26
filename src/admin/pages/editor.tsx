@@ -1,7 +1,8 @@
 import { Still } from '../stills';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { useStore, state, updateProject, edit, undo, redo, previewPayload, toast, SLUG_RE, isUrl, resolveMedia } from '../store';
+import { hasPhone, onPhone, phoneLabel, phoneView, setDisplayPhone, type PhoneLook } from '../../lib/phone';
+import { useStore, content, state, updateBlock, updateProject, edit, undo, redo, previewPayload, toast, SLUG_RE, isUrl, resolveMedia } from '../store';
 import type { Block, BlockType, Project, Site } from '../../lib/types';
 import { renderArticle, renderBlock, renderCard, esc, sized } from '../../lib/render';
 import { I, Btn, Card, Field, Text, Area, Seg, SegField, Toggle, Slider, MediaField, TagInput, Select, FocusGrid, Note, thumb, ago, Pill, useOutside } from '../ui';
@@ -17,8 +18,18 @@ import { ApplyTemplateDialog, SaveTemplateDialog } from './templates';
 type Tab = 'basics' | 'content' | 'display' | 'seo';
 
 /* ======================================================================== editor shell */
+/** undo, redo and the autosave clock: they change on every edit, so they redraw on their own */
+function EditState() {
+  const s = useStore((x) => [x.past, x.future, x.savedAt]);
+  return <>
+    <Btn icon="undo-2" title="Undo (⌘Z)" disabled={!s.past.length} onClick={undo} />
+    <Btn icon="redo-2" title="Redo (⇧⌘Z)" disabled={!s.future.length} onClick={redo} />
+    <span class="small faint" style={{ minWidth: '70px' }}>{s.savedAt ? `Saved ${ago(s.savedAt)}` : 'Autosave on'}</span>
+  </>;
+}
+
 export function Editor({ slug, tab }: { slug: string; tab: Tab }) {
-  const s = useStore();
+  const s = useStore(content);
   const p = s.draft!.projects.find((x) => x.slug === slug);
   const [del, setDel] = useState(false);
   const [tplMenu, setTplMenu] = useState(false);
@@ -41,9 +52,7 @@ export function Editor({ slug, tab }: { slug: string; tab: Tab }) {
         <Pill kind={st.kind}>{st.label}</Pill>
         <Seg value={tab} onChange={(t) => nav(`/projects/${p.slug}/${t}`)} options={[{ value: 'basics', label: 'Basics' }, { value: 'content', label: 'Content' }, { value: 'display', label: 'Display' }, { value: 'seo', label: 'SEO & sharing' }]} />
         <span class="grow" />
-        <Btn icon="undo-2" title="Undo (⌘Z)" disabled={!s.past.length} onClick={undo} />
-        <Btn icon="redo-2" title="Redo (⇧⌘Z)" disabled={!s.future.length} onClick={redo} />
-        <span class="small faint" style={{ minWidth: '70px' }}>{s.savedAt ? `Saved ${ago(s.savedAt)}` : 'Autosave on'}</span>
+        <EditState />
         <div ref={tplRef} style={{ position: 'relative' }}>
           <Btn icon="layout-template" title="Templates" aria-haspopup="menu" aria-expanded={tplMenu} onClick={() => setTplMenu(!tplMenu)}>Templates</Btn>
           {tplMenu && (
@@ -76,7 +85,7 @@ export function Editor({ slug, tab }: { slug: string; tab: Tab }) {
 const publishedList = (p: Project) => state.draft!.projects.filter((x) => x.status === 'published' || x.slug === p.slug);
 
 function PreviewOverlay({ p, onClose }: { p: Project; onClose: () => void }) {
-  const s = useStore();
+  const s = state; // redrawn by Editor
   const [device, setDevice] = useState<Device>('desktop');
   const html = useMemo(() => `<article class="pp">${renderArticle(p, publishedList(p))}</article>`, [p]);
   const avail = Math.min(innerWidth - 80, DEVICES[device]);
@@ -95,17 +104,50 @@ function PreviewOverlay({ p, onClose }: { p: Project; onClose: () => void }) {
   );
 }
 
-function ResponsiveBadge({ b, dev }: { b: Block; dev: Dev }) {
-  const d = DEVS.find((x) => x.id === dev)!;
+/** who an edit is for. The selected preview decides: Desktop and Tablet edit every device, Phone only
+ *  phones. Below it, what phones have of their own, each with a way back */
+function DeviceBar({ dev, onDev, look, onReset, visible, children }: { dev: Dev; onDev: (d: Dev) => void; look?: PhoneLook; onReset: (path?: string) => void; visible?: (d: Dev) => boolean; children?: ComponentChildren }) {
+  const phone = dev === 'phone', own = Object.keys(look ?? {});
   return (
     <div class="resp">
-      <div class="resp__head"><I n={d.icon} s={13} /><span>Editing in the <b>{d.label}</b> preview</span></div>
-      <div class="resp__row">
-        {DEVS.map((x) => <span class={`resp__dev ${visibleOn(b, x.id) ? 'is-on' : ''} ${x.id === dev ? 'is-cur' : ''}`} title={visibleOn(b, x.id) ? `Shown on ${x.label}` : `Hidden on ${x.label}`}><I n={x.icon} s={12} />{x.label}<I n={visibleOn(b, x.id) ? 'check' : 'eye-off'} s={11} /></span>)}
-      </div>
-      <span class="resp__note">Content and style apply to every device. Only “Show on” (Shared settings) is per breakpoint — {d.vis.toLowerCase()} applies here.</span>
+      <Seg value={phone ? 'phone' : 'all'} onChange={(v) => onDev(v === 'phone' ? 'phone' : phone ? 'desktop' : dev)} options={[{ value: 'all', icon: 'monitor-smartphone', label: 'All devices' }, { value: 'phone', icon: 'smartphone', label: 'Phone only' }]} />
+      <span class="resp__note">{phone ? 'Changes here only affect phones. Text and files stay the same everywhere.' : 'Changes apply to every device. To give phones their own look, switch to Phone only or click the Phone preview.'}</span>
+      {visible && !phone && <div class="resp__row">
+        {DEVS.map((x) => <span class={`resp__dev ${visible(x.id) ? 'is-on' : ''}`} title={visible(x.id) ? `Shown on ${x.label}` : `Hidden on ${x.label}`}><I n={x.icon} s={12} />{x.label}<I n={visible(x.id) ? 'check' : 'eye-off'} s={11} /></span>)}
+      </div>}
+      {children}
+      {own.length > 0 && <div class="resp__own">
+        <span>{phone ? 'Set for phones' : 'Phones have their own'}</span>
+        <div class="chips">
+          {own.map((k) => <button type="button" class="chip" title={`${phoneLabel(k)}: use the same as the other devices`} onClick={() => onReset(k)}>{phoneLabel(k)}<I n="x" s={11} /></button>)}
+        </div>
+        {own.length > 1 && <button type="button" class="add-line" onClick={() => onReset()}><I n="rotate-ccw" s={13} />Same as the other devices</button>}
+      </div>}
     </div>
   );
+}
+type Upd = (fn: (x: Project) => void, key?: string) => void;
+type Put = (path: string, v: unknown, key?: string) => void;
+/** writes display settings (banner, overview, next card) for every device or for phones */
+const displaySetter = (upd: Upd, phone: boolean): Put => (path, v, key) => upd((x) => {
+  if (phone) setDisplayPhone(x.display, path, v);
+  else if (v === undefined) delete (x.display as unknown as Record<string, unknown>)[path];
+  else setPath(x.display as unknown as Record<string, unknown>, path, v);
+}, key ? `${phone ? 'phone.' : ''}${key}` : '');
+/** the same bar for the banner, the overview and the next card: `paths` are the settings of that part */
+function PhoneBar({ p, upd, paths, dev, onDev }: { p: Project; upd: Upd; paths: string[]; dev: Dev; onDev: (d: Dev) => void }) {
+  const look = Object.fromEntries(Object.entries(p.display.phoneLook ?? {}).filter(([k]) => paths.includes(k)));
+  return <DeviceBar dev={dev} onDev={onDev} look={look} onReset={(path) => upd((x) => {
+    const l = x.display.phoneLook;
+    if (!l) return;
+    for (const k of path ? [path] : paths) delete l[k];
+    if (!hasPhone(x.display)) delete x.display.phoneLook;
+  })} />;
+}
+/** show or hide a block on phones without touching the other devices */
+function showOnPhone(b: Block, on: boolean) {
+  if (b.type === 'html') { b.phoneOn = on; if (on && !b.phone) b.phone = { w: 390, h: 844 }; } else if (on) { if (b.common.show === 'desktop') b.common.show = 'all'; } else if (b.common.show === 'phone') b.common.hidden = true; else b.common.show = 'desktop';
+  if (on) b.common.hidden = false;
 }
 
 export function OutlineItem({ icon, title, kind, sel, locked, hidden, phoneOnly, dragging, over, onClick }: { icon: string; title: string; kind: string; sel: boolean; locked?: boolean; hidden?: boolean; phoneOnly?: string; dragging?: boolean; over?: 'top' | 'bottom'; onClick: () => void }) {
@@ -171,17 +213,21 @@ export function AddMenu({ x, y, onPick, onClose }: { x: number; y: number; onPic
   );
 }
 
-export function Inspector({ p, sel, block, onDup, onRemove, activeDev }: { p: Project; sel: string | null; block: Block | null; onDup: (id: string) => void; onRemove: (id: string) => void; activeDev: Dev }) {
+export function Inspector({ p, sel, block, onDup, onRemove, activeDev, onDev }: { p: Project; sel: string | null; block: Block | null; onDup: (id: string) => void; onRemove: (id: string) => void; activeDev: Dev; onDev: (d: Dev) => void }) {
+  const phone = activeDev === 'phone';
   const upd = (fn: (x: Project) => void, key = '') => updateProject(p.slug, fn, key);
   if (block) {
-    const set = makeSetter(p.slug, block.id);
+    const set = makeSetter(p.slug, block.id, phone), shown = phone ? phoneView(block) : block;
+    const resetPhone = (path?: string) => updateBlock(p.slug, block.id, (b) => { if (path && b.phoneLook) { delete b.phoneLook[path]; if (hasPhone(b)) return; } delete b.phoneLook; });
     const taken = p.blocks.filter((b) => b.id !== block.id).map((b) => b.common.anchor);
     return <>
       <div class="binspector__scroll">
         <div class="ihead"><span class="ihead__icon"><I n={META[block.type].icon} s={15} /></span><div><b>{META[block.type].label}</b><span>Block {p.blocks.indexOf(block) + 1} of {p.blocks.length}{block.common.name ? ` · “${block.common.name}”` : ''}</span></div></div>
-        <ResponsiveBadge b={block} dev={activeDev} />
-        <BlockSettings b={block} set={set} />
-        <SharedSettings b={block} set={set} taken={taken} />
+        <DeviceBar dev={activeDev} onDev={onDev} look={block.phoneLook} onReset={resetPhone} visible={(d) => visibleOn(block, d)}>
+          {phone && <Toggle on={visibleOn(block, 'phone')} onChange={(v) => updateBlock(p.slug, block.id, (b) => showOnPhone(b, v))} label="Show on phones" />}
+        </DeviceBar>
+        <BlockSettings b={shown} set={set} phone={phone} />
+        <SharedSettings b={shown} set={set} taken={taken} phone={phone} />
       </div>
       <div class="binspector__foot">
         <Btn block icon="copy" onClick={() => onDup(block.id)}>Duplicate</Btn>
@@ -192,26 +238,33 @@ export function Inspector({ p, sel, block, onDup, onRemove, activeDev }: { p: Pr
   if (sel === 'hero') return (
     <div class="binspector__scroll">
       <div class="ihead"><span class="ihead__icon"><I n="image" s={15} /></span><div><b>Hero</b><span>Always first · can't be removed</span></div></div>
+      <PhoneBar p={p} upd={upd} paths={['hero', 'shade', 'showYear', 'showTags', 'showStatement']} dev={activeDev} onDev={onDev} />
       <Note>Title, year, tags and cover come from <a class="link-btn" href={`#/projects/${p.slug}/basics`}>Basics</a>.</Note>
-      <HeroOptions p={p} upd={upd} />
+      <HeroOptions p={p} upd={upd} phone={phone} />
     </div>
   );
-  if (sel === 'overview') return (
+  if (sel === 'overview') {
+    const d = phone ? onPhone(p.display) : p.display, put = displaySetter(upd, phone);
+    return (
     <div class="binspector__scroll">
       <div class="ihead"><span class="ihead__icon"><I n="file-text" s={15} /></span><div><b>Overview</b><span>Statement, text and project facts</span></div></div>
+      <PhoneBar p={p} upd={upd} paths={['overviewBg', 'bodyWidth', 'sections.facts', 'sections.live', 'sections.overview']} dev={activeDev} onDev={onDev} />
       <Field label="Statement"><Area value={p.statement} onInput={(v) => upd((x) => { x.statement = v; }, 'statement')} rows={3} /></Field>
       <Field label="Text"><Area value={p.body} onInput={(v) => upd((x) => { x.body = v; }, 'body')} rows={5} /></Field>
-      <BodyWidth p={p} upd={upd} />
-      <Toggle on={p.display.sections.facts} onChange={(v) => upd((x) => { x.display.sections.facts = v; })} label="Project facts" desc="Role and live link" />
-      <Toggle on={p.display.sections.live} onChange={(v) => upd((x) => { x.display.sections.live = v; })} label="Live link" />
-      <Toggle on={p.display.sections.overview} onChange={(v) => upd((x) => { x.display.sections.overview = v; })} label="Show overview card" />
+      <SegField label="Background" value={d.overviewBg ?? 'glass'} onChange={(v) => put('overviewBg', v)} options={[{ value: 'none', label: 'None' }, { value: 'card', label: 'Card' }, { value: 'glass', label: 'Glass' }, { value: 'accent', label: 'Accent' }]} />
+      <BodyWidth w={d.bodyWidth} put={put} phone={phone} />
+      <Toggle on={d.sections.facts} onChange={(v) => put('sections.facts', v)} label="Project facts" desc="Role and live link" />
+      <Toggle on={d.sections.live} onChange={(v) => put('sections.live', v)} label="Live link" />
+      <Toggle on={d.sections.overview} onChange={(v) => put('sections.overview', v)} label={phone ? 'Show on phones' : 'Show overview card'} />
       <a class="btn" href={`#/projects/${p.slug}/basics`}><I n="pencil" s={14} />Edit role & link</a>
     </div>
-  );
+    );
+  }
   if (sel === 'next') return (
     <div class="binspector__scroll">
       <div class="ihead"><span class="ihead__icon"><I n="arrow-right" s={15} /></span><div><b>Next project</b><span>Always last</span></div></div>
-      <NextOptions p={p} upd={upd} />
+      <PhoneBar p={p} upd={upd} paths={['sections.next', 'nextStyle']} dev={activeDev} onDev={onDev} />
+      <NextOptions p={p} upd={upd} phone={phone} />
     </div>
   );
   return (
@@ -223,39 +276,38 @@ export function Inspector({ p, sel, block, onDup, onRemove, activeDev }: { p: Pr
 
 /** the card's room for text in each preview (frame width − page padding − card padding) */
 const TEXT_ROOM = [['Desktop', 1326], ['Tablet', 724], ['Phone', 324]] as const;
-function BodyWidth({ p, upd }: { p: Project; upd: (fn: (x: Project) => void, key?: string) => void }) {
-  const w = p.display.bodyWidth;
+function BodyWidth({ w, put, phone }: { w?: number; put: Put; phone: boolean }) {
   const full = w ? TEXT_ROOM.filter(([, room]) => room <= w).map(([n]) => n.toLowerCase()) : [];
   return <div class="col" style={{ gap: '8px' }}>
-    <Slider label="Text width" value={w ?? 610} min={240} max={1360} step={10} onInput={(v) => upd((x) => { x.display.bodyWidth = v; }, 'bodyWidth')} fmt={(v) => (w ? `${v} px` : 'Default')} />
-    <span class="small faint">{!w ? 'Drag to set how wide the text runs. Screens with less room use their full width.' : full.length === 3 ? 'Full width on every device.' : full.length ? `${w} px where it fits · full width on ${full.join(' and ')}.` : `${w} px on every device.`}</span>
-    {w && <button type="button" class="add-line" onClick={() => upd((x) => { delete x.display.bodyWidth; })}><I n="rotate-ccw" s={13} />Back to the default width</button>}
+    <Slider label="Text width" value={phone ? Math.min(340, w ?? 340) : w ?? 610} min={phone ? 160 : 240} max={phone ? 340 : 1360} step={10} onInput={(v) => put('bodyWidth', v, 'bodyWidth')} fmt={(v) => (w ? `${v} px` : 'Default')} />
+    {!phone && <span class="small faint">{!w ? 'Drag to set how wide the text runs. Screens with less room use their full width.' : full.length === 3 ? 'Full width on every device.' : full.length ? `${w} px where it fits · full width on ${full.join(' and ')}.` : `${w} px on every device.`}</span>}
+    {w && <button type="button" class="add-line" onClick={() => put('bodyWidth', undefined)}><I n="rotate-ccw" s={13} />Back to the default width</button>}
   </div>;
 }
 
 const HERO_H: { value: 'short' | 'tall' | 'full'; label: string }[] = [{ value: 'short', label: 'Short' }, { value: 'tall', label: 'Tall' }, { value: 'full', label: 'Full screen' }];
-function HeroOptions({ p, upd }: { p: Project; upd: (fn: (x: Project) => void, key?: string) => void }) {
-  const d = p.display;
+function HeroOptions({ p, upd, phone = false }: { p: Project; upd: Upd; phone?: boolean }) {
+  const d = phone ? onPhone(p.display) : p.display, put = displaySetter(upd, phone);
   return <>
-    <SegField label="Style" value={d.hero} onChange={(v) => upd((x) => { x.display.hero = v; })} options={[{ value: 'full', label: 'Full image' }, { value: 'split', label: 'Split' }, { value: 'text', label: 'Text only' }]} />
-    <SegField label="Height · Desktop" value={d.heroHeight} onChange={(v) => upd((x) => { x.display.heroHeight = v; })} options={HERO_H} />
-    <SegField label="Height · Tablet" value={d.heroHeightTablet ?? d.heroHeight} onChange={(v) => upd((x) => { x.display.heroHeightTablet = v; })} options={HERO_H} />
-    <SegField label="Height · Phone" value={d.heroHeightPhone ?? d.heroHeight} onChange={(v) => upd((x) => { x.display.heroHeightPhone = v; })} options={HERO_H} />
-    {d.hero === 'full' && <Slider label="Shade over image" value={d.shade} min={0} max={51} step={1} onInput={(v) => upd((x) => { x.display.shade = v; }, 'shade')} fmt={(v) => `${Math.round(v / 0.51)}%`} />}
-    <Toggle on={d.showYear} onChange={(v) => upd((x) => { x.display.showYear = v; })} label="Show year pill" />
-    <Toggle on={d.showTags} onChange={(v) => upd((x) => { x.display.showTags = v; })} label="Show tags" />
-    <Toggle on={d.showStatement} onChange={(v) => upd((x) => { x.display.showStatement = v; })} label="Show statement" desc="The large intro line under the title" />
+    <SegField label="Style" value={d.hero} onChange={(v) => put('hero', v)} options={[{ value: 'full', label: 'Full image' }, { value: 'split', label: 'Split' }, { value: 'text', label: 'Text only' }]} />
+    {!phone && <SegField label="Height · Desktop" value={d.heroHeight} onChange={(v) => upd((x) => { x.display.heroHeight = v; })} options={HERO_H} />}
+    {!phone && <SegField label="Height · Tablet" value={d.heroHeightTablet ?? d.heroHeight} onChange={(v) => upd((x) => { x.display.heroHeightTablet = v; })} options={HERO_H} />}
+    {!(phone && d.hero === 'split') && <SegField label={phone ? 'Height' : 'Height · Phone'} value={d.heroHeightPhone ?? d.heroHeight} onChange={(v) => upd((x) => { x.display.heroHeightPhone = v; })} options={HERO_H} />}
+    {d.hero === 'full' && <Slider label="Shade over image" value={d.shade} min={0} max={51} step={1} onInput={(v) => put('shade', v, 'shade')} fmt={(v) => `${Math.round(v / 0.51)}%`} />}
+    <Toggle on={d.showYear} onChange={(v) => put('showYear', v)} label="Show year pill" />
+    <Toggle on={d.showTags} onChange={(v) => put('showTags', v)} label="Show tags" />
+    <Toggle on={d.showStatement} onChange={(v) => put('showStatement', v)} label="Show statement" desc="The large intro line under the title" />
   </>;
 }
-function NextOptions({ p, upd }: { p: Project; upd: (fn: (x: Project) => void, key?: string) => void }) {
-  const d = p.display;
+function NextOptions({ p, upd, phone = false }: { p: Project; upd: Upd; phone?: boolean }) {
+  const d = phone ? onPhone(p.display) : p.display, put = displaySetter(upd, phone);
   const others = state.draft!.projects.filter((x) => x.slug !== p.slug && x.status === 'published');
   return <>
-    <Toggle on={d.sections.next} onChange={(v) => upd((x) => { x.display.sections.next = v; })} label="Show next project" />
-    <SegField label="Mode" value={d.next === 'auto' ? 'auto' : 'choose'} onChange={(v) => upd((x) => { x.display.next = v === 'auto' ? 'auto' : others[0]?.slug ?? 'auto'; })} options={[{ value: 'auto', label: 'Automatic' }, { value: 'choose', label: 'Choose' }]} />
-    {d.next !== 'auto' && <Field label="Project"><Select value={d.next} onChange={(v) => upd((x) => { x.display.next = v; })} options={others.map((o) => ({ value: o.slug, label: o.title }))} icon="arrow-right" /></Field>}
-    {d.next === 'auto' && <span class="small faint">Follows your project order (next published project).</span>}
-    <SegField label="Style" value={d.nextStyle} onChange={(v) => upd((x) => { x.display.nextStyle = v; })} options={[{ value: 'image', label: 'Image card' }, { value: 'text', label: 'Text link' }]} />
+    <Toggle on={d.sections.next} onChange={(v) => put('sections.next', v)} label={phone ? 'Show on phones' : 'Show next project'} />
+    {!phone && <SegField label="Mode" value={d.next === 'auto' ? 'auto' : 'choose'} onChange={(v) => upd((x) => { x.display.next = v === 'auto' ? 'auto' : others[0]?.slug ?? 'auto'; })} options={[{ value: 'auto', label: 'Automatic' }, { value: 'choose', label: 'Choose' }]} />}
+    {!phone && d.next !== 'auto' && <Field label="Project"><Select value={d.next} onChange={(v) => upd((x) => { x.display.next = v; })} options={others.map((o) => ({ value: o.slug, label: o.title }))} icon="arrow-right" /></Field>}
+    {!phone && d.next === 'auto' && <span class="small faint">Follows your project order (next published project).</span>}
+    <SegField label="Style" value={d.nextStyle} onChange={(v) => put('nextStyle', v)} options={[{ value: 'image', label: 'Image card' }, { value: 'text', label: 'Text link' }]} />
   </>;
 }
 
@@ -271,7 +323,7 @@ const cardHtml = (p: Project) => {
 };
 
 function BasicsTab({ p }: { p: Project }) {
-  const s = useStore();
+  const s = state; // redrawn by Editor
   const upd = (fn: (x: Project) => void, key = '') => updateProject(p.slug, fn, key);
   const [slugDraft, setSlugDraft] = useState(p.slug);
   useEffect(() => setSlugDraft(p.slug), [p.slug]);
@@ -390,7 +442,7 @@ function BgCard({ p, upd, site }: { p: Project; upd: (fn: (x: Project) => void, 
 }
 
 function DisplayTab({ p }: { p: Project }) {
-  const s = useStore();
+  const s = state; // redrawn by Editor
   const upd = (fn: (x: Project) => void, key = '') => updateProject(p.slug, fn, key);
   const gal = p.blocks.find((b) => b.type === 'gallery') as Extract<Block, { type: 'gallery' }> | undefined;
   return (
@@ -426,7 +478,7 @@ function DisplayTab({ p }: { p: Project }) {
 }
 
 function SeoTab({ p }: { p: Project }) {
-  const s = useStore();
+  const s = state; // redrawn by Editor
   const upd = (fn: (x: Project) => void, key = '') => updateProject(p.slug, fn, key);
   const seo = p.seo;
   const title = seo.title || `${p.title} — Gordan Golubović`;

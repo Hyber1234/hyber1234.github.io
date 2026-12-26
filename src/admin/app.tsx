@@ -1,7 +1,7 @@
 /** CMS shell: routing (hash based, no reloads), sidebar, top bar, publish dialog, toasts. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { useStore, state, changes, publish, previewPayload, signOut, undo, redo, saveNow, load, LIVE_URL, toast } from './store';
+import { useStore, content, state, changes, publish, previewPayload, signOut, undo, redo, saveNow, load, LIVE_URL, toast } from './store';
 import { I, Btn, Modal, Field, Area, useOutside, Pill, ago } from './ui';
 import { SignIn } from './pages/signin';
 import { ProjectsPage } from './pages/projects';
@@ -85,13 +85,15 @@ function PublishDialog({ onClose }: { onClose: () => void }) {
 }
 
 /* ---------- chrome ---------- */
+/** what the list of unpublished changes depends on */
+const diff = (s: typeof state) => [s.draft, s.remote, s.uploads, s.deletions, s.publish];
 export function PublishButton() {
-  useStore();
+  useStore(diff);
   const n = changes().length;
   return <Btn kind="primary" icon="cloud-upload" onClick={showPublish}>Publish{n ? ` (${n})` : ''}</Btn>;
 }
 export function ChangesStatus() {
-  const s = useStore();
+  const s = useStore(diff);
   const n = changes().length;
   const building = s.publish?.phase === 'building' || s.publish?.phase === 'committing';
   return (
@@ -125,7 +127,7 @@ export function Header({ title, sub, children }: { title: string; sub: string; c
 }
 
 function Sidebar({ route }: { route: string[] }) {
-  const s = useStore();
+  const s = useStore(content);
   const [menu, setMenu] = useState(false);
   const ref = useOutside(menu, () => setMenu(false));
   const d = s.draft;
@@ -184,7 +186,7 @@ function Sidebar({ route }: { route: string[] }) {
 }
 
 function Toasts() {
-  const s = useStore();
+  const s = useStore((x) => [x.toasts]);
   return (
     <div class="toasts" aria-live="polite">
       {s.toasts.map((t) => (
@@ -199,7 +201,7 @@ function Toasts() {
 }
 
 export function App() {
-  const s = useStore();
+  const s = useStore((x) => [x.session?.token, x.status, x.error, x.prefs]);
   const route = useRoute();
   const [pub, setPub] = useState(false);
   openPublish = () => setPub(true);

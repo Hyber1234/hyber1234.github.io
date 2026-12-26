@@ -3,7 +3,8 @@
  * Each video is opened once, off screen and one at a time, just long enough to copy a frame;
  * then it is unloaded again, so nothing keeps downloading or decoding while you edit.
  */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { dbGet, dbPut } from './shots';
 import { resolveMedia } from './store';
 import { esc, youtubeId } from '../lib/render';
 import { I } from './ui';
@@ -12,30 +13,30 @@ const done = new Map<string, string>(); // address → picture ('' = couldn't be
 const pending = new Map<string, Promise<string>>();
 let line: Promise<unknown> = Promise.resolve();
 
-function grab(src: string): Promise<string> {
+function grab(src: string): Promise<Blob | null> {
   return new Promise((res) => {
     const v = document.createElement('video');
     let over = false;
-    const end = (url: string) => {
+    const end = (pic: Blob | null) => {
       if (over) return;
       over = true;
       clearTimeout(timer);
       v.removeAttribute('src'); v.load(); // lets go of the file and the decoder
-      res(url);
+      res(pic);
     };
-    const timer = setTimeout(() => end(''), 15000);
-    v.muted = true; v.playsInline = true; v.preload = 'auto';
-    v.onerror = () => end('');
+    const timer = setTimeout(() => end(null), 15000);
+    v.muted = true; v.playsInline = true; v.preload = 'metadata'; // the size and one frame, not the whole file
+    v.onerror = () => end(null);
     // a moment in: first frames are often empty or still fading in
-    v.onloadeddata = () => { v.currentTime = Math.min(1.5, (v.duration || 0) / 3) || 0.01; };
+    v.onloadedmetadata = () => { v.currentTime = Math.min(1.5, (v.duration || 0) / 3) || 0.01; };
     v.onseeked = () => {
       try {
-        const k = Math.min(1, 1920 / v.videoWidth);
+        const k = Math.min(1, 1440 / v.videoWidth);
         const c = document.createElement('canvas');
         c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
         c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
-        c.toBlob((b) => end(b ? URL.createObjectURL(b) : ''), 'image/jpeg', 0.75);
-      } catch { end(''); }
+        c.toBlob((b) => end(b), 'image/jpeg', 0.75);
+      } catch { end(null); }
     };
     // published files come from GitHub's file server: without this the browser won't hand over the frame
     if (/^https?:/.test(src)) v.crossOrigin = 'anonymous';
@@ -47,8 +48,20 @@ export function still(src: string): Promise<string> {
   if (done.has(src)) return Promise.resolve(done.get(src)!);
   let p = pending.get(src);
   if (!p) {
-    p = line.then(() => grab(src)).then((url) => { done.set(src, url); pending.delete(src); return url; });
-    line = p;
+    // file names are unique per upload, so a picture made once is good for good (kept in this browser)
+    const key = src.startsWith('blob:') ? '' : `still|${src.split('/').pop()}`;
+    p = (async () => {
+      let pic = key ? (await dbGet(key).catch(() => undefined)) ?? null : null;
+      if (!pic) {
+        const run = line.then(() => grab(src));
+        line = run;
+        pic = await run;
+        if (pic && key) dbPut(key, pic).catch(() => {});
+      }
+      const url = pic ? URL.createObjectURL(pic) : '';
+      done.set(src, url); pending.delete(src);
+      return url;
+    })();
     pending.set(src, p);
   }
   return p;
@@ -79,8 +92,18 @@ export function fillStills(root: ParentNode) {
 
 /** a video as a picture, for lists and fields */
 export function Still({ url, class: cls }: { url: string; class?: string }) {
-  const pic = useStill(url);
-  return pic ? <img class={cls} src={pic} alt="" draggable={false} /> : <span class={`still-wait ${cls ?? ''}`}><I n="play" s={16} /></span>;
+  const [near, setNear] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  const pic = useStill(near || done.has(resolveMedia(url)) ? url : '');
+  // in a long list, only the ones you can see are opened
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); setNear(true); } }, { rootMargin: '200px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return pic ? <img class={cls} src={pic} alt="" draggable={false} /> : <span ref={box} class={`still-wait ${cls ?? ''}`}><I n="play" s={16} /></span>;
 }
 export function useStill(url: string) {
   const src = url ? resolveMedia(url) : '';

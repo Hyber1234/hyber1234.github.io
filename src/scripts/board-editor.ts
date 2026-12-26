@@ -213,8 +213,11 @@ export function createBoard(host: BoardHost) {
     for (const i of list) { const b = boxOf(i); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   };
+  // drawn on every step of a pan or zoom: touch the page only if something in it changed
+  let ovHtml = '';
+  const put = (h: string) => { if (h !== ovHtml) { ovHtml = h; ov.innerHTML = h; } };
   const overlay = () => {
-    if (!editing) { ov.innerHTML = ''; return; }
+    if (!editing) { put(''); return; }
     const parts: string[] = [];
     const list = [...sel].map(byId).filter(Boolean) as LabItem[];
     const single = list.length === 1 ? list[0] : null;
@@ -241,13 +244,14 @@ export function createBoard(host: BoardHost) {
       parts.push(`<span class="labx-size" style="left:${a.x + W / 2}px;top:${a.y + H + 10}px">${Math.round(B.w)} × ${Math.round(B.h)}${tool === 'scale' ? ' · scale' : ''}</span>`);
     }
     // smart guides
-    const r = viewport.getBoundingClientRect();
+    // measuring lays the whole page out again, on every step of a pan: only when a guide needs it
+    const r = guides.x.length || guides.y.length ? viewport.getBoundingClientRect() : { width: 0, height: 0 };
     for (const gx of guides.x) { const p2 = toScreen(gx, 0); parts.push(`<i class="labx-guide is-v" style="left:${p2.x}px;height:${r.height}px"></i>`); }
     for (const gy of guides.y) { const p2 = toScreen(0, gy); parts.push(`<i class="labx-guide is-h" style="top:${p2.y}px;width:${r.width}px"></i>`); }
     if (measure) parts.push(measure);
     if (marquee) parts.push(`<div class="labx-marquee" style="left:${marquee.x}px;top:${marquee.y}px;width:${marquee.w}px;height:${marquee.h}px"></div>`);
     if (draw) parts.push(draw);
-    ov.innerHTML = parts.join('');
+    put(parts.join(''));
   };
   panel.addEventListener('labview', () => { if (editing) overlay(); });
   const apply0 = api.apply;

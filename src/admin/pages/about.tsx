@@ -1,11 +1,11 @@
 import { useState } from 'preact/hooks';
-import { useStore, edit } from '../store';
+import { useStore, content, edit } from '../store';
 import type { Site } from '../../lib/types';
 import { I, Btn, Card, Field, Text, Area, MediaField, TagInput, FocusGrid, thumb } from '../ui';
 import { TopBar, Header } from '../app';
 
 export function AboutPage() {
-  const s = useStore();
+  const s = useStore(content);
   const a = s.draft!.site.about;
   const set = <K extends keyof Site['about']>(k: K, v: Site['about'][K]) => edit((d) => { d.site.about[k] = v; }, `about.${String(k)}`);
   const [drag, setDrag] = useState(-1);

@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { useStore, edit, isEmail, isUrl } from '../store';
+import { useStore, content, edit, isEmail, isUrl } from '../store';
 import { SOCIAL_PLATFORMS, type SocialLink } from '../../lib/types';
 import { I, Btn, Card, Field, Text, Toggle, Note } from '../ui';
 import { TopBar, Header } from '../app';
@@ -9,7 +9,7 @@ const homepageOnly = (u: string) => { try { const x = new URL(u); return x.pathn
 const wrongHost = (l: SocialLink) => { try { const h = new URL(l.href).hostname.replace(/^www\./, ''); const want = SOCIAL_PLATFORMS[l.platform]?.host; return !!want && !h.endsWith(want) && !(l.platform === 'x' && h.endsWith('twitter.com')); } catch { return false; } };
 
 export function SocialsPage() {
-  const s = useStore();
+  const s = useStore(content);
   const site = s.draft!.site;
   const c = site.contact;
   const links = site.socials;

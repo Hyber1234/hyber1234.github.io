@@ -24,10 +24,15 @@ const own = new Set(want.keys());
 const has = (family, w) => fs.existsSync(path.join(ROOT, 'node_modules/@fontsource', family.toLowerCase().replace(/ /g, '-'), `${w}.css`));
 for (const p of JSON.parse(fs.readFileSync(path.join(ROOT, 'src/content/projects.json'), 'utf8'))) {
   for (const b of p.blocks ?? []) {
-    if (b.type !== 'quote' || !b.look) continue;
-    const f = b.look.font, family = !f || f === 'heading' ? ap.headingFont : f === 'body' ? ap.bodyFont : f;
-    const w = b.look.weight ?? 700;
+    if (b.type !== 'quote') continue;
+    // its own settings, and the ones it has on phones (lib/phone.ts)
+    const ph = Object.fromEntries(Object.entries(b.phoneLook ?? {}).filter(([k]) => k.startsWith('look.')).map(([k, v]) => [k.slice(5), v]));
+    for (const look of [b.look, Object.keys(ph).length && { ...b.look, ...ph }]) {
+    if (!look) continue;
+    const f = look.font, family = !f || f === 'heading' ? ap.headingFont : f === 'body' ? ap.bodyFont : f;
+    const w = look.weight ?? 700;
     add(family, [has(family, w) ? w : 400]);
+    }
   }
 }
 

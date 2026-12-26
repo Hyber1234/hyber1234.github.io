@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { useStore, setSite, edit } from '../store';
+import { useStore, content, setSite, edit } from '../store';
 import type { Site } from '../../lib/types';
 import { I, Card, Field, Text, Toggle, Slider, MediaField, MediaStrip, FocusGrid, Note, thumb } from '../ui';
 import { TopBar, Header } from '../app';
@@ -8,7 +8,7 @@ type Blk = 'hero' | 'about' | 'projects' | 'mockups' | 'game' | 'email' | 'socia
 const ACCENTS = ['#50ECFF', '#D4FF5A', '#FF8A3D', '#C792FF', '#F2F2F0'];
 
 export function HomePage() {
-  const s = useStore();
+  const s = useStore(content);
   const site = s.draft!.site;
   const [sel, setSel] = useState<Blk>('hero');
   const homeCovers = s.draft!.projects.filter((p) => p.homeCover && p.status === 'published');

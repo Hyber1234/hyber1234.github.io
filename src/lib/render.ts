@@ -5,6 +5,7 @@
  */
 import type { Block, Project, BlockCommon, MediaRef, Site } from './types';
 import { quoteStyles } from './quote';
+import { hasPhone, onPhone } from './phone';
 
 export const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -37,6 +38,8 @@ const isUnsplash = (u: string) => /images\.unsplash\.com/.test(u);
 /* uploaded images have smaller WebP copies made at build time (scripts/variants.mjs); new uploads
    not built yet simply use the original */
 const VARIANTS: Record<string, { w: number; ws: number[] }> = (Object.values(import.meta.glob('./variants.json', { eager: true, import: 'default' }))[0] as Record<string, { w: number; ws: number[] }> | undefined) ?? {};
+/** the build made smaller copies of this image, so it's certainly on the live site */
+export const hasVariants = (url: string) => !!VARIANTS[url];
 const variant = (url: string, w: number) => url.replace(/^\/media\/(.+)\.[^.]+$/, `/media/_w/$1-${w}.webp`);
 export const sized = (url: string, w: number) => {
   if (isUnsplash(url)) return url.replace(/([?&])w=\d+/, `$1w=${w}`);
@@ -160,7 +163,10 @@ const HX_PATHS: Record<string, string> = {
 const HX_ICON = (n: string) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HX_PATHS[n]}</svg>`;
 
 /* ---------- blocks ---------- */
-const wrapCls = (b: { common: BlockCommon; type: string }) => {
+/** settings picked for phones get a class (ph-columns …): blocks.css then lets them win over what a
+ *  phone would do by itself, like stacking columns */
+const phoneCls = (b: { phoneLook?: Record<string, unknown> }) => Object.keys(b.phoneLook ?? {}).map((k) => `ph-${k.replace('.', '-')}`);
+const wrapCls = (b: { common: BlockCommon; type: string; phoneLook?: Record<string, unknown> }, phone = false) => {
   const c = b.common;
   return [
     'blk', `blk--${b.type}`, `blk-bg-${c.bg}`, `blk-above-${c.above}`, `blk-below-${c.below}`,
@@ -169,6 +175,7 @@ const wrapCls = (b: { common: BlockCommon; type: string }) => {
     c.place && c.place !== 'center' && b.type !== 'text' ? `bp-${c.place}` : '',
     c.entrance !== 'none' ? 'pp-reveal' : '',
     c.entrance === 'wave' ? 'blk--wave' : '',
+    ...(phone ? phoneCls(b) : []),
   ].filter(Boolean).join(' ');
 };
 const eyebrow = (t: string) => (t ? `<p class="blk-eyebrow">${esc(t)}</p>` : '');
@@ -187,17 +194,18 @@ function media(kind: string, src: string, poster: string, sizes: string) {
   return img(src, { sizes });
 }
 
-export function renderBlock(b: Block): string {
+/** phone = `b` holds the phone settings (onPhone) and is only for phones */
+export function renderBlock(b: Block, phone = false): string {
   if (b.common.hidden) return '';
   const id = b.common.anchor ? ` id="${esc(b.common.anchor.replace(/^#/, ''))}"` : '';
-  const open = (extra = '') => `<section class="${wrapCls(b)}${extra ? ' ' + extra : ''}"${id} data-block="${esc(b.id)}">`;
+  const open = (extra = '') => `<section class="${wrapCls(b, phone)}${extra ? ' ' + extra : ''}"${id} data-block="${esc(b.id)}">`;
   switch (b.type) {
     case 'text': {
       const h = b.level === 'none' || !b.heading ? '' : `<${b.level} class="blk-heading">${esc(b.heading)}</${b.level}>`;
       return `${open()}<div class="blk-text w-${b.width} a-${b.align} c-${b.columns} s-${b.size}">${b.showEyebrow ? eyebrow(b.eyebrow) : ''}${h}<div class="blk-rich">${rich(b.body)}</div></div></section>`;
     }
     case 'quote': {
-      const q = quoteStyles(b);
+      const q = quoteStyles(b, phone && b.phoneLook?.['look.size'] !== undefined);
       const st = (v: string) => (v ? ` style="${esc(v)}"` : '');
       const av = b.showAvatar && b.avatar ? img(b.avatar, { cls: 'blk-quote__avatar', sizes: `${q.avatarPx}px`, ws: [96, 160, 320], attrs: st(q.avatar).trim() }) : '';
       return `${open()}<figure class="blk-quote q-${b.style}${b.marks ? ' q-marks' : ''}"${q.family ? ` data-font="${esc(q.family)}"` : ''}${st(q.figure)}><blockquote${st(q.text)}>${esc(b.text)}</blockquote>${b.name || b.role || av ? `<figcaption${st(q.foot)}>${av}<span${st(q.who)}><strong${st(q.name)}>${esc(b.name)}</strong>${b.role ? `<span${st(q.role)}>${esc(b.role)}</span>` : ''}</span></figcaption>` : ''}</figure></section>`;
@@ -286,7 +294,7 @@ export function renderBlock(b: Block): string {
         const mk = b.markers === 'numbers' ? `<span class="blk-tl__mk">${i + 1}</span>` : b.markers === 'icons' ? `<span class="blk-tl__mk">${icon(LIST_ICONS[i % LIST_ICONS.length], 12)}</span>` : '<span class="blk-tl__mk"></span>';
         return `<li class="blk-tl__step${i <= b.highlight ? ' is-done' : ''}" style="--i:${i}">${mk}<span class="blk-tl__when">${esc(s.label)}</span><strong>${esc(s.title)}</strong>${s.text ? `<span class="blk-tl__text">${esc(s.text)}</span>` : ''}${b.stepImages && s.image ? img(s.image, { cls: 'blk-tl__img', sizes: '25vw', ws: [400, 800] }) : ''}</li>`;
       }).join('');
-      return `${open()}<div class="blk-tl t-${b.direction} mk-${b.markers}${b.drawLine ? ' is-draw' : ''}${b.steps.length > 4 ? ' is-many' : ''}" style="--n:${b.steps.length}">${eyebrow(b.eyebrow)}<ol class="blk-tl__steps">${steps}</ol></div></section>`;
+      return `${open()}<div class="blk-tl ${phone && b.direction === 'horizontal' && b.phoneLook?.direction ? 't-swipe' : `t-${b.direction}`} mk-${b.markers}${b.drawLine ? ' is-draw' : ''}${b.steps.length > 4 ? ' is-many' : ''}" style="--n:${b.steps.length}">${eyebrow(b.eyebrow)}<ol class="blk-tl__steps">${steps}</ol></div></section>`;
     }
     case 'stats': {
       const items = b.items.map((it) => `<div class="blk-stat"><span class="blk-stat__v"${b.countUp ? ` data-count="${esc(it.value)}"` : ''}>${esc(it.value)}</span><span class="blk-stat__l">${esc(it.label)}</span></div>`).join('');
@@ -308,7 +316,7 @@ export function renderBlock(b: Block): string {
       return `${open()}<div class="hx${rs ? ' hx--rs' : ''}" data-w="${d.w}" data-h="${d.h}" data-tw="${t.w}" data-th="${t.h}" data-pw="${p.w}" data-ph="${p.h}"${rs ? ' data-rs' : ''} style="--hw:${d.w};--hh:${d.h};--tw:${t.w};--th:${t.h};--pw:${p.w};--ph:${p.h}"><div class="hx__layer"><div class="hx__shade"></div>${grips}<div class="hx__win"><div class="hx__bar"><span class="hx__nav">${btn('back', 'Back', 'back')}${btn('fwd', 'Forward', 'fwd')}${btn('reload', 'Refresh', 'reload')}</span>${btn('focus', 'Focus', 'focus')}</div>${stage}</div></div></div></section>`;
     }
     case 'spacer':
-      return `${open()}<div class="blk-spacer z-${b.size}${b.phoneSmaller ? ' is-shrink' : ''}">${b.divider !== 'none' ? `<span class="blk-divider d-${b.divider} w-${b.dividerWidth}"></span>` : ''}</div></section>`;
+      return `${open()}<div class="blk-spacer z-${b.size}${b.phoneSmaller && !(phone && b.phoneLook?.size) ? ' is-shrink' : ''}">${b.divider !== 'none' ? `<span class="blk-divider d-${b.divider} w-${b.dividerWidth}"></span>` : ''}</div></section>`;
   }
   return '';
 }
@@ -340,20 +348,68 @@ export function nextProject(p: Project, all: Project[]): Project | undefined {
   return undefined;
 }
 
-export function renderArticle(p: Project, all: Project[], opts: { eager?: boolean; blockHtml?: (b: Block) => string } = {}): string {
-  const d = p.display;
-  const next = d.sections.next ? nextProject(p, all) : undefined;
-  const tags = [...(d.showTags ? p.tags.map((t) => `<li>${esc(t)}</li>`) : []), d.showYear ? `<li class="pp-tags__year">${esc(p.year)}</li>` : ''].join('');
-  const hero = `<section class="pp-hero pp-reveal pp-hero--${d.hero} pp-hero--h-${d.heroHeight} pp-hero--ht-${d.heroHeightTablet ?? d.heroHeight} pp-hero--hp-${d.heroHeightPhone ?? d.heroHeight}" data-glow style="--shade:${(d.shade ?? 45) / 100}">
-    ${img(p.cover, { cls: 'pp-hero__img', sizes: 'min(100vw, 1440px)', pos: p.coverFocus, lazy: !opts.eager, attrs: opts.eager ? 'fetchpriority="high"' : '' })}
-    <a class="pp-back" href="/#projects" aria-label="All projects">${icon('arrowLeft', 20)}<span class="pp-back__label" aria-hidden="true">All Projects</span></a>
-    <div class="pp-hero__shade"><div class="pp-hero__text"><h1 class="pp-title" style="--len:${Math.max(4, ...p.title.split(/\s+/).map((w) => [...w].length))}">${esc(p.title)}</h1>${d.showStatement && p.statement ? `<p class="pp-hero__statement">${esc(p.statement)}</p>` : ''}</div>${tags ? `<ul class="pp-tags">${tags}</ul>` : ''}</div></section>`;
-  const facts = d.sections.facts ? `<dl class="pp-facts">${p.role ? `<div><dt>Role:</dt><dd>${esc(p.role)}</dd></div>` : ''}${d.sections.live && p.live?.href ? `<div><dt>Live site:</dt><dd><a href="${esc(p.live.href)}" target="_blank" rel="noopener">${esc(p.live.label || p.live.href)} ↗</a></dd></div>` : ''}</dl>` : '';
-  const bodyW = Number(d.bodyWidth) > 0 ? Math.round(Math.min(1360, Math.max(240, Number(d.bodyWidth)))) : 0;
-  const overview = d.sections.overview ? `<section class="card pp-overview pp-reveal${bodyW ? ' has-body-w' : ''}${p.statement ? ' has-statement' : ''}"${bodyW ? ` style="--body-w:${bodyW}px"` : ''}><div class="pp-overview__lead"><p class="pp-eyebrow">Overview</p>${p.statement ? `<p class="pp-statement">${esc(p.statement)}</p>` : ''}${p.body ? `<p class="pp-body-copy">${esc(p.body.trim()).replace(/\r?\n/g, '<br>')}</p>` : ''}</div>${facts}</section>` : '';
-  const blocks = p.blocks.map(opts.blockHtml ?? renderBlock).join('');
-  const nx = next ? (d.nextStyle === 'text'
-    ? `<a class="pp-next pp-next--text pp-reveal" href="/projects/${esc(next.slug)}/"><span class="pp-next__text"><span class="pp-eyebrow">Next project</span><span class="pp-next__id">${logoHtml(next, 'pp-next__logo')}<span class="pp-next__title">${esc(next.title)}</span></span></span><span class="pp-next__arrow">${icon('arrowRight', 22)}</span></a>`
-    : `<a class="pp-next pp-reveal" href="/projects/${esc(next.slug)}/" data-glow data-tilt>${img(next.cover, { cls: 'pp-next__img', sizes: 'min(100vw, 1440px)', pos: next.coverFocus, attrs: 'data-tilt-img' })}<span class="pp-next__shade"><span class="pp-next__text"><span class="pp-eyebrow">Next project</span><span class="pp-next__id">${logoHtml(next, 'pp-next__logo')}<span class="pp-next__title">${esc(next.title)}</span></span></span><span class="pp-next__arrow">${icon('arrowRight', 22)}</span></span></a>`) : '';
-  return hero + overview + blocks + nx;
+/** which screens the HTML is for: 'wide' (≥ 640px) or 'phone', as in the CMS previews, or every
+ *  screen: then a part phones get differently is there twice, and blocks.css shows the right one */
+export type For = 'wide' | 'phone' | 'all';
+/** one piece of the page: the hero, the overview, a block, the next card */
+export interface Part { key: string; html: string }
+
+const markFor = (html: string, cls: string) => html.replace(/ class="/, ` class="${cls} `);
+/** the same part for large screens and for phones, or once if they're equal */
+function both(wide: string, phone: string) {
+  if (wide === phone) return wide;
+  // an id can only be there once: blocks.ts hands it to the version on screen
+  return (wide && markFor(wide, 'blk-only-desktop')) + (phone && markFor(phone.replace(/^(<\w+ class="[^"]*") id="([^"]*)"/, '$1 data-anchor="$2"'), 'blk-only-phone'));
 }
+export function renderBlockFor(b: Block, device: For): string {
+  if (!hasPhone(b)) return renderBlock(b);
+  if (device === 'wide') return renderBlock(b);
+  if (device === 'phone' || (b.type !== 'html' && b.common.show === 'phone')) return renderBlock(onPhone(b), true);
+  if (b.type === 'html' ? !b.phoneOn : b.common.show === 'desktop') return renderBlock(b);
+  return both(renderBlock(b), renderBlock(onPhone(b), true));
+}
+
+function heroPart(p: Project, eager?: boolean) {
+  const d = p.display, m = onPhone(d);
+  // in the page once, whatever phones get (the project card's photo flies into it): what differs is
+  // switched by class
+  const on = (a: boolean, b: boolean) => (a === b ? '' : a ? 'blk-only-desktop' : 'blk-only-phone');
+  const cls = (c: string) => (c ? ` class="${c}"` : '');
+  const tags = [
+    ...(d.showTags || m.showTags ? p.tags.map((t) => `<li${cls(on(d.showTags, m.showTags))}>${esc(t)}</li>`) : []),
+    d.showYear || m.showYear ? `<li${cls(['pp-tags__year', on(d.showYear, m.showYear)].filter(Boolean).join(' '))}>${esc(p.year)}</li>` : '',
+  ].join('');
+  const shade = (d.shade ?? 45) / 100, shadeP = (m.shade ?? 45) / 100;
+  const st = [on(d.showStatement, m.showStatement)].filter(Boolean).map((c) => ` ${c}`).join('');
+  return `<section class="pp-hero pp-reveal pp-hero--${d.hero} pp-hero--p-${m.hero} pp-hero--h-${d.heroHeight} pp-hero--ht-${d.heroHeightTablet ?? d.heroHeight} pp-hero--hp-${d.heroHeightPhone ?? d.heroHeight}" data-glow style="--shade-w:${shade}${shadeP !== shade ? `;--shade-p:${shadeP}` : ''}">
+    ${img(p.cover, { cls: 'pp-hero__img', sizes: 'min(100vw, 1440px)', pos: p.coverFocus, lazy: !eager, attrs: eager ? 'fetchpriority="high"' : '' })}
+    <a class="pp-back" href="/#projects" aria-label="All projects">${icon('arrowLeft', 20)}<span class="pp-back__label" aria-hidden="true">All Projects</span></a>
+    <div class="pp-hero__shade"><div class="pp-hero__text"><h1 class="pp-title" style="--len:${Math.max(4, ...p.title.split(/\s+/).map((w) => [...w].length))}">${esc(p.title)}</h1>${(d.showStatement || m.showStatement) && p.statement ? `<p class="pp-hero__statement${st}">${esc(p.statement)}</p>` : ''}</div>${tags ? `<ul class="pp-tags">${tags}</ul>` : ''}</div></section>`;
+}
+function overviewPart(p: Project, d: Project['display']) {
+  if (!d.sections.overview) return '';
+  const facts = d.sections.facts ? `<dl class="pp-facts">${p.role ? `<div><dt>Role:</dt><dd>${esc(p.role)}</dd></div>` : ''}${d.sections.live && p.live?.href ? `<div><dt>Live site:</dt><dd><a href="${esc(p.live.href)}" target="_blank" rel="noopener">${esc(p.live.label || p.live.href)} ↗</a></dd></div>` : ''}</dl>` : '';
+  const bodyW = Number(d.bodyWidth) > 0 ? Math.round(Math.min(1360, Math.max(160, Number(d.bodyWidth)))) : 0;
+  const bg = d.overviewBg && d.overviewBg !== 'glass' ? ` ov-plain ov-${d.overviewBg}` : '';
+  return `<section class="card pp-overview pp-reveal${bg}${bodyW ? ' has-body-w' : ''}${p.statement ? ' has-statement' : ''}"${bodyW ? ` style="--body-w:${bodyW}px"` : ''}><div class="pp-overview__lead"><p class="pp-eyebrow">Overview</p>${p.statement ? `<p class="pp-statement">${esc(p.statement)}</p>` : ''}${p.body ? `<p class="pp-body-copy">${esc(p.body.trim()).replace(/\r?\n/g, '<br>')}</p>` : ''}</div>${facts}</section>`;
+}
+function nextPart(p: Project, all: Project[], d: Project['display']) {
+  const next = d.sections.next ? nextProject(p, all) : undefined;
+  if (!next) return '';
+  return d.nextStyle === 'text'
+    ? `<a class="pp-next pp-next--text pp-reveal" href="/projects/${esc(next.slug)}/"><span class="pp-next__text"><span class="pp-eyebrow">Next project</span><span class="pp-next__id">${logoHtml(next, 'pp-next__logo')}<span class="pp-next__title">${esc(next.title)}</span></span></span><span class="pp-next__arrow">${icon('arrowRight', 22)}</span></a>`
+    : `<a class="pp-next pp-reveal" href="/projects/${esc(next.slug)}/" data-glow data-tilt>${img(next.cover, { cls: 'pp-next__img', sizes: 'min(100vw, 1440px)', pos: next.coverFocus, attrs: 'data-tilt-img' })}<span class="pp-next__shade"><span class="pp-next__text"><span class="pp-eyebrow">Next project</span><span class="pp-next__id">${logoHtml(next, 'pp-next__logo')}<span class="pp-next__title">${esc(next.title)}</span></span></span><span class="pp-next__arrow">${icon('arrowRight', 22)}</span></span></a>`;
+}
+
+/** the page in pieces, so the CMS can redraw just the one that changed */
+export function renderParts(p: Project, all: Project[], opts: { eager?: boolean; device?: For; blockHtml?: (b: Block, device: For) => string } = {}): Part[] {
+  const dev = opts.device ?? 'all', d = p.display, m = onPhone(d);
+  const pick = (f: (x: Project['display']) => string) => (dev === 'wide' ? f(d) : dev === 'phone' ? f(m) : d === m ? f(d) : both(f(d), f(m)));
+  return [
+    { key: 'hero', html: heroPart(p, opts.eager) },
+    { key: 'overview', html: pick((x) => overviewPart(p, x)) },
+    ...p.blocks.map((b) => ({ key: b.id, html: (opts.blockHtml ?? renderBlockFor)(b, dev) })),
+    { key: 'next', html: pick((x) => nextPart(p, all, x)) },
+  ].filter((x) => x.html);
+}
+export const renderArticle = (p: Project, all: Project[], opts: Parameters<typeof renderParts>[2] = {}): string => renderParts(p, all, opts).map((x) => x.html).join('');

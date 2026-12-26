@@ -1086,6 +1086,7 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 .pp-next:hover .pp-next__arrow { transform: translateX(6px); background: var(--accent); color: var(--accent-ink); }
 @media (max-width: 639px) {
   .pp-hero__shade { padding: 120px 20px 22px; }
+  .pp { --pp-gap: 20px; }
   .pp-overview { padding: 28px 20px; gap: 28px; }
   .pp-gallery__row { grid-template-columns: 1fr; height: auto; }
   .pp-gallery__row .pp-shot--main { height: 300px; }

@@ -4,7 +4,8 @@ import type { ComponentChildren, ButtonHTMLAttributes } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ICONS } from './icons';
 import { BRANDS } from './brands';
-import { state, uploadFile, toast, errText, resolveMedia, usageOf, ACCEPT, useStore } from './store';
+import { state, uploadFile, toast, errText, resolveMedia, usageOf, ACCEPT, useStore, content } from './store';
+import { sized } from '../lib/render';
 
 export function I({ n, s = 16, cls }: { n: string; s?: number; cls?: string }) {
   if (n.startsWith('brand-')) { const raw = BRANDS[n.slice(6)] ?? ''; return <span class={cls} style={{ display: 'inline-grid', width: s, height: s, flex: 'none' }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: raw.replace(/\s(width|height)="[^"]*"/g, "").replace(/<svg/, `<svg width="${s}" height="${s}" fill="currentColor"`) }} />; }
@@ -135,7 +136,7 @@ export function useOutside(open: boolean, close: () => void) {
 export const fileName = (u: string) => (u ? decodeURIComponent(u.split('?')[0].split('/').pop() || u) : '');
 export const isHtml = (u: string) => /\.html?(\?|$)/i.test(u);
 export const isVid = (u: string) => /\.(mp4|webm|mov)(\?|$)/i.test(u) || state.uploads[u]?.type.startsWith('video/');
-export const thumb = (u: string, w = 300) => { const r = resolveMedia(u); return /images\.unsplash\.com/.test(r) ? r.replace(/([?&])w=\d+/, `$1w=${w}`) : r; };
+export const thumb = (u: string, w = 300) => { const r = resolveMedia(u); return /images\.unsplash\.com/.test(r) ? r.replace(/([?&])w=\d+/, `$1w=${w}`) : r === u ? sized(u, w) : r; };
 export function MediaThumb({ url, cls = 'mfield__thumb' }: { url: string; cls?: string }) {
   if (!url) return <span class={cls}><I n="image" s={16} /></span>;
   if (isVid(url)) return <span class={cls}><Still url={url} /></span>;
@@ -229,7 +230,14 @@ export function MediaStrip({ items, onChange, kind = 'image', selected, onSelect
   );
 }
 
+let media: { of: unknown[]; list: string[] } | null = null;
+/** every file there is; the same list until something changes */
 export function allMedia(): string[] {
+  const of = [state.draft, state.repoMedia, state.deletions, state.uploads];
+  if (!media || media.of.some((v, i) => v !== of[i])) media = { of, list: findMedia() };
+  return media.list;
+}
+function findMedia(): string[] {
   const d = state.draft;
   if (!d) return [];
   const set = new Set<string>();
@@ -242,7 +250,7 @@ export function allMedia(): string[] {
 }
 
 export function LibraryPicker({ onPick, onPickMany, onClose, kind = 'image', multiple }: { onPick: (u: string) => void; onPickMany?: (u: string[]) => void; onClose: () => void; kind?: string; multiple?: boolean }) {
-  useStore();
+  useStore(content);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState<string[]>([]);
   const list = allMedia().filter((u) => (kind === 'html' ? isHtml(u) : isHtml(u) ? false : kind === 'video' ? isVid(u) : kind === 'pdf' ? /\.pdf/i.test(u) : !/\.pdf/i.test(u) && (kind === 'any' || kind === 'gif' || !isVid(u)))).filter((u) => fileName(u).toLowerCase().includes(q.toLowerCase()));
@@ -257,7 +265,7 @@ export function LibraryPicker({ onPick, onPickMany, onClose, kind = 'image', mul
       </div>
       <div class="asset-grid" style={{ maxHeight: '56vh', overflowY: 'auto', padding: '2px' }}>
         {list.map((u) => (
-          <button type="button" class={`asset ${sel.includes(u) ? 'is-sel' : ''}`} onClick={() => { if (multiple) setSel((s) => (s.includes(u) ? s.filter((x) => x !== u) : [...s, u])); else onPick(u); }} onDblClick={() => onPick(u)}>
+          <button key={u} type="button" class={`asset ${sel.includes(u) ? 'is-sel' : ''}`} onClick={() => { if (multiple) setSel((s) => (s.includes(u) ? s.filter((x) => x !== u) : [...s, u])); else onPick(u); }} onDblClick={() => onPick(u)}>
             <span class="asset__img" style={{ backgroundImage: isVid(u) ? undefined : `url("${thumb(u)}")` }}>{isVid(u) && <Still url={u} />}{state.uploads[u] && <span class="asset__badge asset__badge--new">New</span>}{!usageOf(u).length && !state.uploads[u] && <span class="asset__badge asset__badge--warn">Unused</span>}</span>
             <span class="asset__name">{fileName(u)}</span>
           </button>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { useStore, edit, setSite, state } from '../store';
+import { useStore, content, edit, setSite, state, siteJson } from '../store';
 import type { Project } from '../../lib/types';
 import { I, Btn, Card, Pill, Seg, Select, Toggle, useOutside, thumb, ago, Field, Text } from '../ui';
 import { TopBar, Header, nav, siteUrl } from '../app';
@@ -9,8 +9,7 @@ export function projectStatus(p: Project): { label: string; kind: 'ok' | 'warn' 
   const r = state.remote?.projects.find((x) => x.slug === p.slug);
   if (p.status === 'draft') return { label: r?.status === 'published' ? 'Unpublishing' : 'Draft', kind: 'dim' };
   if (!r) return { label: 'New', kind: 'accent' };
-  const { updated: _a, notes: _n, ...x } = p, { updated: _b, notes: _m, ...y } = r; // notes aren't on the site
-  if (r.status !== 'published' || JSON.stringify(x) !== JSON.stringify(y)) return { label: 'Edited', kind: 'warn' };
+  if (r.status !== 'published' || siteJson(p) !== siteJson(r)) return { label: 'Edited', kind: 'warn' };
   return { label: 'Published', kind: 'ok' };
 }
 export const isLive = (slug: string) => !!state.remote?.projects.find((x) => x.slug === slug && x.status === 'published');
@@ -53,7 +52,7 @@ function RowMenu({ p, onDelete }: { p: Project; onDelete: () => void }) {
 }
 
 export function ProjectsPage() {
-  const s = useStore();
+  const s = useStore(content);
   const d = s.draft!;
   const [filter, setFilter] = useState<'all' | 'published' | 'drafts'>('all');
   const [q, setQ] = useState('');

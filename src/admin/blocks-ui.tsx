@@ -1,21 +1,23 @@
 /** Settings panel (inspector) for every page-builder block. */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Block, Project, QuoteBlock, QuoteLook } from '../lib/types';
+import type { Block, QuoteBlock, QuoteLook } from '../lib/types';
 import { QUOTE_FONTS, QUOTE_LIMITS, quoteDefaults } from '../lib/quote';
-import { state, updateProject, resolveMedia } from './store';
+import { isShared, phoneQuoteDefaults, setPhone } from '../lib/phone';
+import { state, updateBlock, resolveMedia } from './store';
 import { I, Field, Text, Area, Seg, SegField, Toggle, Slider, MediaField, MediaStrip, Note, Select, FocusGrid, fileName } from './ui';
 import { LIST_ICONS, youtubeId, vimeoId, embedUrl, embedKind, sanitize } from '../lib/render';
 
 export function setPath(o: Record<string, unknown>, path: string, v: unknown) {
   const ks = path.split('.');
   let cur: Record<string, unknown> = o;
-  for (let i = 0; i < ks.length - 1; i++) cur = cur[ks[i]] as Record<string, unknown>;
+  for (let i = 0; i < ks.length - 1; i++) cur = (cur[ks[i]] ??= {}) as Record<string, unknown>;
   cur[ks[ks.length - 1]] = v;
 }
 export function getPath(o: unknown, path: string): unknown { return path.split('.').reduce<unknown>((a, k) => (a == null ? a : (a as Record<string, unknown>)[k]), o); }
 
-type Setter = (path: string, v: unknown, key?: string) => void;
+/** all = for every device, also while the phone settings are being edited */
+type Setter = (path: string, v: unknown, key?: string, all?: boolean) => void;
 const Sec = ({ label, children }: { label: string; children: ComponentChildren }) => <div class="isec"><span class="isec__label">{label}</span>{children}</div>;
 
 /* ---------- rich text editor (contenteditable + toolbar) ---------- */
@@ -95,10 +97,11 @@ const Mini = ({ k, v, set, multi }: { k: string; v: string; set: (s: string) => 
 );
 
 /* ---------- quote: fine tuning ---------- */
-function QuoteTuning({ b, set }: { b: QuoteBlock; set: Setter }) {
+function QuoteTuning({ b, set, phone }: { b: { type: 'quote' } & QuoteBlock; set: Setter; phone: boolean }) {
   const ap = state.draft!.site.appearance;
-  const d = quoteDefaults(b.style), l = { ...d, ...b.look };
-  const put = <K extends keyof QuoteLook>(key: K) => (v: QuoteLook[K]) => set('look', { ...b.look, [key]: v }, `${b.id}.look.${key}`);
+  const d = phone ? phoneQuoteDefaults(b.style) : quoteDefaults(b.style), l = { ...d, ...b.look };
+  const own = phone ? Object.keys(b.phoneLook ?? {}).some((k) => k.startsWith('look.')) : !!b.look && Object.keys(b.look).length > 0;
+  const put = <K extends keyof QuoteLook>(key: K) => (v: QuoteLook[K]) => set(`look.${key}`, v, `${b.id}.look.${key}`);
   const num = (key: keyof typeof QUOTE_LIMITS, label: string, step = 1, fmt = (v: number) => `${v} px`) =>
     <Slider label={label} value={l[key]} min={QUOTE_LIMITS[key][0]} max={QUOTE_LIMITS[key][1]} step={step} onInput={put(key)} fmt={fmt} />;
   const serif = (l.font === 'heading' ? ap.headingFont : l.font) === 'Instrument Serif';
@@ -110,7 +113,7 @@ function QuoteTuning({ b, set }: { b: QuoteBlock; set: Setter }) {
       {num('size', 'Text size')}
       {num('line', 'Row spacing', 0.01, (v) => `${v.toFixed(2)}×`)}
       {num('tracking', 'Letter spacing', 0.5, (v) => `${v} %`)}
-      {num('width', 'Max width', 10)}
+      {phone ? <Slider label="Max width" value={l.width} min={160} max={390} step={10} onInput={put('width')} fmt={(v) => `${v} px`} /> : <Slider label="Max width" value={l.width} min={320} max={1600} step={10} onInput={put('width')} fmt={(v) => `${v} px`} />}
       <SegField label="Alignment" value={l.align} onChange={put('align')} options={[{ value: 'left', icon: 'text-align-start', title: 'Left' }, { value: 'center', icon: 'text-align-center', title: 'Centre' }, { value: 'right', icon: 'text-align-end', title: 'Right' }]} />
       <SegField label="Colour" value={l.color} onChange={put('color')} options={[{ value: 'white', label: 'White' }, { value: 'muted', label: 'Muted' }, { value: 'accent', label: 'Accent' }]} />
       {b.style === 'card' && num('pad', 'Card padding')}
@@ -121,13 +124,14 @@ function QuoteTuning({ b, set }: { b: QuoteBlock; set: Setter }) {
       {num('roleSize', 'Role size')}
       {num('nameGap', 'Gap between name and role')}
       {b.avatar && b.showAvatar && <>{num('avatar', 'Picture size')}{num('avatarGap', 'Gap beside the picture')}</>}
-      {b.look && Object.keys(b.look).length > 0 && <button type="button" class="add-line" onClick={() => set('look', undefined, `${b.id}.look`)}><I n="rotate-ccw" s={13} />Back to the style's defaults</button>}
+      {own && <button type="button" class="add-line" onClick={() => set('look', undefined, `${b.id}.look`)}><I n="rotate-ccw" s={13} />{phone ? 'Same as the other devices' : "Back to the style's defaults"}</button>}
     </Sec>
   </>;
 }
 
 /* ---------- per-block settings ---------- */
-export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
+/** phone = `b` holds what phones show (phoneView) and `set` writes phone settings */
+export function BlockSettings({ b, set, phone = false }: { b: Block; set: Setter; phone?: boolean }) {
   const k = (p: string) => `${b.id}.${p}`;
   const S = (p: string) => (v: unknown) => set(p, v, k(p));
   switch (b.type) {
@@ -152,14 +156,14 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
         <div class="row"><Field label="Name"><Text value={b.name} onInput={S('name')} /></Field><Field label="Role"><Text value={b.role} onInput={S('role')} /></Field></div>
       </Sec>
       <Sec label="Profile picture">
-        <MediaField value={b.avatar} onChange={(v) => { set('avatar', v); set('showAvatar', !!v); }} meta={b.avatar ? 'Shown as a round picture beside the name' : 'Optional · a photo or logo of the person quoted'} />
+        <MediaField value={b.avatar} onChange={(v) => { set('avatar', v); set('showAvatar', !!v, undefined, true); }} meta={b.avatar ? 'Shown as a round picture beside the name' : 'Optional · a photo or logo of the person quoted'} />
         {b.avatar && <Toggle on={b.showAvatar} onChange={S('showAvatar')} label="Show profile picture" />}
       </Sec>
       <Sec label="Style">
         <Seg value={b.style} onChange={S('style')} options={[{ value: 'line', label: 'Side line' }, { value: 'large', label: 'Large' }, { value: 'card', label: 'Card' }]} />
         <Toggle on={b.marks} onChange={S('marks')} label="Quote marks" />
       </Sec>
-      <QuoteTuning b={b} set={set} />
+      <QuoteTuning b={b} set={set} phone={phone} />
     </>;
     case 'list': return <>
       <Sec label="Style">
@@ -211,14 +215,14 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
         <Field label="Text"><RichEditor key={b.id} value={b.body} onChange={S('body')} /></Field>
       </Sec>
       <Sec label="Layout">
-        <SegField label="Media position" value={b.position} onChange={S('position')} options={[{ value: 'left', icon: 'panel-left', label: 'Left' }, { value: 'right', icon: 'panel-right', label: 'Right' }, { value: 'top', icon: 'panel-top', label: 'Top' }]} />
-        {b.position !== 'top' && <SegField label="Media width" value={b.ratio} onChange={S('ratio')} options={[{ value: '1/3', label: '⅓' }, { value: '1/2', label: '½' }, { value: '2/3', label: '⅔' }]} />}
-        {b.position !== 'top' && <SegField label="Vertical align" value={b.valign} onChange={S('valign')} options={[{ value: 'top', label: 'Top' }, { value: 'center', label: 'Centre' }, { value: 'bottom', label: 'Bottom' }]} />}
-        <Toggle on={b.stack} onChange={S('stack')} label="Stack on tablets" desc="Media above text below 800 px — phones always stack so the text stays readable" />
+        <SegField label="Media position" value={b.position} onChange={S('position')} options={[...(phone ? [{ value: 'top' as const, icon: 'panel-top', label: 'Top' }, { value: 'bottom' as const, icon: 'panel-bottom', label: 'Below' }] : []), { value: 'left', icon: 'panel-left', label: 'Left' }, { value: 'right', icon: 'panel-right', label: 'Right' }, ...(phone ? [] : [{ value: 'top' as const, icon: 'panel-top', label: 'Top' }])]} />
+        {b.position !== 'top' && b.position !== 'bottom' && <SegField label="Media width" value={b.ratio} onChange={S('ratio')} options={[{ value: '1/3', label: '⅓' }, { value: '1/2', label: '½' }, { value: '2/3', label: '⅔' }]} />}
+        {b.position !== 'top' && b.position !== 'bottom' && <SegField label="Vertical align" value={b.valign} onChange={S('valign')} options={[{ value: 'top', label: 'Top' }, { value: 'center', label: 'Centre' }, { value: 'bottom', label: 'Bottom' }]} />}
+        {!phone && <Toggle on={b.stack} onChange={S('stack')} label="Stack on tablets" desc="Media above text below 800 px — phones stack unless you pick another position in the Phone preview" />}
       </Sec>
     </>;
     case 'carousel': return <CarouselSettings b={b} set={set} S={S} />;
-    case 'gallery': return <GallerySettings b={b} set={set} S={S} />;
+    case 'gallery': return <GallerySettings b={b} set={set} S={S} phone={phone} />;
     case 'gif': return <>
       <Sec label="File">
         <MediaField value={b.src} kind="gif" onChange={S('src')} meta={b.src ? (/\.(mp4|webm)/i.test(b.src) ? 'Video loop (smallest, smoothest)' : 'Animated image') : 'GIF, animated WebP or a short MP4'} />
@@ -285,7 +289,7 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
         <SegField label="Markers" value={b.markers} onChange={S('markers')} options={[{ value: 'dots', label: 'Dots' }, { value: 'numbers', label: 'Numbers' }, { value: 'icons', label: 'Icons' }]} />
         <Field label="Highlight progress up to"><Select value={String(b.highlight)} onChange={(v) => set('highlight', Number(v))} options={[{ value: '-1', label: 'Nothing highlighted' }, ...b.steps.map((s, i) => ({ value: String(i), label: s.title || `Step ${i + 1}` }))]} /></Field>
         <Toggle on={b.stepImages} onChange={S('stepImages')} label="Step images" desc="Show an image or GIF under each step" />
-        <Note>On phones a horizontal timeline becomes vertical automatically.</Note>
+        <Note>{phone ? 'Horizontal steps keep a readable width and swipe sideways.' : 'On phones a horizontal timeline becomes vertical, unless you pick Horizontal in the Phone preview.'}</Note>
       </Sec>
     </>;
     case 'stats': return <>
@@ -296,7 +300,7 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
       </Sec>
       <Sec label="Style">
         <Seg value={b.style} onChange={S('style')} options={[{ value: 'cards', label: 'Cards' }, { value: 'glass', label: 'Glass' }, { value: 'plain', label: 'Plain' }, { value: 'divided', label: 'Divided' }]} />
-        <SegField label="Columns" value={b.columns} onChange={S('columns')} options={[{ value: 2, label: '2' }, { value: 3, label: '3' }, { value: 4, label: '4' }]} />
+        <SegField label="Columns" value={b.columns} onChange={S('columns')} options={[...(phone ? [{ value: 1 as const, label: '1' }] : []), { value: 2, label: '2' }, { value: 3, label: '3' }, { value: 4, label: '4' }]} />
         <Toggle on={b.countUp} onChange={S('countUp')} label="Count up on scroll" desc="Numbers animate from zero; −, %, × and + are kept" />
         <SegField label="Number colour" value={b.color} onChange={S('color')} options={[{ value: 'white', label: 'White' }, { value: 'accent', label: 'Accent' }]} />
       </Sec>
@@ -311,13 +315,13 @@ export function BlockSettings({ b, set }: { b: Block; set: Setter }) {
         <Note kind="warn">Works with Figma, YouTube, Vimeo, CodePen, Spline, Framer and Loom. Other sites must allow embedding.</Note>
       </Sec>
     </>;
-    case 'html': return <HtmlSettings b={b} set={set} />;
+    case 'html': return <HtmlSettings key={String(phone)} b={b} set={set} phone={phone} />;
     case 'spacer': return <>
       <Sec label="Spacer">
         <SegField label="Size" value={b.size} onChange={S('size')} options={[{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }, { value: 'xl', label: 'XL' }]} />
         <SegField label="Divider" value={b.divider} onChange={S('divider')} options={[{ value: 'none', label: 'None' }, { value: 'line', label: 'Line' }, { value: 'dots', label: 'Dots' }, { value: 'lines', label: 'Lines bar' }]} />
         {b.divider !== 'none' && <SegField label="Divider width" value={b.dividerWidth} onChange={S('dividerWidth')} options={[{ value: 'short', label: 'Short' }, { value: 'content', label: 'Content' }, { value: 'full', label: 'Full' }]} />}
-        <Toggle on={b.phoneSmaller} onChange={S('phoneSmaller')} label="Smaller on phones" desc="Uses about 60% of the height on small screens" />
+        {!phone && <Toggle on={b.phoneSmaller} onChange={S('phoneSmaller')} label="Smaller on phones" desc="Uses about 60% of the height on small screens" />}
       </Sec>
     </>;
   }
@@ -340,8 +344,8 @@ const HX_PRESETS: Record<HxDev, { value: string; label: string; title: string }[
     { value: '375x667', label: 'Small', title: '375 × 667' },
   ],
 };
-function HtmlSettings({ b, set }: { b: Extract<Block, { type: 'html' }>; set: Setter }) {
-  const [dev, setDev] = useState<HxDev>('desktop');
+function HtmlSettings({ b, set, phone }: { b: Extract<Block, { type: 'html' }>; set: Setter; phone: boolean }) {
+  const [dev, setDev] = useState<HxDev>(phone ? 'phone' : 'desktop');
   // the size being edited: desktop lives in width/height, tablet and phone in their own objects
   const cur = dev === 'desktop' ? { w: b.width, h: b.height } : dev === 'tablet' ? (b.tablet ?? null) : (b.phone ?? { w: 390, h: 844 });
   const put = (w: number, h: number, key?: string) => {
@@ -418,7 +422,7 @@ function CarouselSettings({ b, set, S }: { b: Extract<Block, { type: 'carousel' 
     </Sec>
   </>;
 }
-function GallerySettings({ b, set, S }: { b: Extract<Block, { type: 'gallery' }>; set: Setter; S: (p: string) => (v: unknown) => void }) {
+function GallerySettings({ b, set, S, phone }: { b: Extract<Block, { type: 'gallery' }>; set: Setter; S: (p: string) => (v: unknown) => void; phone: boolean }) {
   const [sel, setSel] = useState(0);
   const cur = b.images[sel];
   return <>
@@ -434,15 +438,15 @@ function GallerySettings({ b, set, S }: { b: Extract<Block, { type: 'gallery' }>
     <Sec label="Layout">
       <SegField label="Layout" value={b.layout} onChange={S('layout')} options={[{ value: 'justified', label: 'Justified', title: 'Rows of equal height that fill the width, each image at its own proportions' }, { value: 'grid', label: 'Grid' }, { value: 'masonry', label: 'Masonry' }, { value: 'mosaic', label: 'Mosaic' }]} />
       {b.layout === 'justified' && <SegField label="Row height" value={b.rowHeight ?? 'm'} onChange={S('rowHeight')} options={[{ value: 's', label: 'Small' }, { value: 'm', label: 'Medium' }, { value: 'l', label: 'Large' }]} />}
-      {b.layout !== 'mosaic' && b.layout !== 'justified' && <SegField label="Columns" value={b.columns} onChange={S('columns')} options={[{ value: 2, label: '2' }, { value: 3, label: '3' }, { value: 4, label: '4' }]} />}
-      {b.layout !== 'justified' && <SegField label="On phones" value={b.phoneColumns} onChange={S('phoneColumns')} options={[{ value: 1, label: '1 column' }, { value: 2, label: '2 columns' }]} />}
+      {!phone && b.layout !== 'mosaic' && b.layout !== 'justified' && <SegField label="Columns" value={b.columns} onChange={S('columns')} options={[{ value: 2, label: '2' }, { value: 3, label: '3' }, { value: 4, label: '4' }]} />}
+      {b.layout !== 'justified' && (b.layout !== 'mosaic' || b.images.length > 4) && <SegField label={phone ? 'Columns' : 'On phones'} value={b.phoneColumns} onChange={S('phoneColumns')} options={phone ? [{ value: 1, label: '1' }, { value: 2, label: '2' }, { value: 3, label: '3' }] : [{ value: 1, label: '1 column' }, { value: 2, label: '2 columns' }, { value: 3, label: '3 columns' }]} />}
       {b.layout !== 'mosaic' && <SegField label="Gap" value={b.gap} onChange={S('gap')} options={[{ value: 'tight', label: 'Tight' }, { value: 'normal', label: 'Normal' }, { value: 'loose', label: 'Loose' }]} />}
     </Sec>
   </>;
 }
 
 /* ---------- shared settings ---------- */
-export function SharedSettings({ b, set, taken }: { b: Block; set: Setter; taken: string[] }) {
+export function SharedSettings({ b, set, taken, phone = false }: { b: Block; set: Setter; taken: string[]; phone?: boolean }) {
   const c = b.common;
   const anchorBad = !!c.anchor && (!/^[a-z0-9-]+$/.test(c.anchor.replace(/^#/, '')) || taken.includes(c.anchor.replace(/^#/, '')));
   return (
@@ -459,12 +463,17 @@ export function SharedSettings({ b, set, taken }: { b: Block; set: Setter; taken
         <SegField label="Space below" value={c.below} onChange={(v) => set('common.below', v)} options={[{ value: 's', label: 'S' }, { value: 'm', label: 'M' }, { value: 'l', label: 'L' }]} />
       </div>
       <SegField label="Entrance" value={c.entrance} onChange={(v) => set('common.entrance', v)} options={[{ value: 'wave', label: 'Wave text' }, { value: 'fade', label: 'Fade up' }, { value: 'none', label: 'None' }]} />
-      {b.type !== 'html' && <SegField label="Show on" value={c.show} onChange={(v) => set('common.show', v)} options={[{ value: 'all', icon: 'monitor-smartphone', label: 'All' }, { value: 'desktop', icon: 'monitor', label: 'Desktop' }, { value: 'phone', icon: 'smartphone', label: 'Phone' }]} />}
-      <Toggle on={c.hidden} onChange={(v) => set('common.hidden', v)} label="Hide block" desc="Keeps it in the builder but not on the site" />
+      {!phone && b.type !== 'html' && <SegField label="Show on" value={c.show} onChange={(v) => set('common.show', v)} options={[{ value: 'all', icon: 'monitor-smartphone', label: 'All' }, { value: 'desktop', icon: 'monitor', label: 'Desktop' }, { value: 'phone', icon: 'smartphone', label: 'Phone' }]} />}
+      {!phone && <Toggle on={c.hidden} onChange={(v) => set('common.hidden', v)} label="Hide block" desc="Keeps it in the builder but not on the site" />}
     </Sec>
   );
 }
 
-export function makeSetter(slug: string, id: string): Setter {
-  return (path, v, key) => updateProject(slug, (p: Project) => { const b = p.blocks.find((x) => x.id === id); if (b) setPath(b as unknown as Record<string, unknown>, path, v); }, key ?? '');
+/** writes a block's settings: for every device, or (phone) for phones only. Words and files are always
+ *  for every device */
+export function makeSetter(slug: string, id: string, phone = false): Setter {
+  return (path, v, key, all) => updateBlock(slug, id, (b) => {
+    if (phone && !all && !isShared(b.type, path)) setPhone(b, path, v);
+    else setPath(b as unknown as Record<string, unknown>, path, v);
+  }, key ? (phone ? `phone.${key}` : key) : '');
 }

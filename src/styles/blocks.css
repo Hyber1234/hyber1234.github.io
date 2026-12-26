@@ -4,7 +4,8 @@
    ========================================================================== */
 
 /* hero variants (default "full" keeps the original look) */
-.pp-hero { --shade: 0.45; }
+.pp-hero { --shade: var(--shade-w, 0.45); }
+@media (max-width: 639px) { .pp-hero { --shade: var(--shade-p, var(--shade-w, 0.45)); } }
 .pp-hero__shade { background: linear-gradient(to bottom, rgb(10 10 10 / 0), rgb(10 10 10 / min(1, calc(var(--shade) * 1.955)))); }
 /* banner height, set per device in the CMS: h-* desktop, ht-* tablet, hp-* phone */
 .pp-hero { --hh-short: clamp(300px, 42vh, 460px); --hh-tall: clamp(420px, 70dvh, 720px); --hh-full: calc(100dvh - 120px); }
@@ -19,12 +20,33 @@
   .pp-hero--hp-short { height: var(--hh-short) !important; } .pp-hero--hp-tall { height: var(--hh-tall) !important; } .pp-hero--hp-full { height: var(--hh-full) !important; }
 }
 .pp-hero__statement { margin: 0; max-width: 34ch; font-family: var(--font-display); font-size: clamp(18px, 1.8vw, 28px); line-height: 1.15; letter-spacing: -0.03em; color: rgb(255 255 255 / 0.85); }
-.pp-hero--split { display: grid; grid-template-columns: 1fr 1fr; background: var(--card); }
-.pp-hero--split .pp-hero__img { position: relative; inset: auto; grid-column: 2; grid-row: 1; height: 100%; }
-.pp-hero--split .pp-hero__shade { position: relative; grid-column: 1; grid-row: 1; background: none; align-items: flex-end; }
-.pp-hero--text { background: var(--card); }
-.pp-hero--text .pp-hero__img { opacity: 0; }
-.pp-hero--text .pp-hero__shade { background: none; }
+/* the style is set for large screens (pp-hero--*) and for phones (pp-hero--p-*); usually the same */
+@media (min-width: 640px) {
+  .pp-hero--split { display: grid; grid-template-columns: 1fr 1fr; background: var(--card); }
+  .pp-hero--split .pp-hero__img { position: relative; inset: auto; grid-column: 2; grid-row: 1; height: 100%; }
+  .pp-hero--split .pp-hero__shade { position: relative; grid-column: 1; grid-row: 1; background: none; align-items: flex-end; }
+  .pp-hero--text { background: var(--card); }
+  .pp-hero--text .pp-hero__img { opacity: 0; }
+  .pp-hero--text .pp-hero__shade { background: none; }
+}
+/* phones: a split hero has the image on top and the text below */
+@media (max-width: 639px) {
+  .pp-hero--p-split { display: grid; grid-template-columns: 1fr; height: auto !important; background: var(--card); }
+  .pp-hero--p-split .pp-hero__img { position: relative; inset: auto; grid-column: 1; grid-row: 1; height: auto; aspect-ratio: 4 / 3; }
+  .pp-hero--p-split .pp-hero__shade { position: relative; grid-column: 1; grid-row: 2; padding: 24px 20px; background: none; }
+  .pp-hero--p-text { background: var(--card); }
+  .pp-hero--p-text .pp-hero__img { opacity: 0; }
+  .pp-hero--p-text .pp-hero__shade { background: none; }
+}
+/* overview card with another background than its glass */
+.pp-overview.ov-plain { -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+.pp-overview.ov-card { background: var(--card); }
+.pp-overview.ov-none { padding: 0; background: none; border-color: transparent; }
+.pp-overview.ov-accent { background: var(--accent); border-color: transparent; color: var(--accent-ink, #031417); }
+.pp-overview.ov-accent :is(.pp-eyebrow, .pp-body-copy, .pp-facts dt) { color: inherit; opacity: 0.78; }
+.pp-overview.ov-accent .pp-facts div { border-color: rgb(3 20 23 / 0.2); }
+.pp-overview.ov-accent .pp-facts dd { background: rgb(3 20 23 / 0.12); box-shadow: inset 0 0 0 1px rgb(3 20 23 / 0.16); }
+.pp-overview.ov-accent .pp-facts a { color: inherit; }
 .pp-next--text { height: auto; padding: 40px; display: flex; align-items: center; justify-content: space-between; background: var(--card); }
 
 /* block wrapper */
@@ -51,6 +73,7 @@ html.glass-live .pview .blk-bg-glass { background: transparent; -webkit-backdrop
 .blk-bg-accent .blk-eyebrow, .blk-bg-accent .blk-rich, .blk-bg-accent .blk-stat__l { color: rgb(3 20 23 / 0.75); }
 /* no background = no inset: what's in it lines up with the edges of the cards around it */
 .blk-bg-none { padding: 0; }
+/* also the two versions of anything that has settings of its own on phones (lib/render.ts) */
 @media (max-width: 639px) { .blk-only-desktop { display: none !important; } }
 @media (min-width: 640px) { .blk-only-phone { display: none !important; } }
 .blk-empty { display: grid; place-items: center; min-height: 160px; border: 1px dashed rgb(255 255 255 / 0.2); border-radius: 14px; color: var(--faint); font-family: var(--font-mono); font-size: 12px; }
@@ -270,12 +293,6 @@ html.glass-live .pview .blk-stats.st-glass .blk-stat { background: transparent; 
 .blk-video.is-true video { position: static; width: auto; max-width: 100%; height: auto; object-fit: contain; border-radius: var(--radius); background: #000; }
 
 /* ---------- responsive fixes (audited at 1440 / 834 / 390) ---------- */
-/* split hero: image on top, text below on phones */
-@media (max-width: 639px) {
-  .pp-hero--split { grid-template-columns: 1fr; height: auto !important; }
-  .pp-hero--split .pp-hero__img { grid-column: 1; grid-row: 1; height: auto; aspect-ratio: 4 / 3; }
-  .pp-hero--split .pp-hero__shade { grid-column: 1; grid-row: 2; padding: 24px 20px; }
-}
 /* image + text: media on top caps its height; phones always stack */
 .blk-split.p-top .blk-split__media { max-height: min(72vh, 680px); }
 .blk-split.p-top .blk-split__media img, .blk-split.p-top .blk-split__media video { height: 100%; max-height: min(72vh, 680px); }
@@ -577,3 +594,26 @@ html.hx-open, html.hx-open body { overflow: hidden; }
 @keyframes hx-tip { from { opacity: 0; transform: translateY(6px); } }
 @media (hover: none) { .hx__grip--l { left: calc(var(--wx) - 22px); } .hx__grip { width: 22px !important; } .hx__grip--r { left: calc(var(--wx) + var(--ww)); } }
 @media (prefers-reduced-motion: reduce) { .hx__tip-t { animation: none; } }
+
+/* ---------- picked for phones ----------
+   A phone stacks columns and lets everything run edge to edge by itself. A setting chosen in the CMS
+   with the Phone preview selected (ph-* on the block, see lib/phone.ts) is taken literally instead. */
+@media (max-width: 639px) {
+  .ph-columns .blk-text.c-2 .blk-rich { columns: 2; column-gap: 20px; }
+  .ph-columns .blk-list.c-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
+  .ph-columns .blk-list.c-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 12px; }
+  .ph-columns .blk-list:is(.c-2, .c-3) li { gap: 10px; }
+  .ph-columns .blk-stats { grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); }
+  /* widths in proportion to the screen: 720px or 1040px wouldn't show on one */
+  .ph-common-width.bw-narrow > *, .ph-width .blk-text.w-narrow { max-width: 74% !important; }
+  .ph-common-width.bw-wide > *, .ph-width .blk-text.w-wide, .ph-width .blk-image.w-inset { max-width: 88% !important; }
+  .ph-position .blk-split:is(.p-left, .p-right) { gap: 16px; }
+  .ph-position .blk-split.p-left.r-1-3, .ph-position .blk-split.p-right.r-2-3 { grid-template-columns: 1fr 2fr !important; }
+  .ph-position .blk-split:is(.p-left, .p-right).r-1-2 { grid-template-columns: 1fr 1fr !important; }
+  .ph-position .blk-split.p-left.r-2-3, .ph-position .blk-split.p-right.r-1-3 { grid-template-columns: 2fr 1fr !important; }
+  .ph-position .blk-split:is(.p-right, .p-bottom) .blk-split__media { order: 2 !important; }
+  .ph-size .blk-car.z-l .blk-car__slide { width: 86vw; }
+}
+/* a horizontal timeline on a phone: the steps keep a readable width and swipe sideways */
+.blk-tl.t-swipe .blk-tl__steps { grid-template-columns: repeat(var(--n, 4), minmax(150px, 1fr)); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.blk-tl.t-swipe .blk-tl__steps::-webkit-scrollbar { display: none; }

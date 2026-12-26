@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
-import { useStore, edit, switchBranch, signOut, setPref, gh, errText, toast, changes } from '../store';
+import { useStore, content, edit, switchBranch, signOut, setPref, gh, errText, toast, changes } from '../store';
 import type { Site } from '../../lib/types';
 import { I, Btn, Card, Field, Text, Area, MediaField, Toggle, Select, thumb } from '../ui';
 import { TopBar, Header } from '../app';
 
 export function SettingsPage() {
-  const s = useStore();
+  const s = useStore(content);
   const m = s.draft!.site.meta;
   const set = <K extends keyof Site['meta']>(k: K, v: Site['meta'][K]) => edit((d) => { d.site.meta[k] = v; }, `meta.${String(k)}`);
   const [repo, setRepo] = useState(s.session!.repo);

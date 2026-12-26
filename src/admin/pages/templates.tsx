@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { useStore, toast } from '../store';
+import { useStore, content, toast } from '../store';
 import type { Project } from '../../lib/types';
 import { I, Btn, Field, Text, Area, Select, Seg, Toggle, Modal, Pill } from '../ui';
 import { TopBar, Header, nav } from '../app';
@@ -17,7 +17,7 @@ function Skeleton({ t }: { t: TemplateDef }) {
 }
 
 export function TemplatesPage() {
-  const s = useStore();
+  const s = useStore(content);
   const d = s.draft!;
   const list = allTemplates();
   const [use, setUse] = useState<TemplateDef | null>(null);
@@ -61,7 +61,7 @@ export function TemplatesPage() {
 
 /** add a template's blocks to a project (after its blocks, or replacing them) */
 export function ApplyTemplateDialog({ t, slug, onClose }: { t?: TemplateDef; slug?: string; onClose: () => void }) {
-  const s = useStore();
+  const s = useStore(content);
   const d = s.draft!;
   const list = allTemplates();
   const [tid, setTid] = useState(t?.id ?? list[0].id);
@@ -97,7 +97,7 @@ export function ApplyTemplateDialog({ t, slug, onClose }: { t?: TemplateDef; slu
 
 /** save one project's page (its blocks and hero style) as a reusable template */
 export function SaveTemplateDialog({ project, onClose }: { project?: Project; onClose: () => void }) {
-  const s = useStore();
+  const s = useStore(content);
   const d = s.draft!;
   const [slug, setSlug] = useState(project?.slug ?? d.projects[0]?.slug ?? '');
   const p = d.projects.find((x) => x.slug === slug);

@@ -16,8 +16,17 @@ const near = (v: HTMLVideoElement) => {
   io.observe(v);
 };
 
+const phone = matchMedia('(max-width: 639px)');
+/** a block with its own look on phones is in the page twice (lib/render.ts): the version this screen
+    never shows doesn't load its video. Turning the screen past the breakpoint wakes the other one */
+const off = (el: Element) => !!el.closest(phone.matches ? '.blk-only-desktop' : '.blk-only-phone');
+let awake: HTMLElement | null = null;
+phone.addEventListener('change', () => { if (awake && !awake.hidden) wakeVideos(awake); });
+
 export function wakeVideos(article: HTMLElement) {
+  awake = article;
   article.querySelectorAll<HTMLVideoElement>('video').forEach((v) => {
+    if (off(v)) return;
     const { holdSrc, holdPoster } = v.dataset;
     if (holdPoster) { v.poster = holdPoster; delete v.dataset.holdPoster; }
     if (holdSrc) {

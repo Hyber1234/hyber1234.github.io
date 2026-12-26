@@ -54,17 +54,20 @@ function fitRows(g: HTMLElement) {
 }
 
 function fitHero(box: HTMLElement) {
-  const title = box.querySelector<HTMLElement>('.pp-title'), tags = box.querySelector<HTMLElement>('.pp-tags');
+  const title = box.querySelector<HTMLElement>('.pp-title'), list = box.querySelector<HTMLElement>('.pp-tags');
+  // tags can be switched off for this screen only (blk-only-*)
+  const shown = () => (list ? ([...list.children] as HTMLElement[]).filter((t) => t.offsetWidth) : []);
+  const tags = list && shown().length ? list : null;
   if (!title) return;
   const win = box.ownerDocument.defaultView!;
-  const clear = () => { title.style.removeProperty('--title-fs'); title.classList.remove('is-line'); box.classList.remove('is-stacked'); tags?.style.removeProperty('--tags-w'); tags?.style.removeProperty('--tag-k'); };
+  const clear = () => { title.style.removeProperty('--title-fs'); title.classList.remove('is-line'); box.classList.remove('is-stacked'); list?.style.removeProperty('--tags-w'); list?.style.removeProperty('--tag-k'); };
   clear();
   const cs = win.getComputedStyle(box), W = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
   if (!tags || W <= 0) return; // hidden view: fitted when it gets a size
   const stack = () => {
     clear();
     box.classList.add('is-stacked');
-    const need = () => { const ps = [...tags.children] as HTMLElement[], last = ps[ps.length - 1]; return last ? last.offsetLeft + last.offsetWidth - ps[0].offsetLeft : 0; };
+    const need = () => { const ps = shown(), last = ps[ps.length - 1]; return last ? last.offsetLeft + last.offsetWidth - ps[0].offsetLeft : 0; };
     // borders don't scale, so the first guess can be a hair short: a second pass settles it
     let k = 1;
     for (let i = 0; i < 3 && need() > W; i++) { k *= (W / need()) * 0.99; tags.style.setProperty('--tag-k', k.toFixed(3)); }
@@ -80,7 +83,7 @@ function fitHero(box: HTMLElement) {
   title.classList.add('is-line');
   const line = measure('max-content');
   title.classList.remove('is-line');
-  const pills = [...tags.children] as HTMLElement[];
+  const pills = shown();
   const row = tags.offsetWidth, widest = Math.max(0, ...pills.map((p) => p.offsetWidth));
   const size = (text: number, room: number) => Math.min(max, (max * room * 0.985) / text);
   let fs = size(line, W - gap - row), tagsW = 0;

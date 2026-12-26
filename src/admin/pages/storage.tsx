@@ -1,6 +1,6 @@
 /** How much space everything takes: the live site, the GitHub repository and this browser. */
 import { useEffect, useState } from 'preact/hooks';
-import { useStore, state, usageOf, loadStorage, isRef, type StoredFile } from '../store';
+import { useStore, content, state, usageOf, loadStorage, isRef, type StoredFile } from '../store';
 import { I, Btn, Card, Note, ago, isVid, isHtml, fileName } from '../ui';
 import { TopBar, Header } from '../app';
 
@@ -37,7 +37,7 @@ function Num({ used, max, left }: { used: number; max: number; left?: string }) 
 
 /** the small meter at the bottom of the sidebar */
 export function StorageMeter() {
-  const s = useStore();
+  const s = useStore((x) => [...content(x), x.storage]);
   if (!s.storage?.files.length) return null;
   const used = sum(siteFiles()) + builtExtra();
   return (
@@ -49,7 +49,7 @@ export function StorageMeter() {
 }
 
 export function StoragePage() {
-  const s = useStore();
+  const s = useStore((x) => [...content(x), x.storage]);
   const [busy, setBusy] = useState(false);
   const [browser, setBrowser] = useState<{ usage: number; quota: number } | null>(null);
   const [all, setAll] = useState(false);

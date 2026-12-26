@@ -234,7 +234,18 @@ function focusOn(z: HTMLElement) {
   const all = Array.from(scope.querySelectorAll<HTMLElement>('[data-zoomable], [data-focusable]')).filter((el) => el.offsetParent !== null || el === z);
   openLightbox(all.map(itemFrom), Math.max(0, all.indexOf(z)));
 }
+/** a block with its own look on phones is in the page twice; links to it (#name) go to the one on show */
+const phoneMq = window.matchMedia('(max-width: 639px)');
+function placeAnchors(root: ParentNode = document) {
+  root.querySelectorAll<HTMLElement>(phoneMq.matches ? '.blk-only-phone[data-anchor]' : '.blk-only-desktop[data-anchor]').forEach((el) => {
+    const twin = (phoneMq.matches ? el.previousElementSibling : el.nextElementSibling) as HTMLElement | null;
+    if (twin && twin.id === el.dataset.anchor) { twin.dataset.anchor = twin.id; twin.removeAttribute('id'); }
+    el.id = el.dataset.anchor!;
+    delete el.dataset.anchor;
+  });
+}
 export function initBlocks(root: ParentNode = document) {
+  placeAnchors(root);
   root.querySelectorAll<HTMLElement>(ZOOMABLE).forEach((im) => { im.dataset.zoomable = ''; });
   addFocusButtons(root);
   io ??= new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { onView(e.target); io!.unobserve(e.target); } }), { threshold: 0.25 });
@@ -247,6 +258,7 @@ export function initBlocks(root: ParentNode = document) {
   root.querySelectorAll<HTMLVideoElement>('video[data-speed]').forEach((v) => { v.playbackRate = parseFloat(v.dataset.speed!) || 1; });
   if (delegated) return;
   delegated = true;
+  phoneMq.addEventListener('change', () => placeAnchors());
   document.addEventListener('click', (e) => {
     const t = e.target as Element;
     const nav = t.closest<HTMLElement>('.blk-car__btn');
