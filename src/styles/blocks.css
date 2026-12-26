@@ -21,7 +21,7 @@
 .pp-hero__statement { margin: 0; max-width: 34ch; font-family: var(--font-display); font-size: clamp(18px, 1.8vw, 28px); line-height: 1.15; letter-spacing: -0.03em; color: rgb(255 255 255 / 0.85); }
 .pp-hero--split { display: grid; grid-template-columns: 1fr 1fr; background: var(--card); }
 .pp-hero--split .pp-hero__img { position: relative; inset: auto; grid-column: 2; grid-row: 1; height: 100%; }
-.pp-hero--split .pp-hero__shade { position: relative; grid-column: 1; grid-row: 1; background: none; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 24px; }
+.pp-hero--split .pp-hero__shade { position: relative; grid-column: 1; grid-row: 1; background: none; align-items: flex-end; }
 .pp-hero--text { background: var(--card); }
 .pp-hero--text .pp-hero__img { opacity: 0; }
 .pp-hero--text .pp-hero__shade { background: none; }

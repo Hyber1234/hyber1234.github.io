@@ -954,11 +954,11 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 .pp-hero__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pp-hero__shade {
   position: absolute; inset: auto 0 0 0;
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
   padding: 160px 40px 36px;
   background: linear-gradient(to bottom, rgb(10 10 10 / 0), rgb(10 10 10 / 0.88));
 }
-.pp-hero__text { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.pp-hero__text { display: flex; flex-direction: column; gap: 14px; min-width: 0; flex: 1 1 0; }
 .pp-back {
   position: absolute; top: 20px; left: 20px; z-index: 3;
   height: 48px; min-width: 48px; padding: 0 14px; border-radius: 999px;
@@ -995,7 +995,17 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 /* the title always fits the banner: --len = its longest word (render.ts), so a long name scales
    down to the banner's width instead of running off the edge (phones above all) */
 .pp-hero__shade { container-type: inline-size; }
-.pp-title { font-size: min(clamp(52px, 8.5vw, 140px), calc(100cqi / (var(--len, 8) * var(--em-w, 0.62)))); overflow-wrap: anywhere; }
+/* desktop and tablet: it also leaves room for the tags, which stay beside it (--title-fs is the size
+   that fits next to them, --tags-w their width in the rare case they need rows). Phones: the tags
+   go under it (.is-stacked) and scale down (--tag-k) so they always take a single row.
+   All worked out in scripts/fit-line.ts */
+.pp-title { font-size: var(--title-fs, min(clamp(52px, 8.5vw, 140px), calc(100cqi / (var(--len, 8) * var(--em-w, 0.62))))); overflow-wrap: anywhere; }
+.pp-title.is-line { white-space: nowrap; }
+.pp-hero__shade > .pp-tags { flex: 0 0 auto; width: var(--tags-w, max-content); max-width: 100%; justify-content: flex-end; }
+.pp-hero__shade.is-stacked { flex-direction: column; align-items: stretch; gap: 16px; }
+.pp-hero__shade.is-stacked > .pp-hero__text { flex: none; }
+.pp-hero__shade.is-stacked > .pp-tags { width: 100%; flex-wrap: nowrap; justify-content: flex-start; gap: calc(5px * var(--tag-k, 1)); }
+.pp-hero__shade.is-stacked > .pp-tags li { flex: none; white-space: nowrap; font-size: calc(12.5px * var(--tag-k, 1)); }
 .pp-tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 /* tags: the tinted-glass look (they sit on the hero image, so the CSS glass, not the WebGL one) */
 .pp-tags li {
@@ -1704,6 +1714,7 @@ a.labx-edit { text-decoration: none; }
 .pp-tags li, .pcard__year, .about__skills li { text-align: center; }
 @supports (text-box: trim-both cap alphabetic) {
   .pp-tags li { text-box: trim-both cap alphabetic; line-height: 1; padding: 12px 15px; }
+  .is-stacked .pp-tags li { padding: calc(9px * var(--tag-k, 1)) calc(10px * var(--tag-k, 1)); }
   .pcard__year { text-box: trim-both cap alphabetic; padding: 0.62em 0.95em; }
   .about__skills li { text-box: trim-both cap alphabetic; line-height: 1; padding: 10px 13px; }
 }
