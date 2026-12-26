@@ -130,12 +130,30 @@ export function AddMenu({ x, y, onPick, onClose }: { x: number; y: number; onPic
     setTimeout(() => document.addEventListener('mousedown', h));
     return () => document.removeEventListener('mousedown', h);
   }, []);
+  // measured before it's painted: opens where it was asked for, moved just enough to fit the window
+  // (taller than the window: it scrolls inside). While searching it stays put instead of following its height
+  const [pos, setPos] = useState({ x, y });
+  useLayoutEffect(() => {
+    const el = ref.current!, M = 12;
+    let at = { x, y };
+    const fit = () => {
+      at = { x: Math.max(M, Math.min(at.x, innerWidth - el.offsetWidth - M)), y: Math.max(M, Math.min(at.y, innerHeight - el.offsetHeight - M)) };
+      setPos(at);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    window.addEventListener('resize', fit);
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
+  }, [x, y]);
+  const byKey = useRef(false); // arrow keys bring the highlighted block into view; hovering never scrolls
+  useEffect(() => { if (byKey.current) ref.current?.querySelector('.amenu__item.is-on')?.scrollIntoView({ block: 'nearest' }); byKey.current = false; }, [hi]);
   const groups = CATALOG.map((g) => ({ ...g, items: g.items.filter((i) => `${i.label} ${i.desc} ${i.type}`.toLowerCase().includes(q.toLowerCase())) })).filter((g) => g.items.length);
   const flat = groups.flatMap((g) => g.items);
   return (
-    <div class="amenu" ref={ref} style={{ left: `${Math.max(12, x)}px`, top: `${Math.max(12, y)}px` }} role="dialog" aria-label="Add a block">
+    <div class="amenu" ref={ref} style={{ left: `${pos.x}px`, top: `${pos.y}px` }} role="dialog" aria-label="Add a block">
       <div class="input" style={{ borderColor: '#50ECFF' }}><I n="search" s={14} /><input autoFocus placeholder="Search blocks…" value={q} onInput={(e) => { setQ((e.target as HTMLInputElement).value); setHi(0); }}
-        onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => Math.min(flat.length - 1, h + 1)); } if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); } if (e.key === 'Enter' && flat[hi]) onPick(flat[hi].type); if (e.key === 'Escape') onClose(); e.stopPropagation(); }} /></div>
+        onKeyDown={(e) => { byKey.current = /^Arrow(Down|Up)$/.test(e.key); if (e.key === 'ArrowDown') { e.preventDefault(); setHi((h) => Math.min(flat.length - 1, h + 1)); } if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); } if (e.key === 'Enter' && flat[hi]) onPick(flat[hi].type); if (e.key === 'Escape') onClose(); e.stopPropagation(); }} /></div>
       {groups.map((g) => (
         <>
           <span class="amenu__group">{g.group}</span>

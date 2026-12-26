@@ -142,7 +142,7 @@ export function Builder({ p }: { p: Project }) {
   const remove = (id: string) => { const i = idx(id); editBlocks((bs) => { bs.splice(bs.findIndex((b) => b.id === id), 1); }); setSel(pRef.current.blocks[i + 1]?.id ?? pRef.current.blocks[i - 1]?.id ?? null); toast('Block deleted.', 'ok', { label: 'Undo', run: undo }); };
   const toggleHide = (id: string) => editBlocks((bs) => { const b = bs.find((x) => x.id === id); if (b) b.common.hidden = !b.common.hidden; });
   const insert = (type: BlockType, at: number) => { const b = newBlock(type); editBlocks((bs) => { bs.splice(at, 0, b); }); setSel(b.id); setMenu(null); };
-  const openMenuAt = (index: number, x: number, y: number) => setMenu({ index, x: Math.min(x, innerWidth - 500), y: Math.min(y, innerHeight - 420) });
+  const openMenuAt = (index: number, x: number, y: number) => setMenu({ index, x, y }); // AddMenu keeps itself on screen
 
   /* ================================================================ pan & zoom */
   const apply = () => {

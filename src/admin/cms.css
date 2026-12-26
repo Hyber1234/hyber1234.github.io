@@ -301,7 +301,10 @@ html.cms-html body { overflow: hidden; }
 .add-line:hover { border-color: var(--accent); }
 
 /* add-block menu */
-.amenu { position: fixed; z-index: 120; width: 486px; max-height: min(620px, calc(100vh - 40px)); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: #16161a; border: 1px solid #ffffff26; box-shadow: 0 20px 50px #000000b3; }
+.amenu { position: fixed; z-index: 120; width: min(486px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; scroll-padding: 66px 0 14px; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: #16161a; border: 1px solid #ffffff26; box-shadow: 0 20px 50px #000000b3; }
+/* the search stays in reach while the list scrolls */
+.amenu > * { flex: none; }
+.amenu > .input { position: sticky; top: 0; z-index: 1; background: #16161a; box-shadow: 0 -14px 0 #16161a, 0 8px 10px #16161a; }
 .amenu__group { font: 9px var(--mono); letter-spacing: 1px; color: var(--ghost); text-transform: uppercase; padding-top: 4px; }
 .amenu__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .amenu__item { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 9px; border: 0; background: none; text-align: left; cursor: pointer; }
