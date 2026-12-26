@@ -60,7 +60,7 @@ export class GitHub {
   }
 
   user() { return this.req<{ login: string; avatar_url: string; name: string | null }>('/user'); }
-  repoInfo() { return this.req<{ full_name: string; default_branch: string; private: boolean; permissions?: { push: boolean } }>(`/repos/${this.s.repo}`); }
+  repoInfo() { return this.req<{ full_name: string; default_branch: string; private: boolean; /** KB, history included */ size: number; permissions?: { push: boolean } }>(`/repos/${this.s.repo}`); }
   branches() { return this.req<{ name: string }[]>(`/repos/${this.s.repo}/branches?per_page=100`); }
 
   async getFile(path: string, ref = this.s.branch): Promise<RepoFile> {
@@ -74,6 +74,10 @@ export class GitHub {
       if (e instanceof GitHubError && e.status === 404) return [];
       throw e;
     }
+  }
+  /** every file in the branch with its size (one request) */
+  tree() {
+    return this.req<{ truncated: boolean; tree: { path: string; type: string; size?: number; sha: string }[] }>(`/repos/${this.s.repo}/git/trees/${encodeURIComponent(this.s.branch)}?recursive=1`);
   }
   /** proves the token can write: creates a tiny unreferenced blob (harmless, garbage-collected by GitHub) */
   canWrite() { return this.req(`/repos/${this.s.repo}/git/blobs`, { method: 'POST', body: JSON.stringify({ content: 'cms write check', encoding: 'utf-8' }) }).then(() => true); }

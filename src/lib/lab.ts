@@ -4,6 +4,10 @@
  * Frames draw first (they're the sections the rest sits in), then everything else in order.
  */
 import type { LabItem } from './types';
+import { inkFor } from './color';
+
+/** default sticky-note paper */
+export const NOTE_FILL = '#ffd966';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 let resolve: (u: string) => string = (u) => u;
@@ -67,6 +71,12 @@ export function renderLabItem(i: LabItem, o: { thumbs?: boolean } = {}): string 
       if (sz === 'fixed') st.push('display:flex', 'flex-direction:column', `justify-content:${({ top: 'flex-start', middle: 'center', bottom: 'flex-end' } as const)[i.valign || 'top']}`);
       inner = sz === 'fixed' ? `<span>${esc(i.text || '').replace(/\n/g, '<br>')}</span>` : esc(i.text || '').replace(/\n/g, '<br>');
       break;
+    case 'note': {
+      const s = i.size ?? 24, fill = i.fill || NOTE_FILL;
+      st.push(`background:${fill}`, `color:${inkFor(fill)}`, `font-size:${s}px`, `font-weight:${i.weight ?? 500}`, `text-align:${i.align || 'left'}`, `padding:${Math.round(s * 0.9)}px ${s}px`);
+      inner = esc(i.text || '').replace(/\n/g, '<br>');
+      break;
+    }
     case 'rect': case 'ellipse':
       st.push(`background:${i.fill || 'transparent'}`, `border-radius:${i.kind === 'ellipse' ? '50%' : `${i.radius ?? 0}px`}`);
       if (i.stroke && (i.strokeW ?? 1) > 0) st.push(`box-shadow:inset 0 0 0 ${i.strokeW ?? 1}px ${i.stroke}`);

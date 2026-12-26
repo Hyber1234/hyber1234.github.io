@@ -9,7 +9,7 @@ export function projectStatus(p: Project): { label: string; kind: 'ok' | 'warn' 
   const r = state.remote?.projects.find((x) => x.slug === p.slug);
   if (p.status === 'draft') return { label: r?.status === 'published' ? 'Unpublishing' : 'Draft', kind: 'dim' };
   if (!r) return { label: 'New', kind: 'accent' };
-  const { updated: _a, ...x } = p, { updated: _b, ...y } = r;
+  const { updated: _a, notes: _n, ...x } = p, { updated: _b, notes: _m, ...y } = r; // notes aren't on the site
   if (r.status !== 'published' || JSON.stringify(x) !== JSON.stringify(y)) return { label: 'Edited', kind: 'warn' };
   return { label: 'Published', kind: 'ok' };
 }

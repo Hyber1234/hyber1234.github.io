@@ -5,12 +5,18 @@
  */
 import { useEffect, useState } from 'preact/hooks';
 import { GitHub, GitHubError, b64encode, type Session } from './github';
-import type { Project, Site } from '../lib/types';
+import type { LabItem, Project, Site } from '../lib/types';
 import { setMediaResolver } from '../lib/render';
+import { setLabResolver } from '../lib/lab';
 
 export const SITE_PATH = 'src/content/site.json';
 export const PROJECTS_PATH = 'src/content/projects.json';
 export const MEDIA_DIR = 'public/media';
+/** planning notes: { slug: items }. Outside src/ and public/, so the site build never sees them */
+export const NOTES_PATH = 'cms/notes.json';
+/** pictures on the notes board: cms/refs/<name>, written `ref:<name>` in the notes */
+export const REFS_DIR = 'cms/refs';
+export const isRef = (u: string) => u.startsWith('ref:');
 export const DEFAULT_REPO = 'Hyber1234/hyber1234.github.io';
 export const LIVE_URL = 'https://hyber1234.github.io';
 
@@ -18,14 +24,17 @@ export interface Draft { site: Site; projects: Project[] }
 export interface Upload { url: string; path: string; name: string; type: string; size: number; base64: string; blob: string; width?: number; height?: number; created: number }
 export interface RepoMedia { name: string; path: string; size: number; url: string }
 export interface Toast { id: number; kind: 'ok' | 'err' | 'info'; text: string; action?: { label: string; run: () => void } }
-export interface PublishState { step: string; progress: number; phase: 'committing' | 'building' | 'live' | 'failed' | 'error'; sha?: string; url?: string; error?: string; startedAt: number }
+export interface PublishState { step: string; progress: number; phase: 'committing' | 'building' | 'live' | 'failed' | 'error'; /** only planning notes: nothing to rebuild */ notesOnly?: boolean; sha?: string; url?: string; error?: string; startedAt: number }
 export interface Change { id: string; icon: string; color: string; title: string; desc: string; revert: () => void }
+
+export interface StoredFile { path: string; size: number; sha: string }
+export interface Storage { files: StoredFile[]; /** repository with its whole history, bytes */ repo: number; /** the built site, bytes (0 = unknown) */ built: number; at: number; error?: string }
 
 interface State {
   session: Session | null;
   status: 'signedout' | 'loading' | 'ready' | 'error';
   error: string;
-  remote: (Draft & { siteSha: string; projectsSha: string; loadedAt: number }) | null;
+  remote: (Draft & { siteSha: string; projectsSha: string; notesSha: string; loadedAt: number }) | null;
   repoMedia: RepoMedia[];
   draft: Draft | null;
   uploads: Record<string, Upload>;
@@ -35,6 +44,7 @@ interface State {
   future: Draft[];
   toasts: Toast[];
   publish: PublishState | null;
+  storage: Storage | null;
   prefs: { optimise: boolean; warnLeave: boolean; uiFont: string };
 }
 
@@ -63,6 +73,7 @@ export const state: State = {
   future: [],
   toasts: [],
   publish: null,
+  storage: null,
   prefs: loadPrefs(),
 };
 
@@ -96,11 +107,13 @@ export function resolveMedia(u: string): string {
   if (!u) return '';
   const up = state.uploads[u];
   if (up) return up.blob;
+  if (isRef(u)) return state.session ? new GitHub(state.session).rawUrl(`${REFS_DIR}/${u.slice(4)}`) : '';
   if (u.startsWith('/media/') && state.session) return new GitHub(state.session).rawUrl(`public${u}`);
   if (u.startsWith('/') && !u.startsWith('//') && typeof location !== 'undefined' && !location.host.endsWith('github.io')) return LIVE_URL + u;
   return u;
 }
 setMediaResolver(resolveMedia);
+setLabResolver(resolveMedia);
 
 /* ---------- IndexedDB for pending uploads ---------- */
 const idb = (): Promise<IDBDatabase> => new Promise((res, rej) => {
@@ -156,6 +169,19 @@ export async function switchBranch(repo: string, branch: string) {
   await load();
 }
 
+/* ---------- planning notes: `project.notes` while editing, their own file in the repository ---------- */
+type NotesFile = Record<string, LabItem[]>;
+/** projects without their notes: exactly what the site gets */
+export const bare = (l: Project[]): Project[] => l.map(({ notes: _n, ...p }) => p);
+const notesOf = (l: Project[]): NotesFile => Object.fromEntries(l.filter((p) => p.notes?.length).map((p) => [p.slug, p.notes!]));
+const getNotes = (g: GitHub) => g.getFile(NOTES_PATH).catch((e) => { if (e instanceof GitHubError && e.status === 404) return { content: '{}', sha: '' }; throw e; });
+/** changing notes doesn't touch the project's "updated" date: nothing on the site changed */
+export const updateNotes = (slug: string, items: LabItem[], key = '') => edit((d) => {
+  const p = d.projects.find((x) => x.slug === slug);
+  if (!p) return;
+  if (items.length) p.notes = clone(items); else delete p.notes;
+}, key && `notes.${slug}.${key}`);
+
 export async function load() {
   if (!state.session) { state.status = 'signedout'; emit(); return; }
   state.status = 'loading';
@@ -163,11 +189,13 @@ export async function load() {
   emit();
   try {
     const g = gh();
-    const [sf, pf, media] = await Promise.all([g.getFile(SITE_PATH), g.getFile(PROJECTS_PATH), g.listDir(MEDIA_DIR)]);
+    const [sf, pf, media, nf] = await Promise.all([g.getFile(SITE_PATH), g.getFile(PROJECTS_PATH), g.listDir(MEDIA_DIR), getNotes(g)]);
     const site = JSON.parse(sf.content) as Site;
     const projects = JSON.parse(pf.content) as Project[];
+    const notes = JSON.parse(nf.content) as NotesFile;
+    for (const p of projects) if (notes[p.slug]?.length) p.notes = notes[p.slug];
     site.media ??= {};
-    state.remote = { site, projects, siteSha: sf.sha, projectsSha: pf.sha, loadedAt: Date.now() };
+    state.remote = { site, projects, siteSha: sf.sha, projectsSha: pf.sha, notesSha: nf.sha, loadedAt: Date.now() };
     state.repoMedia = media.filter((m) => m.type === 'file').map((m) => ({ name: m.name, path: m.path, size: m.size, url: `/media/${m.name}` }));
     // restore the autosaved draft (if it was based on this or an older version, keep it)
     let saved: SavedDraft | null = null;
@@ -175,7 +203,7 @@ export async function load() {
     // A draft saved on top of an older version of the content (published since — from the
     // CMS in another browser, or by a commit) would hide those changes. Load what's published
     // instead and set the old draft aside, restorable from the toast.
-    if (saved && (saved.base?.siteSha !== sf.sha || saved.base?.projectsSha !== pf.sha)) {
+    if (saved && (saved.base?.siteSha !== sf.sha || saved.base?.projectsSha !== pf.sha || (saved.base?.notesSha ?? '') !== nf.sha)) {
       if (same(saved.site, site) && same(saved.projects, projects) && !saved.deletions?.length) saved = null;
       else {
         const stale = saved;
@@ -194,6 +222,7 @@ export async function load() {
     state.past = []; state.future = [];
     state.status = 'ready';
     try { const u = await g.user(); state.session = { ...state.session!, login: u.login, avatar: u.avatar_url, name: u.name || u.login }; } catch { /* keep */ }
+    loadStorage();
     g.canWrite().catch((e) => toast(errText(e), 'err'));
   } catch (e) {
     state.status = 'error';
@@ -220,8 +249,8 @@ function persist() {
 }
 export function saveNow() { persist(); clearTimeout(saveTimer); if (state.session && state.draft) { state.savedAt = Date.now(); localStorage.setItem(draftKey(state.session), JSON.stringify(draftRecord())); emit(); } }
 /** what the autosave stores: the draft plus the published version it was made on top of */
-type SavedDraft = { site: Site; projects: Project[]; deletions: string[]; savedAt: number; base?: { siteSha: string; projectsSha: string } };
-const draftRecord = (): SavedDraft => ({ ...state.draft!, deletions: state.deletions, savedAt: state.savedAt, base: { siteSha: state.remote?.siteSha ?? '', projectsSha: state.remote?.projectsSha ?? '' } });
+type SavedDraft = { site: Site; projects: Project[]; deletions: string[]; savedAt: number; base?: { siteSha: string; projectsSha: string; notesSha?: string } };
+const draftRecord = (): SavedDraft => ({ ...state.draft!, deletions: state.deletions, savedAt: state.savedAt, base: { siteSha: state.remote?.siteSha ?? '', projectsSha: state.remote?.projectsSha ?? '', notesSha: state.remote?.notesSha ?? '' } });
 /** bring back a draft that was set aside because the published content had moved on */
 export function restoreDraft(d: SavedDraft) {
   if (!state.session) return;
@@ -314,6 +343,17 @@ export async function uploadFile(file: File, opts: { kind?: 'image' | 'video' | 
   emit();
   return url;
 }
+/** stage a picture for the notes board (kept in cms/refs, never on the site) */
+export async function stageRef(name: string, blob: Blob, type: string): Promise<string> {
+  if (blob.size > MAX_MB * 1024 * 1024) throw new Error(`“${name}” is too big (${(blob.size / 1048576).toFixed(1)} MB, the limit is ${MAX_MB} MB).`);
+  const url = `ref:${name}`;
+  const up: Upload = { url, path: `${REFS_DIR}/${name}`, name, type, size: blob.size, base64: await readB64(blob), blob: URL.createObjectURL(blob), created: Date.now() };
+  state.uploads = { ...state.uploads, [url]: up };
+  await idbPut(up).catch(() => toast('Picture kept in memory only (browser storage unavailable) — publish before closing the tab.', 'info'));
+  emit();
+  return url;
+}
+const refUsed = (url: string, ...drafts: (Draft | null)[]) => drafts.some((d) => d?.projects.some((p) => p.notes?.some((i) => i.src === url || i.poster === url)));
 export function discardUpload(url: string) {
   const u = state.uploads[url];
   if (u) URL.revokeObjectURL(u.blob);
@@ -338,10 +378,13 @@ export function usageOf(url: string, d: Draft | null = state.draft): Usage[] {
   if (s.meta.favicon === url) out.push({ label: 'Settings · favicon', href: '#/settings' });
   for (const p of d.projects) {
     if (p.cover === url) out.push({ label: `${p.title} · cover`, href: `#/projects/${p.slug}/basics` });
+    if (p.logo === url) out.push({ label: `${p.title} · logo`, href: `#/projects/${p.slug}/basics` });
+    if (p.hoverVideo === url) out.push({ label: `${p.title} · hover video`, href: `#/projects/${p.slug}/basics` });
     if (p.seo.shareImage === url) out.push({ label: `${p.title} · share image`, href: `#/projects/${p.slug}/seo` });
     const n = p.blocks.filter((b) => JSON.stringify(b).includes(`"${url}"`)).length;
     if (n) out.push({ label: `${p.title} · ${n} block${n > 1 ? 's' : ''}`, href: `#/projects/${p.slug}/content` });
   }
+  for (const t of s.templates ?? []) if (JSON.stringify(t).includes(`"${url}"`)) out.push({ label: `Template · ${t.name}`, href: '#/templates' });
   return out;
 }
 export function replaceEverywhere(from: string, to: string) {
@@ -389,7 +432,8 @@ export function changes(): Change[] {
       if (!same(p.blocks, rp.blocks)) parts.push('page content');
       if (!same(p.display, rp.display)) parts.push('display');
       if (!same(p.seo, rp.seo)) parts.push('SEO');
-      if (['title', 'slug', 'year', 'cover', 'coverFocus', 'tags', 'statement', 'body', 'role', 'services', 'live', 'homeCover'].some((k) => !same((p as never)[k], (rp as never)[k]))) parts.push('basics');
+      if (!same(p.notes, rp.notes)) parts.push('planning notes (only in the CMS)');
+      if (['title', 'slug', 'year', 'cover', 'coverFocus', 'tags', 'statement', 'body', 'role', 'services', 'live', 'homeCover', 'logo', 'logoPosition', 'logoSize', 'hoverVideo'].some((k) => !same((p as never)[k], (rp as never)[k]))) parts.push('basics');
       out.push({ id: `p:${p.slug}`, icon: 'pencil', color: '#FFB547', title: p.title, desc: `Edited ${parts.join(', ')}`, revert: () => edit((x) => { const i = x.projects.findIndex((q) => q.slug === p.slug); if (i >= 0) x.projects[i] = clone(rp); }) });
     }
   }
@@ -398,7 +442,8 @@ export function changes(): Change[] {
   }
   const order = (l: Project[]) => l.filter((p) => r.projects.some((q) => q.slug === p.slug) && d.projects.some((q) => q.slug === p.slug)).map((p) => p.slug).join();
   if (order(d.projects) !== order(r.projects)) out.push({ id: 'order', icon: 'arrow-up-down', color: '#50ECFF', title: 'Project order', desc: 'Projects were reordered', revert: () => edit((x) => { x.projects.sort((a, b) => { const ia = r.projects.findIndex((q) => q.slug === a.slug), ib = r.projects.findIndex((q) => q.slug === b.slug); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib); }); }) });
-  for (const u of Object.values(state.uploads)) out.push({ id: `u:${u.url}`, icon: 'upload', color: '#50ECFF', title: u.name, desc: `New file · ${(u.size / 1024).toFixed(0)} KB${usageOf(u.url).length ? '' : ' · not used yet'}`, revert: () => { if (usageOf(u.url).length) { toast('That file is still used — remove it from the page first.', 'err'); return; } discardUpload(u.url); } });
+  // pictures on the notes board come with their project's notes
+  for (const u of Object.values(state.uploads)) if (!isRef(u.url)) out.push({ id: `u:${u.url}`, icon: 'upload', color: '#50ECFF', title: u.name, desc: `New file · ${(u.size / 1024).toFixed(0)} KB${usageOf(u.url).length ? '' : ' · not used yet'}`, revert: () => { if (usageOf(u.url).length) { toast('That file is still used — remove it from the page first.', 'err'); return; } discardUpload(u.url); } });
   for (const path of state.deletions) out.push({ id: `del:${path}`, icon: 'trash-2', color: '#FF5A63', title: path.split('/').pop()!, desc: 'File deleted from the media library', revert: () => { state.deletions = state.deletions.filter((x) => x !== path); persist(); emit(); } });
   return out;
 }
@@ -415,8 +460,8 @@ export async function publish(note: string) {
   emit();
   try {
     const g = gh();
-    const [sf, pf] = await Promise.all([g.getFile(SITE_PATH), g.getFile(PROJECTS_PATH)]);
-    if (sf.sha !== state.remote.siteSha || pf.sha !== state.remote.projectsSha) {
+    const [sf, pf, nf] = await Promise.all([g.getFile(SITE_PATH), g.getFile(PROJECTS_PATH), getNotes(g)]);
+    if (sf.sha !== state.remote.siteSha || pf.sha !== state.remote.projectsSha || nf.sha !== state.remote.notesSha) {
       if (!confirm('The content on GitHub changed since the CMS loaded it (another tab or a commit). Publishing will overwrite those changes. Continue?')) {
         state.publish = null; emit(); return;
       }
@@ -424,21 +469,36 @@ export async function publish(note: string) {
     const files: { path: string; text?: string; base64?: string; delete?: boolean }[] = [];
     const draft = clone(state.draft);
     if (!same(draft.site, state.remote.site)) files.push({ path: SITE_PATH, text: fmt(draft.site) });
-    if (!same(draft.projects, state.remote.projects)) files.push({ path: PROJECTS_PATH, text: fmt(draft.projects) });
-    const ups = Object.values(state.uploads);
+    if (!same(bare(draft.projects), bare(state.remote.projects))) files.push({ path: PROJECTS_PATH, text: fmt(bare(draft.projects)) });
+    if (!same(notesOf(draft.projects), notesOf(state.remote.projects))) files.push({ path: NOTES_PATH, text: fmt(notesOf(draft.projects)) });
+    // pictures removed from the notes before publishing aren't uploaded; ones already in the
+    // repository go once nothing (undo steps included) refers to them any more
+    const ups = Object.values(state.uploads).filter((u) => !isRef(u.url) || refUsed(u.url, draft));
+    const stored = await g.listDir(REFS_DIR).catch(() => []);
+    const old = stored.filter((f) => f.type === 'file' && !refUsed(`ref:${f.name}`, draft, ...state.past, ...state.future));
+    for (const f of old) files.push({ path: f.path, delete: true });
     for (const u of ups) files.unshift({ path: u.path, base64: u.base64 });
     for (const p of state.deletions) files.push({ path: p, delete: true });
     const msg = (note.trim() || `CMS: ${list.slice(0, 3).map((c) => c.title).join(', ')}${list.length > 3 ? ` +${list.length - 3} more` : ''}`) + '\n\nPublished from the portfolio CMS.';
-    const c = await g.commit(files, msg, (step, done, total) => { state.publish = { ...state.publish!, step, progress: total ? done / total : 0 }; emit(); });
+    const notesOnly = files.every((f) => f.path.startsWith('cms/'));
+    // notes never reach the site, so there is nothing to rebuild
+    const c = await g.commit(files, notesOnly ? `${msg}\n\n[skip ci]` : msg, (step, done, total) => { state.publish = { ...state.publish!, step, progress: total ? done / total : 0 }; emit(); });
     // what's published is now the draft
-    state.remote = { ...draft, siteSha: '', projectsSha: '', loadedAt: Date.now() };
-    const [nsf, npf] = await Promise.all([g.getFile(SITE_PATH), g.getFile(PROJECTS_PATH)]);
-    state.remote.siteSha = nsf.sha; state.remote.projectsSha = npf.sha;
-    state.repoMedia = [...state.repoMedia.filter((m) => !state.deletions.includes(m.path)), ...ups.map((u) => ({ name: u.name, path: u.path, size: u.size, url: u.url }))];
+    state.remote = { ...draft, siteSha: '', projectsSha: '', notesSha: '', loadedAt: Date.now() };
+    const [nsf, npf, nnf] = await Promise.all([g.getFile(SITE_PATH), g.getFile(PROJECTS_PATH), getNotes(g)]);
+    state.remote.siteSha = nsf.sha; state.remote.projectsSha = npf.sha; state.remote.notesSha = nnf.sha;
+    state.repoMedia = [...state.repoMedia.filter((m) => !state.deletions.includes(m.path)), ...ups.filter((u) => !isRef(u.url)).map((u) => ({ name: u.name, path: u.path, size: u.size, url: u.url }))];
     state.deletions = [];
     await idbClear().catch(() => {});
     state.uploads = {};
     saveNow();
+    loadStorage();
+    if (notesOnly) {
+      state.publish = { ...state.publish!, phase: 'live', notesOnly: true, step: 'Notes saved to GitHub', progress: 1, sha: c.sha, url: c.html_url };
+      emit();
+      toast('Notes saved. The live site is unchanged.');
+      return;
+    }
     state.publish = { ...state.publish!, phase: 'building', step: 'Committed — GitHub is building the site…', progress: 1, sha: c.sha, url: c.html_url };
     emit();
     toast('Published. The site updates in about a minute.');
@@ -468,6 +528,21 @@ async function watchBuild(sha: string) {
     state.publish = { ...state.publish!, step: run.status === 'queued' ? 'Build queued…' : 'Building the site…' };
     emit();
   }
+}
+
+/* ---------- storage ---------- */
+/** sizes of everything in the repository and of the site as it was last built */
+export async function loadStorage() {
+  if (!state.session) return;
+  const g = gh();
+  try {
+    const [t, info, built] = await Promise.all([
+      g.tree(), g.repoInfo(),
+      fetch('/build-size.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j: { bytes?: number } | null) => j?.bytes ?? 0).catch(() => 0),
+    ]);
+    state.storage = { files: t.tree.filter((f) => f.type === 'blob').map((f) => ({ path: f.path, size: f.size ?? 0, sha: f.sha })), repo: (info.size ?? 0) * 1024, built, at: Date.now() };
+  } catch (e) { state.storage = { ...(state.storage ?? { files: [], repo: 0, built: 0, at: 0 }), error: errText(e) }; }
+  emit();
 }
 
 /* ---------- validation ---------- */
@@ -502,6 +577,6 @@ export function setPref<K extends keyof State['prefs']>(k: K, v: State['prefs'][
 export function previewPayload() {
   const media: Record<string, string> = {};
   for (const u of Object.values(state.uploads)) media[u.url] = u.blob;
-  if (state.draft) localStorage.setItem('cms-preview', JSON.stringify({ ...state.draft, media }));
+  if (state.draft) localStorage.setItem('cms-preview', JSON.stringify({ ...state.draft, projects: bare(state.draft.projects), media }));
 }
 export { b64encode };

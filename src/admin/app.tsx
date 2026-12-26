@@ -15,6 +15,7 @@ import { AppearancePage } from './pages/appearance';
 import { HistoryPage } from './pages/history';
 import { SettingsPage } from './pages/settings';
 import { TemplatesPage } from './pages/templates';
+import { StoragePage, StorageMeter } from './pages/storage';
 
 /* ---------- routing ---------- */
 export const nav = (path: string) => { if (location.hash !== `#${path}`) location.hash = path; };
@@ -41,11 +42,11 @@ function PublishDialog({ onClose }: { onClose: () => void }) {
     const done = p.phase === 'live';
     return (
       <Modal onClose={busy ? () => {} : onClose}>
-        <h2>{done ? 'Your changes are live' : p.phase === 'failed' ? 'Build failed' : busy ? 'Publishing…' : 'Building the site…'}</h2>
+        <h2>{p.notesOnly ? 'Notes saved' : done ? 'Your changes are live' : p.phase === 'failed' ? 'Build failed' : busy ? 'Publishing…' : 'Building the site…'}</h2>
         <div class="steps">
           <div class="step-line">{done ? <I n="circle-check" s={18} cls="ok-ic" /> : p.phase === 'failed' ? <I n="circle-x" s={18} /> : <span class="spin" />}<span class="grow ellipsis">{p.step}</span></div>
           <div class="progress"><i style={{ width: `${p.phase === 'committing' ? Math.round(p.progress * 70) : p.phase === 'building' ? 85 : 100}%` }} /></div>
-          <p>{p.phase === 'building' ? 'GitHub Pages is rebuilding the site — usually 40–60 seconds. You can close this and keep working.' : done ? 'Visitors now see the new version (refresh if a tab was already open).' : p.phase === 'failed' ? 'The commit was saved but the site build failed. Open the build log to see why.' : 'Uploading files and saving one commit to GitHub.'}</p>
+          <p>{p.phase === 'building' ? 'GitHub Pages is rebuilding the site — usually 40–60 seconds. You can close this and keep working.' : p.notesOnly ? 'They stay in the CMS. Nothing on the live site changed.' : done ? 'Visitors now see the new version (refresh if a tab was already open).' : p.phase === 'failed' ? 'The commit was saved but the site build failed. Open the build log to see why.' : 'Uploading files and saving one commit to GitHub.'}</p>
         </div>
         <div class="dialog__actions">
           {p.url && <a class="btn btn--ghost grow" href={p.url} target="_blank" rel="noopener"><I n="brand-github" s={15} />{p.phase === 'failed' || p.phase === 'live' ? 'Build log' : 'View commit'}</a>}
@@ -151,6 +152,7 @@ function Sidebar({ route }: { route: string[] }) {
         <span class="cms-group__label">Site</span>
         {item('palette', 'Appearance', 'appearance')}
         {item('history', 'Publish history', 'history', undefined, n || undefined)}
+        {item('hard-drive', 'Storage', 'storage')}
         {item('settings', 'Settings', 'settings')}
       </nav>
       <nav class="cms-group">
@@ -159,6 +161,7 @@ function Sidebar({ route }: { route: string[] }) {
         <a class="cms-nav" href={siteUrl('/')} target="_blank" rel="noopener"><I n="external-link" s={16} /><span>Live site in new tab</span></a>
       </nav>
       <div class="cms-side__spacer" />
+      <StorageMeter />
       <div ref={ref} style={{ position: 'relative' }}>
         {menu && (
           <div class="cms-menu" style={{ bottom: '56px', left: 0, right: 0 }}>
@@ -205,10 +208,10 @@ export function App() {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      const editable = t.closest('input, textarea, select, [contenteditable="true"]');
+      const editable = t.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveNow(); toast('Draft saved in this browser.', 'info'); }
-      if (editable) return;
+      if (editable || e.defaultPrevented) return;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
     };
@@ -237,6 +240,7 @@ export function App() {
   else if (a === 'socials') page = <SocialsPage />;
   else if (a === 'appearance') page = <AppearancePage />;
   else if (a === 'history') page = <HistoryPage />;
+  else if (a === 'storage') page = <StoragePage />;
   else if (a === 'settings') page = <SettingsPage />;
   else page = <ProjectsPage />;
 

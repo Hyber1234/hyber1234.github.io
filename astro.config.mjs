@@ -3,6 +3,7 @@ import { defineConfig } from 'astro/config';
 
 import preact from '@astrojs/preact';
 import { faststartDir } from './scripts/faststart.mjs';
+import { buildSize } from './scripts/build-size.mjs';
 
 // https://astro.build/config
 export default defineConfig({
@@ -20,5 +21,9 @@ export default defineConfig({
   integrations: [preact(), {
     name: 'mp4-faststart',
     hooks: { 'astro:build:done': ({ dir, logger }) => { logger.info(`${faststartDir(dir)} videos re-indexed to start at once`); } },
+  }, {
+    // read by the CMS storage page
+    name: 'build-size',
+    hooks: { 'astro:build:done': ({ dir, logger }) => { logger.info(`site size ${(buildSize(dir) / 1048576).toFixed(0)} MB`); } },
   }],
 });

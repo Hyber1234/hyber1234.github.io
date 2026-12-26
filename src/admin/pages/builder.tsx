@@ -7,7 +7,10 @@
  * deselects.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { useStore, state, updateProject, undo, redo, toast } from '../store';
+import { useStore, state, updateProject, updateNotes, stageRef, resolveMedia, undo, redo, toast } from '../store';
+import { createBoard, ic, type Board } from '../../scripts/board-editor';
+import { labBounds } from '../../lib/lab';
+import icEye from 'lucide-static/icons/eye.svg?raw';
 import type { Block, BlockType, Project, Site } from '../../lib/types';
 import { renderArticle, renderBlock, esc, projectBg, hasPoster, htmlSizes } from '../../lib/render';
 import { initHtmlEmbeds } from '../../scripts/html-embed';
@@ -28,6 +31,8 @@ export const DEVS: { id: Dev; w: number; label: string; icon: string; vis: strin
 ];
 const GAP = 160;
 const PAD = 60;
+/** room above the previews for the notes toolbar */
+const PAD_TOP = 96;
 const LABEL_H = 56;
 const ZMIN = 0.08, ZMAX = 2;
 /** screen pixels the pointer must travel before a press on a block turns into a drag */
@@ -46,6 +51,9 @@ const INLINE: Partial<Record<BlockType, [string, string, boolean?][]>> = {
   gif: [['figcaption', 'caption']],
 };
 const CLIP_KEY = 'cms-clipboard';
+/** copied blocks and notes travel through the system clipboard as text with these in front */
+const BLOCK_CLIP = 'cms-block:', NOTES_CLIP = 'cms-notes:';
+const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 const SVG = (d: string) => `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const OV_ICONS: Record<string, string> = {
   up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>', down: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
@@ -110,7 +118,10 @@ export function Builder({ p }: { p: Project }) {
   const worldRef = useRef<HTMLDivElement>(null);
   const docs = useRef<Partial<Record<Dev, Document>>>({});
   const frames = useRef<Partial<Record<Dev, HTMLIFrameElement>>>({});
-  const view = useRef({ x: PAD, y: PAD, z: 0.3 });
+  const view = useRef({ x: PAD, y: PAD_TOP, z: 0.3 });
+  const notesRef = useRef<HTMLDivElement>(null);
+  const notePropsRef = useRef<HTMLDivElement>(null);
+  const board = useRef<Board | null>(null);
   const fitted = useRef(false);
   const editingDev = useRef<Dev | null>(null);
   const dragging = useRef(false);
@@ -140,7 +151,9 @@ export function Builder({ p }: { p: Project }) {
     w.style.setProperty('--inv', String(inv));
     // overlays inside the previews stay a usable size at any zoom
     for (const d of Object.values(docs.current)) d?.documentElement.style.setProperty('--ovs', String(Math.min(3, Math.max(1, 1 / v.z))));
+    canvasRef.current?.style.setProperty('--z', String(v.z));
     setZoomPct(Math.round(v.z * 100));
+    canvasRef.current?.dispatchEvent(new Event('labview')); // the notes' selection box follows
   };
   const worldSize = () => ({ w: DEVS.reduce((a, d) => a + d.w, 0) + GAP * (DEVS.length - 1), h: Math.max(...DEVS.map((d) => heights[d.id])) + LABEL_H });
   const zoomAt = (cx: number, cy: number, factor: number) => {
@@ -155,12 +168,15 @@ export function Builder({ p }: { p: Project }) {
     apply();
   };
   const pan = (dx: number, dy: number) => { view.current.x += dx; view.current.y += dy; apply(); };
-  const fit = () => {
+  /** all previews side by side; `all` also makes room for the notes around them */
+  const fit = (all = false) => {
     const c = canvasRef.current;
     if (!c) return;
-    const { w } = worldSize();
+    let { w } = worldSize(), x = 0, y = 0;
+    const notes = all ? board.current?.items ?? [] : [];
+    if (notes.length) { const b = labBounds(notes), r = Math.max(w, b.x + b.w); x = Math.min(0, b.x); y = Math.min(0, b.y); w = r - x; }
     const z = Math.min(1, Math.max(ZMIN, (c.clientWidth - PAD * 2) / w));
-    view.current = { x: (c.clientWidth - w * z) / 2, y: PAD, z };
+    Object.assign(view.current, { x: (c.clientWidth - w * z) / 2 - x * z, y: PAD_TOP - y * z, z });
     apply();
   };
   const focusDev = (d: Dev) => {
@@ -170,7 +186,7 @@ export function Builder({ p }: { p: Project }) {
     for (const dv of DEVS) { if (dv.id === d) break; x += dv.w + GAP; }
     const w = DEVS.find((dv) => dv.id === d)!.w;
     const z = Math.min(1, Math.max(ZMIN, (c.clientWidth - PAD * 2) / w));
-    view.current = { x: (c.clientWidth - w * z) / 2 - x * z, y: PAD - 0, z };
+    Object.assign(view.current, { x: (c.clientWidth - w * z) / 2 - x * z, y: PAD_TOP, z });
     setActive(d);
     apply();
   };
@@ -244,7 +260,7 @@ export function Builder({ p }: { p: Project }) {
   };
   useEffect(() => {
     const c = canvasRef.current!;
-    const wheel = (e: WheelEvent) => { e.preventDefault(); onWheelAt(e, e.clientX, e.clientY); };
+    const wheel = (e: WheelEvent) => { if ((e.target as Element).closest('.labx-props, .labx-menu')) return; e.preventDefault(); onWheelAt(e, e.clientX, e.clientY); };
     c.addEventListener('wheel', wheel, { passive: false });
     return () => c.removeEventListener('wheel', wheel);
   }, [heights]);
@@ -283,7 +299,7 @@ export function Builder({ p }: { p: Project }) {
   };
   const onCanvasDown = (e: PointerEvent) => {
     const t = e.target as Element;
-    if (t.closest('.bzoom')) return;
+    if (t.closest('.bzoom, .labx-bar, .labx-props, .labx-menu')) return;
     // empty canvas, the gaps between previews and the preview labels pan; middle button pans anywhere
     if (e.button === 1 || (e.button === 0 && (spaceDown || t === canvasRef.current || t === worldRef.current || t.closest('.bdev__label') || t.classList.contains('bdev') || t.classList.contains('bshield')))) {
       setMenu(null);
@@ -294,12 +310,12 @@ export function Builder({ p }: { p: Project }) {
   useEffect(() => {
     const kd = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      if (t.closest?.(FIELD)) return;
       if (e.code === 'Space' && !e.repeat) { e.preventDefault(); setSpaceDown(true); }
-      if ((e.metaKey || e.ctrlKey) && e.key === '0') { e.preventDefault(); fit(); }
+      if ((e.metaKey || e.ctrlKey) && e.key === '0') { e.preventDefault(); fit(true); }
       if ((e.metaKey || e.ctrlKey) && (e.key === '=' || e.key === '+')) { e.preventDefault(); const c = canvasRef.current!.getBoundingClientRect(); zoomAt(c.left + c.width / 2, c.top + c.height / 2, 1.25); }
       if ((e.metaKey || e.ctrlKey) && e.key === '-') { e.preventDefault(); const c = canvasRef.current!.getBoundingClientRect(); zoomAt(c.left + c.width / 2, c.top + c.height / 2, 0.8); }
-      if (e.shiftKey && e.key === '!') { e.preventDefault(); fit(); }
+      if (e.shiftKey && e.key === '!') { e.preventDefault(); fit(true); }
     };
     const ku = (e: KeyboardEvent) => { if (e.code === 'Space') setSpaceDown(false); };
     const blur = () => setSpaceDown(false);
@@ -384,12 +400,24 @@ export function Builder({ p }: { p: Project }) {
     doc.addEventListener('pointerdown', (e) => {
       if (e.button === 1) { startPan(e, doc.documentElement, undefined, framePt(d)); return; }
       if (activeRef.current !== d) setActive(d);
+      board.current?.clear();
       if (e.button !== 0 || e.altKey) return;
       if (e.pointerType === 'touch') touchPress(d, doc, e);
       else armDrag(d, doc, e);
     }, true);
     // images and links inside blocks must not start the browser's own drag
     doc.addEventListener('dragstart', (e) => e.preventDefault());
+    // files dropped on a preview land on the notes board, right there
+    doc.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+    doc.addEventListener('drop', (e) => {
+      if (!e.dataTransfer?.files.length) return;
+      e.preventDefault();
+      canvasRef.current?.classList.remove('is-drop');
+      const q = toScreen(d, e.clientX, e.clientY);
+      board.current?.addFiles(Array.from(e.dataTransfer.files), toWorld(q.x, q.y));
+    });
+    doc.addEventListener('copy', (e) => copyBlockRef.current(e));
+    doc.addEventListener('paste', (e) => board.current?.onPaste(e));
     doc.addEventListener('click', (e) => {
       const t = e.target as Element;
       if (performance.now() - suppressClick.current < 350) { e.stopPropagation(); return; }
@@ -401,7 +429,7 @@ export function Builder({ p }: { p: Project }) {
       else setSel(null);
       setMenu(null);
     });
-    doc.addEventListener('keydown', (e) => onKeyRef.current(e));
+    doc.addEventListener('keydown', (e) => { board.current?.onKey(e); if (!e.defaultPrevented) onKeyRef.current(e); });
     doc.addEventListener('wheel', (e) => {
       const t = e.target as Element;
       // a horizontally scrolling carousel keeps its own sideways swipes
@@ -756,21 +784,111 @@ export function Builder({ p }: { p: Project }) {
   /* ================================================================ keyboard */
   const onKey = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement;
-    if (t.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    if (t.closest?.(FIELD)) return;
     const mod = e.metaKey || e.ctrlKey;
     const id = selRef.current;
     const isBlock = !!id && pRef.current.blocks.some((b) => b.id === id);
     if (e.key === '/' && !mod) { e.preventDefault(); const i = isBlock ? idx(id!) + 1 : pRef.current.blocks.length; openMenuAt(i, innerWidth / 2 - 243, 140); return; }
     if (e.key === 'Escape') { setSel(null); setMenu(null); return; }
-    if (mod && e.key.toLowerCase() === 'v') { try { const b = JSON.parse(localStorage.getItem(CLIP_KEY) || 'null'); if (b?.type) { b.id = newId(); const at = isBlock ? idx(id!) + 1 : pRef.current.blocks.length; editBlocks((bs) => { bs.splice(at, 0, b); }); setSel(b.id); toast('Block pasted.'); e.preventDefault(); } } catch { /* empty */ } return; }
-    if (mod && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if (mod && (e.key === 'z' || e.key === 'Z')) { if (e.defaultPrevented) return; e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
     if (!isBlock) return;
     if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); dup(id!); }
     else if (mod && e.key === 'ArrowUp') { e.preventDefault(); move(id!, -1); }
     else if (mod && e.key === 'ArrowDown') { e.preventDefault(); move(id!, 1); }
-    else if (mod && e.key.toLowerCase() === 'c') { const b = pRef.current.blocks.find((x) => x.id === id); localStorage.setItem(CLIP_KEY, JSON.stringify(b)); toast('Block copied — paste it with ⌘V, also in another project.', 'info'); }
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(id!); }
   };
+  /* ================================================================ clipboard */
+  /** Ctrl+C on a selected block (paste it here, in another project or in another tab) */
+  const copyBlock = (e: ClipboardEvent) => {
+    if ((e.target as Element).closest?.(FIELD) || e.defaultPrevented) return;
+    const b = pRef.current.blocks.find((x) => x.id === selRef.current);
+    if (!b) return;
+    const doc = (e.target as Node).ownerDocument ?? document;
+    if (!(doc.getSelection()?.isCollapsed ?? true)) return; // copying some text
+    e.preventDefault();
+    localStorage.setItem(CLIP_KEY, JSON.stringify(b));
+    e.clipboardData?.setData('text/plain', BLOCK_CLIP + JSON.stringify(b));
+    toast('Block copied — paste it with ⌘V, also in another project.', 'info');
+  };
+  const copyBlockRef = useRef(copyBlock); copyBlockRef.current = copyBlock;
+  useEffect(() => { const k = (e: ClipboardEvent) => copyBlockRef.current(e); window.addEventListener('copy', k); return () => window.removeEventListener('copy', k); }, []);
+  const pasteBlock = (text: string) => {
+    if (text && !text.startsWith(BLOCK_CLIP)) return false;
+    try {
+      const b = JSON.parse(text ? text.slice(BLOCK_CLIP.length) : localStorage.getItem(CLIP_KEY) || 'null');
+      if (!b?.type || !b.common) return false;
+      b.id = newId();
+      const i = idx(selRef.current ?? '');
+      editBlocks((bs) => { bs.splice(i >= 0 ? i + 1 : bs.length, 0, b); });
+      setSel(b.id); toast('Block pasted.');
+      return true;
+    } catch { return false; }
+  };
+
+  /* ================================================================ planning notes
+     Sticky notes, shapes, text and reference pictures on the free canvas around (or over) the
+     previews. The same board editor as the Lab on the site; kept in project.notes. */
+  const toWorld = (cx: number, cy: number) => { const c = canvasRef.current!.getBoundingClientRect(), v = view.current; return { x: (cx - c.left - v.x) / v.z, y: (cy - c.top - v.y) / v.z }; };
+  /** the free spot beside the previews nearest to what's on screen, scrolled into view */
+  const place = (w: number, h: number) => {
+    const c = canvasRef.current!, v = view.current, W = worldSize().w;
+    const mid = { x: (c.clientWidth / 2 - v.x) / v.z, y: (c.clientHeight / 2 - v.y) / v.z };
+    const x = mid.x < W / 2 ? Math.min(-GAP / 2 - w, mid.x - w / 2) : Math.max(W + GAP / 2, mid.x - w / 2);
+    const y = Math.max(0, mid.y - h / 2);
+    const left = x * v.z + v.x, right = left + w * v.z;
+    if (left < 20) pan(20 - left, 0); else if (right > c.clientWidth - 20) pan(c.clientWidth - 20 - right, 0);
+    return { x, y };
+  };
+  const live = useRef({ apply, zoomAt, place, pasteBlock }); live.current = { apply, zoomAt, place, pasteBlock };
+  useEffect(() => {
+    const canvas = canvasRef.current!;
+    const slug = p.slug;
+    const b: Board = createBoard({
+      mode: 'notes',
+      api: {
+        panel: canvas, viewport: canvas, world: notesRef.current!, view: view.current, editing: true,
+        apply: () => live.current.apply(),
+        fit: (box) => {
+          if (!box) return;
+          const W = canvas.clientWidth, H = canvas.clientHeight - PAD_TOP;
+          const z = Math.min(ZMAX, Math.max(ZMIN, Math.min(W / box.w, H / box.h) * 0.8));
+          Object.assign(view.current, { z, x: (W - box.w * z) / 2 - box.x * z, y: PAD_TOP + (H - box.h * z) / 2 - box.y * z });
+          live.current.apply();
+        },
+        zoomAt: (f, x, y) => { const r = canvas.getBoundingClientRect(); live.current.zoomAt(r.left + x, r.top + y, f); },
+        toWorld, refresh: () => {},
+      },
+      items: JSON.parse(JSON.stringify(state.draft!.projects.find((x) => x.slug === slug)?.notes ?? [])),
+      tools: ['select', 'scale', 'note', 'text', 'frame', 'rect', 'ellipse', 'line', 'arrow'],
+      propsIn: notePropsRef.current!,
+      barEnd: `<button type="button" data-act="hide" title="Show or hide the notes" aria-label="Show or hide the notes">${ic(icEye)}</button>`,
+      act: (a) => { if (a === 'hide') b.setEditing(!b.editing); },
+      onEditing: (on) => canvas.classList.toggle('is-nonotes', !on),
+      onBar: () => { if (board.current && !b.editing && canvas.dataset.tool !== 'select') { const t = canvas.dataset.tool; b.setEditing(true); b.bar.querySelector<HTMLElement>(`[data-tool="${t}"]`)?.click(); } },
+      save: (items, key) => updateNotes(slug, items, key),
+      history: { undo, redo },
+      onStatus: (t, kind) => { if (kind === 'err') toast(t, 'err'); },
+      stash: stageRef, url: resolveMedia,
+      clip: NOTES_CLIP, clipFrom: ['labx-items:'],
+      maxVideo: 25 * 1024 * 1024, imageMax: 1800, thumbs: false,
+      skipPress: (e) => e.button === 1 || spaceDownRef.current,
+      take: () => {
+        setSel(null); setMenu(null);
+        if (document.activeElement?.tagName === 'IFRAME') { (document.activeElement as HTMLElement).blur(); window.focus(); }
+      },
+      busyElsewhere: () => !!selRef.current,
+      paste: (t) => live.current.pasteBlock(t),
+      place: (w, h) => live.current.place(w, h),
+    });
+    board.current = b;
+    b.setEditing(true);
+    b.render();
+    return () => { board.current = null; b.destroy(); };
+  }, [p.slug]);
+  // undo, redo, a reload: the board follows the draft (read from the store: `p` can be a render behind)
+  useEffect(() => { board.current?.setItems(state.draft?.projects.find((x) => x.slug === p.slug)?.notes ?? []); });
+  useEffect(() => { if (sel) board.current?.clear(); }, [sel]);
+
   const onKeyRef = useRef(onKey); onKeyRef.current = onKey;
   useEffect(() => { const k = (e: KeyboardEvent) => onKeyRef.current(e); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
 
@@ -808,6 +926,7 @@ export function Builder({ p }: { p: Project }) {
           {DEVS.map((dv) => (
             <DeviceFrame key={dv.id} dev={dv} site={s.draft!.site} pal={projectBg(p) ?? undefined} active={active === dv.id} height={heights[dv.id]} onDoc={onDoc} onFocus={focusDev} />
           ))}
+          <div class="bnotes lab-world" ref={notesRef} />
         </div>
         {spaceDown && <div class="bshield" />}
         <div class="bzoom" role="toolbar" aria-label="Canvas zoom">
@@ -815,12 +934,13 @@ export function Builder({ p }: { p: Project }) {
           <button type="button" class="bzoom__pct" title="Zoom to 100%" onClick={actualSize}>{zoomPct}%</button>
           <button type="button" title="Zoom in (⌘+)" onClick={() => { const c = canvasRef.current!.getBoundingClientRect(); zoomAt(c.left + c.width / 2, c.top + c.height / 2, 1.25); }}><I n="plus" s={14} /></button>
           <span class="bzoom__sep" />
-          <button type="button" title="Reset view: fit all previews (⌘0)" onClick={fit}><I n="maximize" s={14} /><span>Fit all</span></button>
+          <button type="button" title="Reset view: fit all previews and notes (⌘0)" onClick={() => fit(true)}><I n="maximize" s={14} /><span>Fit all</span></button>
           <span class="bzoom__sep" />
           {DEVS.map((dv) => <button type="button" class={active === dv.id ? 'is-on' : ''} title={`Zoom to the ${dv.label} preview`} onClick={() => focusDev(dv.id)}><I n={dv.icon} s={14} /></button>)}
         </div>
       </div>
       <aside class="binspector">
+        <div class="bnoteprops" ref={notePropsRef} />
         <Inspector p={p} sel={sel} block={selBlock} onDup={dup} onRemove={remove} activeDev={active} />
       </aside>
       {menu && <AddMenu x={menu.x} y={menu.y} onPick={(t) => insert(t, menu.index)} onClose={() => setMenu(null)} />}

@@ -196,7 +196,7 @@ export function Inspector({ p, sel, block, onDup, onRemove, activeDev }: { p: Pr
   );
   return (
     <div class="binspector__scroll">
-      <div class="empty" style={{ padding: '40px 10px' }}><I n="mouse-pointer-click" s={22} /><b style={{ color: '#fff' }}>Select a block</b><span>Click a block on the canvas or in the outline to edit it. Press <span class="kbd">/</span> to add one.</span></div>
+      <div class="empty" style={{ padding: '40px 10px' }}><I n="mouse-pointer-click" s={22} /><b style={{ color: '#fff' }}>Select a block</b><span>Click a block on the canvas or in the outline to edit it. Press <span class="kbd">/</span> to add one, or <span class="kbd">N</span> for a sticky note.</span></div>
     </div>
   );
 }

@@ -99,6 +99,9 @@ export interface Project {
   seo: ProjectSeo;
   blocks: Block[];
   updated: string;
+  /** planning notes around the previews in the page builder. Never part of the site: kept in
+   *  cms/notes.json (outside src/content and public) and split off projects.json when publishing */
+  notes?: LabItem[];
   /** small brand mark shown beside the title on the project card (optional) */
   logo?: string;
   /** short muted loop that replaces the cover on hover (desktop only) */
@@ -154,7 +157,8 @@ export const FONTS = {
 };
 
 /* ---------- Lab: a free canvas of experiments (src/content/lab.json) ---------- */
-export type LabKind = 'frame' | 'image' | 'video' | 'text' | 'rect' | 'ellipse' | 'line' | 'arrow';
+/** 'note' (a sticky note) is only used on the CMS planning boards */
+export type LabKind = 'note' | 'frame' | 'image' | 'video' | 'text' | 'rect' | 'ellipse' | 'line' | 'arrow';
 /** one thing on the Lab canvas, in canvas pixels. Lines / arrows run from (x, y) to (x + w, y + h). */
 export interface LabItem {
   id: string; kind: LabKind; x: number; y: number; w: number; h: number;

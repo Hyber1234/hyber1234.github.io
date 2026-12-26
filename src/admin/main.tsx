@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import '../styles/board.css';
 import './cms.css';
 import { App } from './app';
 import { setAltResolver } from '../lib/render';

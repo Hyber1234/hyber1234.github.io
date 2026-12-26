@@ -1596,15 +1596,9 @@ html.lb-open, html.lb-open body { overflow: hidden; }
 /* 1×1 and its own layer: a 0×0 transformed box can be skipped by the painter until something moves it */
 .lab-world { position: absolute; left: 0; top: 0; width: 1px; height: 1px; transform-origin: 0 0; }
 .lab__world.is-moving { will-change: transform; }
-.lab-it { position: absolute; box-sizing: border-box; }
-.lab-it > img, .lab-it > video { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
-.lab-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.15; letter-spacing: -0.01em; }
 /* section names stay one size on screen at any zoom (like Figma), --z = current zoom */
 .lab-frame__name { position: absolute; left: 0; bottom: calc(100% + 8px / var(--z, 1)); font-family: var(--font-mono); font-size: calc(14px / var(--z, 1)); color: rgb(255 255 255 / 0.6); white-space: nowrap; transform-origin: 0 100%; }
 .lab-card .lab-frame__name { display: none; }
-.lab-empty { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(255 255 255 / 0.05); color: rgb(255 255 255 / 0.4); font-size: 14px; border-radius: 12px; }
-.lab-line, .lab-arrow { pointer-events: none; }
-.lab-line svg, .lab-arrow svg { position: absolute; left: 0; top: 0; overflow: visible; }
 
 /* home card */
 .lab-card { position: relative; display: block; overflow: hidden; color: #fff; text-decoration: none; background: #0b0c0e; }
@@ -1681,51 +1675,6 @@ a.labx-edit { text-decoration: none; }
 .lab.is-editing .lab-it { cursor: default; }
 .lab.is-editing .lab-text.is-typing { outline: 2px solid #50ecff; outline-offset: 4px; cursor: text; user-select: text; }
 .lab.is-drop .lab__viewport { box-shadow: inset 0 0 0 3px #50ecff; }
-.labx-bar { position: absolute; z-index: 4; top: calc(var(--pad) + 16px); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 16px;
-  background: rgb(20 22 26 / 0.9); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 12px 40px rgb(0 0 0 / 0.45); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font: 500 13px var(--font-ui); color: #fff; max-width: calc(100vw - 2 * var(--pad) - 140px); }
-.labx-group { display: flex; gap: 2px; padding-right: 8px; border-right: 1px solid rgb(255 255 255 / 0.1); }
-.labx-bar button { display: inline-grid; grid-auto-flow: column; align-items: center; gap: 7px; height: 36px; min-width: 36px; padding: 0 9px; border: 0; border-radius: 10px; background: transparent; color: rgb(255 255 255 / 0.8); cursor: pointer; font: inherit; }
-.labx-bar button:hover:not(:disabled) { background: rgb(255 255 255 / 0.1); color: #fff; }
-.labx-bar button.is-on { background: #50ecff; color: #031417; }
-.labx-bar button:disabled { opacity: 0.35; cursor: default; }
-.labx-status { padding: 0 6px; color: rgb(255 255 255 / 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
-.labx-status[data-kind="err"] { color: #ff8a90; } .labx-status[data-kind="busy"] { color: #50ecff; }
-.labx-bar .labx-publish { background: #50ecff; color: #031417; padding: 0 14px; }
-.labx-bar .labx-publish:hover:not(:disabled) { background: #7af1ff; color: #031417; }
-.labx-bar .labx-done { background: #fff; color: #0a0a0a; padding: 0 14px; }
-.labx-bar .labx-done:hover { background: #e9e9e9; color: #0a0a0a; }
-.labx-overlay { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
-.labx-sel { position: absolute; box-shadow: 0 0 0 1.5px #50ecff; pointer-events: none; }
-.labx-ghost { background: rgb(80 236 255 / 0.08); } .labx-ghost.is-round { border-radius: 50%; }
-.labx-lsel { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.labx-lsel line { stroke: #50ecff; stroke-width: 1.5; stroke-dasharray: 4 3; }
-.labx-h { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; background: #fff; border: 1.5px solid #50ecff; border-radius: 2px; pointer-events: auto; cursor: nwse-resize; }
-.labx-h[data-h="n"], .labx-h[data-h="s"] { cursor: ns-resize; } .labx-h[data-h="e"], .labx-h[data-h="w"] { cursor: ew-resize; }
-.labx-h[data-h="ne"], .labx-h[data-h="sw"] { cursor: nesw-resize; } .labx-h[data-h="p1"], .labx-h[data-h="p2"] { border-radius: 50%; cursor: move; }
-.labx-size { position: absolute; translate: -50% 0; padding: 2px 7px; border-radius: 6px; background: #50ecff; color: #031417; font: 600 11px var(--font-mono); white-space: nowrap; }
-.labx-marquee { position: absolute; background: rgb(80 236 255 / 0.08); box-shadow: 0 0 0 1px #50ecff; }
-.labx-props { position: absolute; z-index: 4; right: calc(var(--pad) + 16px); top: calc(var(--pad) + 84px); width: 260px; max-height: calc(100dvh - 2 * var(--pad) - 180px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px;
-  background: rgb(20 22 26 / 0.92); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 12px 40px rgb(0 0 0 / 0.45); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: #fff; font: 500 13px var(--font-ui); }
-.labx-props[hidden] { display: none; }
-.labx-title { font-size: 14px; }
-.labx-f { display: flex; flex-direction: column; gap: 6px; color: rgb(255 255 255 / 0.6); font-size: 12px; }
-.labx-f input[type="text"], .labx-f input[type="number"], .labx-f textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 0; border-radius: 9px; background: rgb(255 255 255 / 0.07); color: #fff; font: 500 13px var(--font-ui); resize: vertical; }
-.labx-f input:focus, .labx-f textarea:focus { outline: 1.5px solid #50ecff; }
-.labx-f input[type="range"] { accent-color: #50ecff; }
-.labx-seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: rgb(255 255 255 / 0.06); }
-.labx-seg button { flex: 1; height: 28px; border: 0; border-radius: 7px; background: transparent; color: rgb(255 255 255 / 0.7); font: 500 12px var(--font-ui); cursor: pointer; }
-.labx-seg button.is-on { background: #fff; color: #0a0a0a; }
-.labx-sw { display: flex; flex-wrap: wrap; gap: 6px; }
-.labx-sw button, .labx-custom { width: 22px; height: 22px; border-radius: 6px; border: 0; padding: 0; cursor: pointer; background: var(--c); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2); }
-.labx-sw button[style*="transparent"] { background: linear-gradient(45deg, transparent 45%, #ff5a63 45% 55%, transparent 55%); }
-.labx-sw button.is-on { box-shadow: 0 0 0 2px #50ecff; }
-.labx-custom { position: relative; overflow: hidden; background: conic-gradient(#ff5a63, #ffb547, #46f08c, #50ecff, #814ef4, #ff5a63); }
-.labx-custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.labx-row { display: flex; gap: 6px; }
-.labx-ib, .labx-btn { height: 34px; border: 0; border-radius: 9px; background: rgb(255 255 255 / 0.07); color: #fff; cursor: pointer; font: 500 12px var(--font-ui); display: grid; place-items: center; }
-.labx-ib { flex: 1; } .labx-btn { padding: 0 12px; }
-.labx-ib:hover, .labx-btn:hover { background: rgb(255 255 255 / 0.14); }
-.labx-danger:hover { background: #ff5a6333; color: #ff8a90; }
 @media (max-width: 899px) { .labx-edit { display: none; } } /* editing is desktop-only */
 
 /* link cards: a soft outer glow joins the lit outline on hover */
@@ -2007,25 +1956,7 @@ a.labx-edit { text-decoration: none; }
 /* ---------- Lab editor: Figma-style resizing, guides, text panel ---------- */
 .lab.is-editing:is([data-tool="frame"], [data-tool="rect"], [data-tool="ellipse"], [data-tool="line"], [data-tool="arrow"]) :is(.lab__viewport, .lab-it) { cursor: crosshair; }
 .lab.is-editing[data-tool="text"] :is(.lab__viewport, .lab-it) { cursor: text; }
-.labx-sel.is-thin { box-shadow: 0 0 0 1px rgb(80 236 255 / 0.6); }
-.labx-sel.is-group { box-shadow: 0 0 0 1.5px #50ecff; }
-.labx-edge { position: absolute; pointer-events: auto; }
-.labx-edge[data-h="n"], .labx-edge[data-h="s"] { cursor: ns-resize; }
-.labx-edge[data-h="e"], .labx-edge[data-h="w"] { cursor: ew-resize; }
-.labx-h { z-index: 1; }
-.labx-h.is-side { width: 8px; height: 8px; margin: -4px 0 0 -4px; }
-.labx-guide { position: absolute; background: #ff3d7f; pointer-events: none; }
-.labx-guide.is-v { top: 0; width: 1px; } .labx-guide.is-h { left: 0; height: 1px; }
 .lab.is-editing[data-tool="scale"] .labx-h { background: #50ecff; }
-.labx-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }
-.labx-geo { display: grid; grid-template-columns: 1fr 1fr 28px; gap: 8px; align-items: end; }
-.labx-geo .labx-f:nth-child(1) { grid-column: 1; } .labx-geo .labx-f:nth-child(2) { grid-column: 2 / span 2; }
-.labx-geo .labx-f:nth-child(3) { grid-column: 1; grid-row: 2; } .labx-geo .labx-f:nth-child(4) { grid-column: 2; grid-row: 2; }
-.labx-lock { grid-column: 3; grid-row: 2; width: 28px; height: 34px; border: 0; border-radius: 8px; background: transparent; color: rgb(255 255 255 / 0.55); cursor: pointer; display: grid; place-items: center; }
-.labx-lock:hover { background: rgb(255 255 255 / 0.08); color: #fff; } .labx-lock.is-on { color: #50ecff; }
-.labx-seg.is-icons button { display: grid; place-items: center; }
-.labx-seg.is-icons button svg { width: 15px; height: 15px; }
-.labx-pair .labx-seg { min-width: 0; }
 
 .lab.is-tweening .labx-overlay { visibility: hidden; }
 
@@ -2147,18 +2078,6 @@ html.combo-on .survival__syns { top: calc(max(14px, env(safe-area-inset-top)) + 
 .survival__dcard ul { margin: 0; padding-left: 12px; }
 
 /* Lab editor: right-click menu and Alt measurements (Figma-style) */
-.labx-menu { position: absolute; z-index: 30; min-width: 230px; padding: 6px; border-radius: 12px; background: #1b1d22; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 40px rgb(0 0 0 / 0.5); font: 500 13px var(--font-ui); }
-.labx-menu[hidden] { display: none; }
-.labx-menu button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 24px; height: 30px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: #ececec; font: inherit; cursor: pointer; text-align: left; }
-.labx-menu button:hover:not(:disabled), .labx-menu button:focus-visible { background: #50ecff; color: #031417; outline: none; }
-.labx-menu button:disabled { color: rgb(255 255 255 / 0.3); cursor: default; }
-.labx-menu kbd { font: 500 11px var(--font-ui); color: rgb(255 255 255 / 0.45); }
-.labx-menu button:hover:not(:disabled) kbd { color: rgb(3 20 23 / 0.6); }
-.labx-menu hr { margin: 5px 4px; border: 0; border-top: 1px solid rgb(255 255 255 / 0.1); }
-.labx-measure { position: absolute; background: #ff3d5a; pointer-events: none; height: 1px; }
-.labx-measure.is-v { width: 1px; height: auto; }
-.labx-mlabel { position: absolute; translate: -50% -50%; padding: 1px 5px; border-radius: 4px; background: #ff3d5a; color: #fff; font: 600 11px var(--font-mono); pointer-events: none; white-space: nowrap; }
-.labx-mbox { position: absolute; box-shadow: 0 0 0 1px #ff3d5a; pointer-events: none; }
 
 /* the Lab card's tilting miniature stays one GPU layer for good: making / dropping it on every hover
    re-rasterised the whole drifting board and its tiled copies (the hover lag) */

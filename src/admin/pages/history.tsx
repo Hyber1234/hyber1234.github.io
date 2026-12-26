@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { useStore, gh, state, edit, errText, toast, changes, SITE_PATH, PROJECTS_PATH } from '../store';
+import type { Project } from '../../lib/types';
 import { I, Btn, Pill, Modal, ago } from '../ui';
 import { TopBar, Header, siteUrl } from '../app';
 
@@ -42,7 +43,8 @@ export function HistoryPage() {
       const [sf, pf] = await Promise.all([g.getFile(SITE_PATH, r.sha), g.getFile(PROJECTS_PATH, r.sha)]);
       const site = JSON.parse(sf.content), projects = JSON.parse(pf.content);
       site.media ??= {};
-      edit((d) => { d.site = site; d.projects = projects; });
+      // planning notes aren't part of a published version: they stay as they are
+      edit((d) => { const notes = new Map(d.projects.map((p) => [p.slug, p.notes])); d.site = site; d.projects = projects.map((p: Project) => (notes.get(p.slug) ? { ...p, notes: notes.get(p.slug) } : p)); });
       toast('That version is loaded as unpublished changes. Review it, then publish to make it live.', 'ok', { label: 'Undo', run: () => import('../store').then((m) => m.undo()) });
     } catch (e) { toast(`Couldn't restore: ${errText(e)}`, 'err'); }
     setBusy('');

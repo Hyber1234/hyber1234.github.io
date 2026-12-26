@@ -236,7 +236,7 @@ export function allMedia(): string[] {
   const walk = (o: unknown) => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') Object.entries(o).forEach(([k, v]) => { if (k !== 'media') walk(v); }); else add(o); };
   walk(d.site); walk(d.projects);
   for (const m of state.repoMedia) if (!state.deletions.includes(m.path)) set.add(m.url);
-  for (const u of Object.keys(state.uploads)) set.add(u);
+  for (const u of Object.keys(state.uploads)) if (!u.startsWith('ref:')) set.add(u); // not the notes board's pictures
   return [...set];
 }
 
