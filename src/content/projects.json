@@ -13,7 +13,7 @@
       "Illustration"
     ],
     "statement": "A community bio link platform",
-    "body": "A bio link for groups. Some pages show who you are, this one shows who you're with. I designed the logo, the masked mascot and the landing page.",
+    "body": "A bio link platform intended for groups and communities as opposed to individuals. Targeted at a younger audience with an accent on being serious yet playful.",
     "role": "Brand & Web Designer",
     "services": "Branding, UI/UX, Web Design",
     "live": null,
@@ -28,7 +28,7 @@
       "sections": {
         "overview": true,
         "facts": true,
-        "live": true,
+        "live": false,
         "next": true
       },
       "next": "auto",
@@ -41,7 +41,8 @@
         "#f3ced5"
       ],
       "heroHeightTablet": "short",
-      "heroHeightPhone": "short"
+      "heroHeightPhone": "short",
+      "bodyWidth": 590
     },
     "seo": {
       "title": "",
@@ -60,35 +61,35 @@
           "bg": "glass",
           "above": "m",
           "below": "m",
-          "entrance": "fade",
+          "entrance": "wave",
           "show": "all",
           "hidden": false
         },
         "type": "timeline",
-        "eyebrow": "Timeline",
+        "eyebrow": "2 WEEK TIMELINE",
         "steps": [
           {
-            "label": "Phase 1",
-            "title": "Lettering and sketches",
-            "text": "Spray cans, typefaces, first colours",
+            "label": "Days 1 - 3",
+            "title": "Initial Sketches",
+            "text": "Laying down the base groundwork sketches and exploring potential directions.",
             "image": ""
           },
           {
-            "label": "Phase 2",
-            "title": "The logo",
-            "text": "From a spray can to a bandana",
+            "label": "Days 4 -7",
+            "title": "Finalized Logo",
+            "text": "Developing the client-chosen idea until a final logo and wordmark are approved.",
             "image": ""
           },
           {
-            "label": "Phase 3",
+            "label": "Day 8",
             "title": "The mascot",
-            "text": "The face behind the scarf",
+            "text": "Defining the mascot to reinforce the brand and act as a memorable element on the landing page ",
             "image": ""
           },
           {
-            "label": "Phase 4",
+            "label": "Days 8 - 14",
             "title": "The landing page",
-            "text": "Desktop, tablet and phone",
+            "text": "Finalizing the landing page along with responsive designs and visual effects.",
             "image": ""
           }
         ],
@@ -99,57 +100,35 @@
         "drawLine": true
       },
       {
-        "id": "b79sq2s9io",
+        "id": "bp0f9e0zlt",
         "common": {
-          "name": "Logo animation",
-          "anchor": "",
-          "bg": "none",
-          "above": "m",
-          "below": "m",
-          "entrance": "fade",
-          "show": "all",
-          "hidden": false
-        },
-        "type": "video",
-        "source": "upload",
-        "url": "/media/gang-exposed-logo-animation-ojqpc.mp4",
-        "poster": "",
-        "aspect": "16:9",
-        "autoplay": true,
-        "loop": true,
-        "controls": false,
-        "full": true
-      },
-      {
-        "id": "btftguwbxa",
-        "common": {
-          "name": "The mark",
+          "name": "",
           "anchor": "",
           "bg": "glass",
           "above": "m",
           "below": "m",
-          "entrance": "fade",
+          "entrance": "wave",
           "show": "all",
           "hidden": false
         },
         "type": "imageText",
         "media": {
-          "kind": "image",
-          "src": "/media/gang-exposed-mark-kh1t7.webp",
+          "kind": "video",
+          "src": "/media/gang-exposed-logo-animation-ojqpc.mp4",
           "poster": ""
         },
         "position": "left",
         "ratio": "1/2",
         "valign": "center",
-        "eyebrow": "The mark",
-        "heading": "A bandana, seen from above",
-        "body": "<p>The red point, the white fold and the knot are one scarf, tied around a face you never see. Turn the mascot's head and you get the logo.</p>",
+        "eyebrow": "",
+        "heading": "The Logo",
+        "body": "<p>The concept is built around the contrast between <b>individual anonymity</b> and <b>collective identity</b>. The scarf conceals the individual, maintaining their anonymity, while the tattoo-inspired lettering makes the group itself instantly recognizable. By combining these two elements, the design creates a cohesive visual identity that communicates both concepts as parts of a unified brand.<br><br><b>The mascot </b>extends the brand identity through an anonymous, scarf-wearing figure. Just as the mascot's identity remains concealed, so does that of individual users, emphasizing their presence as part of a <b>collective rather than as individuals</b>.</p>",
         "stack": true
       },
       {
-        "id": "bnyi5matj3",
+        "id": "bpo7y75u2w",
         "common": {
-          "name": "Rejected options",
+          "name": "",
           "anchor": "",
           "bg": "glass",
           "above": "m",
@@ -158,75 +137,17 @@
           "show": "all",
           "hidden": false
         },
-        "type": "text",
-        "eyebrow": "What didn't make it",
-        "showEyebrow": true,
-        "heading": "The spray can came first",
-        "level": "h2",
-        "body": "<p>I drew it sharp, rounded and smooth, and tried it with six typefaces.</p>",
-        "width": "full",
-        "align": "left",
-        "columns": 1,
-        "size": "body"
-      },
-      {
-        "id": "b184m4hebp",
-        "common": {
-          "name": "Options",
-          "anchor": "",
-          "bg": "glass",
-          "above": "m",
-          "below": "m",
-          "entrance": "fade",
-          "show": "all",
-          "hidden": false
-        },
-        "type": "gallery",
-        "images": [
-          {
-            "src": "/media/gang-exposed-logo-spray-can-zengy.webp",
-            "alt": "Spray can logo sketches in sharp, light rounded and smooth versions",
-            "caption": "The can: sharp, rounded, smooth"
-          },
-          {
-            "src": "/media/gang-exposed-logo-typefaces-c302a.webp",
-            "alt": "The spray can logo beside six different typefaces",
-            "caption": "Six typefaces beside it"
-          },
-          {
-            "src": "/media/gang-exposed-logo-bandana-0ge9k.webp",
-            "alt": "Six early versions of the bandana logo",
-            "caption": "The bandana, before the final curves"
-          }
-        ],
-        "layout": "grid",
-        "rowHeight": "m",
-        "columns": 3,
-        "phoneColumns": 1,
-        "gap": "normal",
-        "lightbox": true
-      },
-      {
-        "id": "brmoy7i10l",
-        "common": {
-          "name": "In the real world",
-          "anchor": "",
-          "bg": "none",
-          "above": "m",
-          "below": "m",
-          "entrance": "fade",
-          "show": "all",
-          "hidden": false
-        },
-        "type": "image",
-        "src": "/media/gang-exposed-night-wall-f59l8.webp",
-        "alt": "The gang.exposed logo sprayed on a concrete wall in an alley at night",
-        "width": "wide",
-        "aspect": "16:9",
-        "focus": "50% 50%",
-        "caption": "The logo where it belongs.",
-        "zoom": true,
-        "parallax": false
+        "type": "compare",
+        "before": "/media/frame-22-pz92f.webp",
+        "after": "/media/frame-42-059l6.webp",
+        "beforeLabel": "Process",
+        "afterLabel": "Final",
+        "start": 50,
+        "direction": "x",
+        "hint": true,
+        "phoneLook": {
+          "common.bg": "none"
+        }
       },
       {
         "id": "bgtv36d8x7",
@@ -238,21 +159,82 @@
           "below": "m",
           "entrance": "fade",
           "show": "all",
-          "hidden": false
+          "hidden": false,
+          "width": "auto"
         },
         "type": "imageText",
         "media": {
-          "kind": "image",
-          "src": "/media/gang-exposed-mascot-7877i.webp",
+          "kind": "gif",
+          "src": "/media/street-artist-loop-qwjk9.gif",
           "poster": ""
         },
         "position": "right",
-        "ratio": "1/2",
+        "ratio": "1/3",
         "valign": "center",
-        "eyebrow": "The mascot",
-        "heading": "Then the scarf got a face",
-        "body": "<p>Same bandana, now on a hooded writer. He looks out from the landing page's hero and sprays his way into the features.</p>",
+        "eyebrow": "",
+        "heading": "The Mascot",
+        "body": "<p>The hooded figure reinforces the brand identity, serving as the focal point of the landing page hero section. It represents the <b>anonymous individual </b>whose identity remains hidden while giving a voice to the collective. The <b>spray can</b> symbolizes leaving a mark and making the group's presence known.</p>",
         "stack": true
+      },
+      {
+        "id": "bq60jmldjs",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "gallery",
+        "images": [
+          {
+            "src": "/media/meigen-6c878140-0c1f-4451-aaa8-c25c33c7a-zoucc.webp",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "/media/meigen-13e626f8-353e-446c-ad3d-b0afeaa76-dhbt8.webp",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "/media/meigen-88ad6f05-b1da-4f8d-b032-ccb6bcc49-pwayf.webp",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "/media/meigen-a99c6936-eb8c-47e7-8f01-428ee8e7d-pkga2.webp",
+            "alt": "",
+            "caption": ""
+          }
+        ],
+        "layout": "mosaic",
+        "rowHeight": "m",
+        "columns": 3,
+        "phoneColumns": 2,
+        "gap": "normal",
+        "lightbox": true
+      },
+      {
+        "id": "bqea493xdr",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "spacer",
+        "size": "m",
+        "divider": "line",
+        "dividerWidth": "full",
+        "phoneSmaller": true
       },
       {
         "id": "b2rgvwyoax",
@@ -323,7 +305,10 @@
         "eyebrow": "Detail",
         "heading": "Red means \"this one\"",
         "body": "<p>Cards stay dark until you point at them. Only the one you're on lights up.</p>",
-        "stack": true
+        "stack": true,
+        "phoneLook": {
+          "common.bg": "none"
+        }
       },
       {
         "id": "b0blhharcp",
@@ -332,7 +317,7 @@
           "anchor": "",
           "bg": "glass",
           "above": "m",
-          "below": "m",
+          "below": "l",
           "entrance": "fade",
           "show": "all",
           "hidden": false
@@ -350,6 +335,29 @@
         "heading": "A can or a diamond",
         "body": "<p>The free plan gets the spray can, premium gets the diamond. You can tell them apart before you read a word.</p>",
         "stack": true
+      },
+      {
+        "id": "bx0vm3sqq6",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "s",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "text",
+        "eyebrow": "The brief",
+        "showEyebrow": false,
+        "heading": "Try out the live prototype",
+        "level": "h2",
+        "body": "",
+        "width": "narrow",
+        "align": "center",
+        "columns": 1,
+        "size": "body"
       },
       {
         "id": "b71om0i0ko",
@@ -383,21 +391,39 @@
           "bg": "glass",
           "above": "m",
           "below": "m",
-          "entrance": "fade",
+          "entrance": "wave",
           "show": "all",
-          "hidden": true
+          "hidden": false,
+          "width": "full",
+          "place": "left"
         },
         "type": "quote",
-        "text": "[One or two sentences from the client: what changed after launch, in their own words.]",
-        "name": "[Client name]",
-        "role": "[Role], gang.exposed",
-        "avatar": "",
-        "style": "large",
-        "showAvatar": false,
-        "marks": true
+        "text": "\"Working with Gordan on my project was a great experience. He designed both the logo and a landing page in Figma, and I was genuinely impressed with the quality and attention to detail. He took the time to understand the direction I wanted and translated my ideas into a clean, professional design that really elevated the project.\"",
+        "name": "Samuel Herbert",
+        "role": "Full-Stack Developer",
+        "avatar": "/media/ee75d7248a09b88ea1de2bc02de3cf51-esevu.webp",
+        "style": "line",
+        "showAvatar": true,
+        "marks": false,
+        "look": {
+          "color": "white",
+          "gap": 27,
+          "font": "Poppins",
+          "weight": 400,
+          "line": 1.45,
+          "width": 860,
+          "align": "left",
+          "size": 32,
+          "avatar": 42
+        },
+        "phoneLook": {
+          "look.line": 1.72,
+          "look.tracking": -3.5,
+          "look.width": 300
+        }
       }
     ],
-    "updated": "2026-12-26T14:52:13.356Z",
+    "updated": "2026-12-27T13:55:36.748Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",

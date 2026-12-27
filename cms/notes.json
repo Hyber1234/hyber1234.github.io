@@ -1,21 +1,10 @@
 {
   "gang-exposed": [
     {
-      "id": "77h55y4",
-      "kind": "note",
-      "x": -781,
-      "y": 86,
-      "w": 355,
-      "h": 290,
-      "text": "",
-      "fill": "#8fe8dc",
-      "size": 24
-    },
-    {
       "id": "d01qmmv",
       "kind": "note",
-      "x": -420,
-      "y": 1040,
+      "x": -426,
+      "y": 879,
       "w": 355,
       "h": 170,
       "text": "TO DO: Timeline\nSwap Phase 1-4 for the real dates or weeks.",
@@ -30,17 +19,6 @@
       "w": 355,
       "h": 170,
       "text": "TO DO: The spray can came first\nAdd one sentence: why the bandana won.",
-      "fill": "#8fe8dc",
-      "size": 24
-    },
-    {
-      "id": "ds5lmhd",
-      "kind": "note",
-      "x": -420,
-      "y": 7565,
-      "w": 355,
-      "h": 230,
-      "text": "TO DO: Client quote\nHidden on the site until the real quote, name and role are in. Then turn off Hidden.",
       "fill": "#8fe8dc",
       "size": 24
     }
