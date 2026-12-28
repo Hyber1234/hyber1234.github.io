@@ -644,7 +644,7 @@
     "year": "2025",
     "status": "published",
     "homeCover": true,
-    "cover": "/media/meigen-63078a93-484b-4cb1-bf42-f6ceb8ca2-jk5xo.webp",
+    "cover": "/media/futuristic-rudescore-moderation-dashboar-kzd8k.webp",
     "coverFocus": "50% 50%",
     "tags": [
       "Dashboard",
@@ -689,6 +689,27 @@
       "shareImage": ""
     },
     "blocks": [
+      {
+        "id": "b0jwyobzs8",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "video",
+        "source": "upload",
+        "url": "/media/rudescore-walkthrough-1920x1080-dtrpq.mp4",
+        "poster": "",
+        "aspect": "16:9",
+        "autoplay": false,
+        "loop": false,
+        "controls": true
+      },
       {
         "id": "b4u6x3",
         "type": "gallery",
@@ -744,12 +765,12 @@
           "hidden": false
         },
         "type": "html",
-        "src": "/media/rudescore-welcome-goodbye-prototype-y3t8n.html",
+        "src": "/media/rudescore-welcome-goodbye-prototype-peze0.html",
         "width": 1600,
         "height": 1200
       }
     ],
-    "updated": "2026-12-20T17:23:05.528Z",
+    "updated": "2026-12-28T08:26:50.599Z",
     "logo": "/media/rudescore-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
