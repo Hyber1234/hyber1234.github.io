@@ -177,6 +177,28 @@
         "stack": true
       },
       {
+        "id": "b1l905f1hp",
+        "common": {
+          "name": "",
+          "anchor": "",
+          "bg": "none",
+          "above": "m",
+          "below": "m",
+          "entrance": "fade",
+          "show": "all",
+          "hidden": false
+        },
+        "type": "image",
+        "src": "/media/brand-style-sheet-4-21x-fcr0j.webp",
+        "alt": "",
+        "width": "wide",
+        "aspect": "true",
+        "focus": "50% 50%",
+        "caption": "",
+        "zoom": true,
+        "parallax": false
+      },
+      {
         "id": "bq60jmldjs",
         "common": {
           "name": "",
@@ -191,22 +213,17 @@
         "type": "gallery",
         "images": [
           {
-            "src": "/media/meigen-6c878140-0c1f-4451-aaa8-c25c33c7a-zoucc.webp",
+            "src": "/media/sliak-lmjep.webp",
             "alt": "",
             "caption": ""
           },
           {
-            "src": "/media/meigen-13e626f8-353e-446c-ad3d-b0afeaa76-dhbt8.webp",
+            "src": "/media/meigen-7ed208a6-c53d-4ae8-9cb8-d9e77e164-cavu5.webp",
             "alt": "",
             "caption": ""
           },
           {
-            "src": "/media/meigen-88ad6f05-b1da-4f8d-b032-ccb6bcc49-pwayf.webp",
-            "alt": "",
-            "caption": ""
-          },
-          {
-            "src": "/media/meigen-a99c6936-eb8c-47e7-8f01-428ee8e7d-pkga2.webp",
+            "src": "/media/meigen-fffd12fd-696c-4513-a151-1d0963cdb-38z8b.webp",
             "alt": "",
             "caption": ""
           }
@@ -417,13 +434,17 @@
           "avatar": 42
         },
         "phoneLook": {
-          "look.line": 1.72,
+          "look.line": 1.82,
           "look.tracking": -3.5,
-          "look.width": 300
+          "look.width": 300,
+          "look.size": 18,
+          "look.gap": 32,
+          "look.nameGap": 4,
+          "look.avatar": 40
         }
       }
     ],
-    "updated": "2026-12-27T13:55:36.748Z",
+    "updated": "2026-12-28T13:41:37.955Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
