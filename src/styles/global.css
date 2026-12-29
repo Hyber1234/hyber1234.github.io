@@ -1110,12 +1110,22 @@ html.view-open.skip-intro .grid { transition: none; }
 /* views changing without a card hand-off: fade + small rise */
 .view-fade-in { animation: view-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .view-fade-out { animation: view-out 0.28s ease both; pointer-events: none; }
+/* the project view: its sections fade, not the view around them, which would cut the glass cards off
+   from the background they blur. (Sections with an entrance of their own already fade in.) */
+.pview.view-fade-in { animation-name: view-rise; }
+.pview.view-fade-in .pp > :is(.pp-hero, :not(.pp-reveal)) { animation: section-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.pview.view-fade-out { animation-name: view-lift; }
+.pview.view-fade-out .pp > * { animation: section-out 0.28s ease both; }
+@keyframes view-rise { from { transform: translateY(18px); } }
+@keyframes view-lift { to { transform: translateY(-8px); } }
+@keyframes section-in { from { opacity: 0; } }
+@keyframes section-out { to { opacity: 0; } }
 @keyframes view-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @keyframes view-out { from { opacity: 1; } to { opacity: 0; transform: translateY(-8px); } }
 /* card → project hero hand-off clone */
 .view-clone { position: fixed; z-index: 60; object-fit: cover; pointer-events: none; border-radius: var(--radius); }
 @media (prefers-reduced-motion: reduce) {
-  .view-fade-in, .view-fade-out { animation-duration: 0.01s; }
+  .view-fade-in, .view-fade-out, .pview:is(.view-fade-in, .view-fade-out) .pp > * { animation-duration: 0.01s !important; }
   .header { transition: none; }
 }
 

@@ -51,7 +51,7 @@ const fam = (f: string, w: string) => `family=${f.replace(/ /g, '+')}:wght@${w}`
 // that has no package installed. Press Start 2P comes with the game's own styles.
 const fonts = (Object.values(import.meta.glob('../lib/fonts.json', { eager: true, import: 'default' }))[0] ?? { css: '', preload: [], missing: [[ap.bodyFont, [400, 500, 600]], [ap.headingFont, [ap.headingFont === 'Instrument Serif' ? 400 : 700]], ['Poppins', [400, 500, 600]]] }) as { css: string; preload: string[]; missing: [string, number[]][] };
 const fontHref = fonts.missing.length ? `https://fonts.googleapis.com/css2?${fonts.missing.map(([f, w]) => fam(f, w.join(';'))).join('&')}&display=swap` : '';
-const htmlStyle = `--accent:${ap.accent};--font-ui:'${ap.bodyFont}', system-ui, sans-serif;--font-display:'${ap.headingFont}', var(--font-ui)`;
+const htmlStyle = `--accent:${ap.accent};--glass-tint:${ap.glassStrength};--glass-frost:${ap.frost};--font-ui:'${ap.bodyFont}', system-ui, sans-serif;--font-display:'${ap.headingFont}', var(--font-ui)`;
 const skip = !!current || !ap.intro;
 const htmlClass = [skip ? 'skip-intro revealed logo-landed' : 'intro', current ? 'view-open view-project' : '', ap.wave ? '' : 'no-wave', ap.cursor ? '' : 'no-cursor-fx'].filter(Boolean).join(' ');
 

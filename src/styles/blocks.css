@@ -57,18 +57,26 @@
 .blk-below-s { margin-bottom: calc((16px - var(--pp-gap, 30px)) / 2); } .blk-below-m { margin-bottom: 0; } .blk-below-l { margin-bottom: calc((128px - var(--pp-gap, 30px)) / 2); }
 .blk-bg-card, .blk-bg-glass, .blk-bg-accent { padding: clamp(24px, 3.4vw, 48px) clamp(20px, 3vw, 40px); border-radius: var(--radius); }
 .blk-bg-card { background: var(--card); }
-/* Glass: on the live site the WebGL background draws the same black-tinted frosted glass as the
-   header / hero / overview panels (fluid.ts, html.glass-live). This CSS version — matched to that
-   preset: #010F12 tint, ~23px frost, darkened, faint rim + top sheen — is used where the shader
-   isn't running (CMS previews, WebGL off). */
-.blk-bg-glass {
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.024), rgb(255 255 255 / 0) 40%), rgb(1 15 18 / 0.42);
-  -webkit-backdrop-filter: blur(23px) saturate(1.05) brightness(0.8);
-  backdrop-filter: blur(23px) saturate(1.05) brightness(0.8);
-  border: 1px solid rgb(255 255 255 / 0.08);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 1px 0 rgb(0 0 0 / 0.25);
+/* Glass on everything that SCROLLS (overview, Glass blocks, glass stat cards) is this CSS, never the
+   WebGL background: the browser scrolls these cards on its own thread, so glass painted on the fixed
+   canvas always arrived a frame or more late and visibly trailed its card. Here the glass is part of
+   the card and can't come apart from it. The numbers are the shader's (fluid.ts, preset 0) worked out
+   for CSS: same darkening from the tint strength, a blur as wide as its 24 frost taps, rim, sheen
+   and grain. --glass-tint / --glass-frost come from the CMS (Appearance → Glass panels, Shell.astro).
+   Careful: an ancestor with opacity < 1 cuts the blur off from the background, so fade the cards
+   themselves, not .pview / .pp (see view-fade-* in global.css and fadeSections in project-view.ts). */
+.pp-overview:not(.ov-plain), .blk-bg-glass, .blk-stats.st-glass .blk-stat {
+  background:
+    url('/glass-grain.png') 0 0 / 96px 96px,
+    linear-gradient(to top right, transparent 13%, rgb(255 255 255 / 0.012) 27%, rgb(255 255 255 / 0.024) 41%, rgb(255 255 255 / 0.012) 55%, transparent 69%),
+    rgb(0 2 3 / calc(0.2 + 0.64 * var(--glass-tint, 0.36)));
+  -webkit-backdrop-filter: blur(calc(var(--glass-frost, 22.8) * 0.46px));
+  backdrop-filter: blur(calc(var(--glass-frost, 22.8) * 0.46px));
+  box-shadow: inset 0 0 10px rgb(255 255 255 / 0.02), inset 3px 3px 10px rgb(255 255 255 / 0.08); /* rim, lit from the top left */
 }
-html.glass-live .pview .blk-bg-glass { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; box-shadow: none; }
+.blk-bg-glass, .blk-stats.st-glass .blk-stat { border: 1px solid transparent; }
+/* browsers without popovers lift a focused embed with position: fixed, which a blurred parent would trap */
+.blk-bg-glass:has(.hx.is-focused) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .blk-bg-accent { background: var(--accent); color: var(--accent-ink, #031417); }
 .blk-bg-accent .blk-eyebrow, .blk-bg-accent .blk-rich, .blk-bg-accent .blk-stat__l { color: rgb(3 20 23 / 0.75); }
 /* no background = no inset: what's in it lines up with the edges of the cards around it */
@@ -223,16 +231,14 @@ figcaption { font-size: 13px; color: var(--muted); }
 .blk-stat { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .blk-stat__v { overflow-wrap: anywhere; }
 .blk-stats.st-cards .blk-stat { padding: 24px; border-radius: var(--radius); background: var(--card); }
-/* glass stat cards: the WebGL tinted glass on the live site (fluid.ts), this CSS look elsewhere */
-.blk-stats.st-glass .blk-stat {
-  padding: 24px; border-radius: var(--radius);
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.024), rgb(255 255 255 / 0) 40%), rgb(1 15 18 / 0.42);
-  -webkit-backdrop-filter: blur(23px) saturate(1.05) brightness(0.8);
-  backdrop-filter: blur(23px) saturate(1.05) brightness(0.8);
-  border: 1px solid rgb(255 255 255 / 0.08);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
+/* glass stat cards: the glass itself is the shared rule at .blk-bg-glass */
+.blk-stats.st-glass .blk-stat { padding: 24px; border-radius: var(--radius); }
+/* their block's entrance fades the cards one by one, not the block around them (that would cut off their blur) */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.perf-min) .pview .blk--stats.pp-reveal:not(.blk-bg-glass):has(.st-glass) { opacity: 1; }
+  html:not(.perf-min) .pview .blk--stats.pp-reveal:not(.blk-bg-glass) :is(.st-glass .blk-stat, .blk-stats-wrap:has(.st-glass) > .blk-eyebrow) { transition: opacity 0.8s ease; }
+  html:not(.perf-min) .pview .blk--stats.pp-reveal:not(.blk-bg-glass, .is-in) :is(.st-glass .blk-stat, .blk-stats-wrap:has(.st-glass) > .blk-eyebrow) { opacity: 0; }
 }
-html.glass-live .pview .blk-stats.st-glass .blk-stat { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; box-shadow: none; }
 .blk-stats.st-divided .blk-stat { padding: 8px 0 8px 24px; border-left: 1px solid rgb(255 255 255 / 0.15); }
 .blk-stat__v { font-family: var(--font-display); font-weight: 700; font-size: clamp(36px, 4vw, 64px); line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .blk-stats.col-accent .blk-stat__v { color: var(--accent); }

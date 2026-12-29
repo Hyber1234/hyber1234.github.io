@@ -40,6 +40,8 @@ export function applyPreview() {
   const skills = document.querySelector('[data-cms-list="about.skills"]');
   if (skills) skills.innerHTML = s.about.skills.map((k) => `<li>${k.replace(/</g, '&lt;')}</li>`).join('');
   document.documentElement.style.setProperty('--accent', s.appearance.accent);
+  document.documentElement.style.setProperty('--glass-tint', String(s.appearance.glassStrength));
+  document.documentElement.style.setProperty('--glass-frost', String(s.appearance.frost));
   // project pages: re-render every published article from the draft
   const pub = data.projects.filter((p) => p.status === 'published');
   // Projects grid: same card renderer as the build (titles, order, covers, logos, tags)

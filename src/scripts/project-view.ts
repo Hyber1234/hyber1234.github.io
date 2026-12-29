@@ -47,6 +47,14 @@ const fin = (a: Animation, ms: number) =>
 const ready = (img: HTMLImageElement | null) =>
   img ? Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 400))]) : Promise.resolve();
 
+/** fades an article's sections out one by one. Never fade the article or the view itself: opacity on
+ *  anything around a glass card cuts its blur off from the background (blocks.css, .blk-bg-glass) */
+const fadeSections = (a: HTMLElement, ms: number) => {
+  const on = Array.from(a.children).filter((el) => { const b = el.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; });
+  const anims = on.map((el) => el.animate([{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], { duration: ms, fill: 'forwards' }));
+  return { done: Promise.all(anims.map((x) => fin(x, ms))), cancel: () => anims.forEach((x) => x.cancel()) };
+};
+
 export function createProjectView(): ProjectViewController | null {
   const view = document.querySelector<HTMLElement>('.pview');
   const scroller = view?.querySelector<HTMLElement>('.pview__scroll');
@@ -214,9 +222,10 @@ export function createProjectView(): ProjectViewController | null {
       // plain change: fade
       if (wasOpen && slug !== s) {
         const old = articleOf(slug!)!;
-        fin(old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' }), 220).then(() => {
+        const gone = fadeSections(old, 220);
+        gone.done.then(() => {
+          gone.cancel();
           if (my !== token) return;
-          old.getAnimations().forEach((x) => x.cancel());
           const a = stage(s);
           unstage(a);
         }).catch(() => {});
@@ -251,8 +260,8 @@ export function createProjectView(): ProjectViewController | null {
     };
     if (wasOpen && slug !== s) {
       // project → next project: the old page clears first, the photo waits in place
-      fin(articleOf(slug!)!.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' }), 220)
-        .then(() => { articles.forEach((x) => x.getAnimations().forEach((an) => an.cancel())); launch(); })
+      const gone = fadeSections(articleOf(slug!)!, 220);
+      gone.done.then(() => { gone.cancel(); launch(); })
         .catch(() => {});
     } else {
       launch();
@@ -272,10 +281,11 @@ export function createProjectView(): ProjectViewController | null {
     view.setAttribute('inert', '');
     view.setAttribute('aria-hidden', 'true');
     // the page clears around the photo, then the photo travels
-    return fin(view.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }), 200)
+    const gone = fadeSections(a, 200);
+    return gone.done
       .then(() => {
         view.classList.remove('is-active');
-        view.getAnimations().forEach((x) => x.cancel());
+        gone.cancel();
         reset(a);
         if (my !== token) { f.clone.remove(); return null; }
         const r1 = target.getBoundingClientRect();

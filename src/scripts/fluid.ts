@@ -41,9 +41,10 @@ const CONFIG = {
   AMBIENT_FORCE: 0.32, // how hard an ambient stir pushes (its ink stays the same → same look)
 };
 
-// Elements rendered as glass panels over the liquid.
-// page-builder blocks with the Glass background get the same shader glass as the panels
-const GLASS_SELECTOR = '.header, .hero, .playground, .socials__link, .socials__stripes, .pp-overview:not(.ov-plain), .pp .blk-bg-glass, .pp .blk-stats.st-glass .blk-stat';
+// Elements rendered as glass panels over the liquid. Only ones that NEVER scroll belong here: this
+// canvas is fixed and redrawn by script, the browser scrolls on its own thread, so glass drawn here
+// trails a scrolling card. Glass cards on project pages are CSS (blocks.css, .blk-bg-glass).
+const GLASS_SELECTOR = '.header, .hero, .playground, .socials__link, .socials__stripes';
 
 const VERT = `#version 300 es
 precision highp float;
@@ -157,7 +158,6 @@ uniform vec2 uView;            // viewport in CSS px
 uniform vec4 uGlass[8];        // panel centre (x, y) + half size (w, h), CSS px, y up
 uniform float uGlassR[8];      // corner radius, px
 uniform float uGlassA[8];      // panel opacity (home panels fade out while a view is open)
-uniform vec2 uGlassClip[8];    // visible y-range (y up) — panels inside a scrolling view are cut at its edges
 uniform int uGlassCount;
 uniform float uGlassP[8];      // which tinted-glass preset each panel uses
 // Tinted glass presets (from bento-portfolio.pen → shaders/tinted-glass.glsl, "Tinted Glass" nodes)
@@ -185,7 +185,6 @@ void main () {
     float rad = min(uGlassR[i], min(hs.x, hs.y)); // pill shapes (999px radius) stay pills
     float alpha = uGlassA[i];
     if (alpha < 0.01) continue;
-    if (px.y < uGlassClip[i].x || px.y > uGlassClip[i].y) continue;
     float d = sdRoundBox(px - c, hs, rad);
     if (d > 1.0) continue;
     // Tinted glass (same as the canvas shader): thick bevelled edge that refracts, a frosted
@@ -381,15 +380,14 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   window.addEventListener('resize', () => { sized(); resize(); });
 
   /* ---------- Glass panels ----------
-     Boxes are read every frame (panels move with scroll, overscroll and transitions) —
+     Boxes are read every frame (panels move with overscroll and transitions) —
      reads only, at the start of the frame before anything writes, so no forced reflow.
      Computed styles (opacity of fading panels, corner radii) are only read while
-     something can actually be changing them: during view changes and scrolling. */
+     something can actually be changing them: during view changes. */
   let glassAll = Array.from(document.querySelectorAll<HTMLElement>(GLASS_SELECTOR));
   // content can be re-rendered (draft preview) — pick up new panels when the view changes
   window.addEventListener('viewchange', () => { glassAll = Array.from(document.querySelectorAll<HTMLElement>(GLASS_SELECTOR)); radius.clear(); });
   document.documentElement.classList.add('glass-live');
-  const glassClip = new Float32Array(16);
   const glassData = new Float32Array(32);
   const glassR = new Float32Array(8);
   const glassA = new Float32Array(8);
@@ -407,20 +405,18 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   window.addEventListener('viewchange', () => stylesLive(2600));
   // page-level class changes (intro → reveal phases, view classes) can change what's visible
   new MutationObserver(() => stylesLive(2600)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-  window.addEventListener('scroll', () => stylesLive(1300), { capture: true, passive: true });
   window.addEventListener('resize', () => { radius.clear(); stylesLive(500); });
   let presetsSet = false;
   const frostNorm = (t: number) => 1 / (0.1 + 8 * (0.045 + (t >= 16 ? 0.04 : 0) + (t >= 24 ? 0.0275 : 0)));
 
   // which panels are on screen: worked out while something can be changing them (and twice a second
   // regardless), not on every frame
-  type Panel = { el: HTMLElement; home: boolean; view: HTMLElement | null; art: HTMLElement | null; blk: HTMLElement | null; preset: number };
+  type Panel = { el: HTMLElement; home: boolean; preset: number };
   const info = new WeakMap<HTMLElement, Panel>();
   const panelOf = (el: HTMLElement) => {
     let p = info.get(el);
     if (!p) {
-      const view = el.closest<HTMLElement>('.pview');
-      p = { el, home: !!homeGrid?.contains(el), view, art: el.closest<HTMLElement>('.pp'), blk: view ? el.parentElement?.closest<HTMLElement>('.blk') ?? null : null, preset: el.classList.contains('socials__stripes') ? 1 : 0 };
+      p = { el, home: !!homeGrid?.contains(el), preset: el.classList.contains('socials__stripes') ? 1 : 0 };
       info.set(el, p);
     }
     return p;
@@ -441,37 +437,17 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
         alphaCache.set(homeGrid, gridA);
       } else gridA = alphaCache.get(homeGrid) ?? 1;
     }
-    // up to 8 panels: skip the faded-out home grid while a view is open, and project panels
-    // that are scrolled out of sight, so the visible ones always get the glass
+    // up to 8 panels; the faded-out home grid is skipped while a view is open
     const nowT = performance.now();
     if (live || nowT - listedAt > 500) {
       listedAt = nowT;
-      const wh = innerHeight;
       panels = glassAll.filter((el) => {
-        const p = panelOf(el);
-        if (el.closest('[hidden]') || (p.view && !p.view.classList.contains('is-active'))) return false;
-        if (gridA === 0 && p.home) return false;
-        if (p.view) { const b = el.getBoundingClientRect(); if (b.bottom < 0 || b.top > wh) return false; }
-        return true;
+        if (el.closest('[hidden]')) return false;
+        return !(gridA === 0 && panelOf(el).home);
       }).slice(0, 8).map(panelOf);
     }
-    let clipV: HTMLElement | null = null, clipR: DOMRect | null = null;
-    panels.forEach(({ el, home, view, art, blk, preset }, i) => {
-      glassClip[i * 2] = -1e5; glassClip[i * 2 + 1] = 1e5;
-      if (home) glassA[i] = gridA;
-      else if (view) {
-        // frosted card in a project view: fades with the view / its article / its own entrance
-        if (live || !alphaCache.has(el)) {
-          const cs = getComputedStyle(el);
-          // a glass card inside a block (stat cards) also fades with that block's entrance
-          alphaCache.set(el, cs.visibility === 'hidden' ? 0
-            : parseFloat(cs.opacity) * parseFloat(getComputedStyle(art!).opacity) * parseFloat(getComputedStyle(view).opacity)
-              * (blk ? parseFloat(getComputedStyle(blk).opacity) : 1));
-        }
-        glassA[i] = alphaCache.get(el)!;
-        if (clipV !== view) { clipV = view; clipR = view.firstElementChild!.getBoundingClientRect(); }
-        glassClip[i * 2] = cr.bottom - clipR!.bottom; glassClip[i * 2 + 1] = cr.bottom - clipR!.top;
-      } else glassA[i] = 1;
+    panels.forEach(({ el, home, preset }, i) => {
+      glassA[i] = home ? gridA : 1;
       glassP[i] = preset;
       const b = el.getBoundingClientRect();
       // panel centre in the canvas's own space (y up)
@@ -486,7 +462,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     // redraws between background frames (and while frozen): the background hasn't moved, so if
     // no glass panel moved either, skip it
     if (still || live) {
-      const key = `${panels.length},${glassData.join(',')}${glassA.join(',')}${glassClip.join(',')}`;
+      const key = `${panels.length},${glassData.join(',')}${glassA.join(',')}`;
       if (still && key === lastGlass) return;
       lastGlass = key;
     }
@@ -512,7 +488,6 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     gl.uniform4fv(P.display.u['uGlass[0]'], glassData);
     gl.uniform1fv(P.display.u['uGlassR[0]'], glassR);
     gl.uniform1fv(P.display.u['uGlassA[0]'], glassA);
-    gl.uniform2fv(P.display.u['uGlassClip[0]'], glassClip);
     gl.uniform1i(P.display.u.uGlassCount, fxOff('glass') || k.lite ? 0 : panels.length);
     gl.uniform1fv(P.display.u['uGlassP[0]'], glassP);
     if (!presetsSet) {
@@ -586,7 +561,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
 
   /* The background drifts a fraction of a pixel per frame, so it is redrawn about 30 times a second
      and looks the same as at 60 / 120 / 144 — for half to a fifth of the GPU work. In between, only
-     the glass is redrawn, and only when a panel has really moved (scrolling, transitions). */
+     the glass is redrawn, and only when a panel has really moved (overscroll, transitions). */
   const SURF_MS = 26; // → every 2nd frame at 60 Hz, every 4th at 120 / 144 Hz
   // the fullscreen playground board covers everything here
   const covered = () => { const c = document.documentElement.classList; return c.contains('survival-open') || (c.contains('view-lab') && performance.now() > stylesLiveUntil); };
@@ -616,7 +591,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     pollTimer();
     if (profOn()) pPoll();
     reportCpu('fluid', performance.now() - t0);
-    // frozen: keep the last frame and stop the loop (scroll / view changes / resize redraw it)
+    // frozen: keep the last frame and stop the loop (view changes / resize redraw it)
     raf = frozen ? 0 : requestAnimationFrame(frame);
   };
   onKnobs((next) => {
@@ -631,13 +606,6 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     if (!first && frozen && palT0 >= 0) redrawFor(PAL_MS); // frozen in the middle of a colour blend: finish it
     first = false;
   });
-  // frozen: keep glass panels aligned while a view scrolls
-  let scrollQueued = false;
-  window.addEventListener('scroll', () => {
-    if (!frozen || scrollQueued) return;
-    scrollQueued = true;
-    requestAnimationFrame(() => { scrollQueued = false; render(true); });
-  }, { capture: true, passive: true });
   window.addEventListener('resize', () => { if (frozen) requestAnimationFrame(() => { lastGlass = ''; render(); }); });
   /* Frozen: the picture is still redrawn while a view change moves the glass panels or blends the
      colours. There is only ever ONE such loop; another view change just extends it. (Each used to
