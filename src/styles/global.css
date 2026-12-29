@@ -932,16 +932,6 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
   pointer-events: none;
 }
 .pview.is-active { visibility: visible; pointer-events: auto; }
-/* phones, tablets, laptops (html.nav-hides, set by project-view.ts): scrolling down a project slides
-   the header up out of the way and the project takes its room; scrolling up brings it straight back.
-   Both only move by a transform; the view is made taller before it goes up and shorter after it
-   has come down, so nothing is laid out again in between. */
-html.nav-hides .header { transform-origin: 50% 0; transition: margin 0.6s cubic-bezier(0.65, 0, 0.25, 1), transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s; }
-html.nav-hides.nav-up .header { transform: translateY(calc(-1 * var(--view-top, 110px))) scale(0.94); visibility: hidden; transition-delay: 0s, 0s, 0.34s; }
-html.nav-hides .pview { transition: transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1), bottom 0s 0.34s; }
-html.nav-hides .pview.is-raised { transform: translateY(calc(-1 * var(--view-top, 110px))); bottom: calc(-1 * var(--view-top, 110px)); transition-delay: 0s; }
-html.nav-hides .pview.is-raised.view-fade-out { animation-name: none; }
-@media (prefers-reduced-motion: reduce) { html.nav-hides :is(.header, .pview) { transition: none !important; } }
 .pview__scroll {
   height: 100%;
   overflow-y: auto;
@@ -951,6 +941,26 @@ html.nav-hides .pview.is-raised.view-fade-out { animation-name: none; }
   border-radius: var(--radius) var(--radius) 0 0;
 }
 .pp { --pp-gap: 30px; display: flex; flex-direction: column; gap: var(--pp-gap); padding-bottom: var(--pad); }
+/* Phones, tablets, laptops (by the size of the screen, not the window; same query in project-view.ts):
+   scrolling down a project folds the header up into its top edge, tied to the scroll, and the
+   project's frame grows into that room until its margin above is the one it has below.
+   Only the frame's top edge moves (inline `top` on .pview). The scroller inside hangs from the
+   frame's bottom at its full height, so the page itself never shifts or gets laid out again. */
+@media (max-device-width: 1800px), (hover: none) and (pointer: coarse) {
+  .pview { bottom: var(--pad); overflow: hidden; border-radius: var(--radius); }
+  .pview__scroll {
+    position: absolute; left: 0; right: 0; bottom: 0; border-radius: 0;
+    height: calc(100vh - 2 * var(--pad)); height: calc(100dvh - 2 * var(--pad));
+    padding-top: calc(var(--view-top, 110px) - var(--pad)); /* the header's room */
+  }
+  .pp { padding-bottom: 0; }
+}
+/* the fold: --nav-k goes 1 → 0. The bar loses height only; what's in it shrinks evenly with it
+   (the bar's own squeeze already does the height, so the children add the width) */
+.header.is-folding { transform: scaleY(var(--nav-k)); transform-origin: 50% 0; border-radius: var(--radius) / calc(var(--radius) / var(--nav-k)); opacity: calc(var(--nav-k) * 6); }
+.header.is-folding > * { scale: var(--nav-k) 1; transform-origin: 0 50%; }
+.header.is-folding > .header__nav { transform-origin: 100% 50%; }
+.header.is-folded { visibility: hidden; }
 .pp[hidden] { display: none; }
 .header__link.is-active { color: var(--text); }
 .header__link.is-active::after { transform: scaleX(1); }
