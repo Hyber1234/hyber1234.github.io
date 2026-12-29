@@ -266,13 +266,13 @@
           "hidden": false
         },
         "type": "text",
-        "eyebrow": "The landing page",
-        "showEyebrow": true,
-        "heading": "One job: claim your handle",
+        "eyebrow": "",
+        "showEyebrow": false,
+        "heading": "The Landing Page",
         "level": "h2",
-        "body": "<p>The claim field sits in the hero and comes back at the very end, so there's always one next step.</p>",
+        "body": "<p>Once everything was put together and defined the landing page was designed.</p>",
         "width": "full",
-        "align": "left",
+        "align": "center",
         "columns": 1,
         "size": "body"
       },
@@ -299,59 +299,31 @@
         "full": true
       },
       {
-        "id": "b50c86dwqs",
+        "id": "bt665qhdxn",
         "common": {
-          "name": "Features",
+          "name": "",
           "anchor": "",
-          "bg": "glass",
+          "bg": "none",
           "above": "m",
           "below": "m",
           "entrance": "fade",
           "show": "all",
           "hidden": false
         },
-        "type": "imageText",
-        "media": {
-          "kind": "image",
-          "src": "/media/gang-exposed-features-hojes.webp",
-          "poster": ""
-        },
-        "position": "left",
-        "ratio": "1/2",
-        "valign": "center",
-        "eyebrow": "Detail",
-        "heading": "Red means \"this one\"",
-        "body": "<p>Cards stay dark until you point at them. Only the one you're on lights up.</p>",
-        "stack": true,
-        "phoneLook": {
-          "common.bg": "none"
-        }
-      },
-      {
-        "id": "b0blhharcp",
-        "common": {
-          "name": "Pricing",
-          "anchor": "",
-          "bg": "glass",
-          "above": "m",
-          "below": "l",
-          "entrance": "fade",
-          "show": "all",
-          "hidden": false
-        },
-        "type": "imageText",
-        "media": {
-          "kind": "image",
-          "src": "/media/gang-exposed-pricing-oaaa8.webp",
-          "poster": ""
-        },
-        "position": "right",
-        "ratio": "1/2",
-        "valign": "center",
-        "eyebrow": "Detail",
-        "heading": "A can or a diamond",
-        "body": "<p>The free plan gets the spray can, premium gets the diamond. You can tell them apart before you read a word.</p>",
-        "stack": true
+        "type": "gallery",
+        "images": [
+          {
+            "src": "/media/gang-cover-jmkla.webp",
+            "alt": "",
+            "caption": ""
+          }
+        ],
+        "layout": "mosaic",
+        "rowHeight": "m",
+        "columns": 3,
+        "phoneColumns": 2,
+        "gap": "normal",
+        "lightbox": true
       },
       {
         "id": "bx0vm3sqq6",
@@ -370,7 +342,7 @@
         "showEyebrow": false,
         "heading": "Try out the live prototype",
         "level": "h2",
-        "body": "",
+        "body": "Play around with the live prototype and test it at different screen sizes.",
         "width": "narrow",
         "align": "center",
         "columns": 1,
@@ -444,7 +416,7 @@
         }
       }
     ],
-    "updated": "2026-12-28T19:03:47.805Z",
+    "updated": "2026-12-29T14:36:25.966Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
