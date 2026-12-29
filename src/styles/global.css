@@ -932,6 +932,16 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
   pointer-events: none;
 }
 .pview.is-active { visibility: visible; pointer-events: auto; }
+/* phones, tablets, laptops (html.nav-hides, set by project-view.ts): scrolling down a project slides
+   the header up out of the way and the project takes its room; scrolling up brings it straight back.
+   Both only move by a transform; the view is made taller before it goes up and shorter after it
+   has come down, so nothing is laid out again in between. */
+html.nav-hides .header { transform-origin: 50% 0; transition: margin 0.6s cubic-bezier(0.65, 0, 0.25, 1), transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s; }
+html.nav-hides.nav-up .header { transform: translateY(calc(-1 * var(--view-top, 110px))) scale(0.94); visibility: hidden; transition-delay: 0s, 0s, 0.34s; }
+html.nav-hides .pview { transition: transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1), bottom 0s 0.34s; }
+html.nav-hides .pview.is-raised { transform: translateY(calc(-1 * var(--view-top, 110px))); bottom: calc(-1 * var(--view-top, 110px)); transition-delay: 0s; }
+html.nav-hides .pview.is-raised.view-fade-out { animation-name: none; }
+@media (prefers-reduced-motion: reduce) { html.nav-hides :is(.header, .pview) { transition: none !important; } }
 .pview__scroll {
   height: 100%;
   overflow-y: auto;

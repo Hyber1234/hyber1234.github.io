@@ -443,6 +443,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
       listedAt = nowT;
       panels = glassAll.filter((el) => {
         if (el.closest('[hidden]')) return false;
+        if (el.id === 'header' && document.documentElement.classList.contains('nav-hides')) return false; // it moves with scrolling there: CSS glass
         return !(gridA === 0 && panelOf(el).home);
       }).slice(0, 8).map(panelOf);
     }

@@ -132,6 +132,35 @@ export function createProjectView(): ProjectViewController | null {
     };
     if (Math.abs(v) > 1) coast = requestAnimationFrame(step);
   });
+  /* Phones, tablets and laptops: the header leaves while scrolling down a project and is back at the
+     first bit of scrolling up (global.css, html.nav-hides). Goes by the size of the SCREEN, not the
+     window: a big desktop monitor keeps its header however small the browser window is. */
+  const root = document.documentElement;
+  const small = matchMedia('(max-device-width: 1800px), (hover: none) and (pointer: coarse)');
+  let navLast = 0, navRun = 0;
+  const navUp = (up: boolean) => { root.classList.toggle('nav-up', up); view.classList.toggle('is-raised', up); navRun = 0; };
+  const navMode = () => {
+    const on = small.matches && root.classList.contains('view-project');
+    root.classList.toggle('nav-hides', on);
+    if (!on && small.matches) root.classList.remove('nav-up'); // leaving: the view stays put while it fades
+    else navUp(false);
+  };
+  scroller.addEventListener('scroll', () => {
+    const max = maxTop(), top = Math.max(0, Math.min(max, scroller.scrollTop)); // (rubber-banding isn't scrolling)
+    const d = top - navLast;
+    navLast = top;
+    if (!d || !live() || !root.classList.contains('nav-hides')) return;
+    navRun = Math.sign(d) === Math.sign(navRun) ? navRun + d : d;
+    const isUp = root.classList.contains('nav-up');
+    // (not in the last stretch: the taller view would run out of page and be pulled back)
+    if (!isUp && navRun > 12 && top > 60 && max - top > view.offsetTop + 20) navUp(true);
+    else if (isUp && (navRun < -3 || top < 20)) navUp(false);
+  }, { passive: true });
+  document.getElementById('header')?.addEventListener('focusin', () => { if (root.classList.contains('nav-up')) navUp(false); });
+  window.addEventListener('viewchange', navMode);
+  small.addEventListener('change', navMode);
+  navMode();
+
   let token = 0; // newer navigation cancels the follow-ups of an older one
 
   // sections rise (and their text waves in) as they scroll into view
@@ -168,6 +197,14 @@ export function createProjectView(): ProjectViewController | null {
     view.removeAttribute('inert');
     view.setAttribute('aria-hidden', 'false');
     scroller.scrollTop = 0;
+    // back under the header at once: the photo's landing place is measured right after this
+    if (view.classList.contains('is-raised')) {
+      view.style.transition = 'none';
+      navUp(false);
+      void view.offsetWidth;
+      view.style.transition = '';
+    }
+    navLast = 0;
     return a;
   };
   // the photo has landed: bring the page in — hero text waves, sections rise in turn

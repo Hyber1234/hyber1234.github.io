@@ -65,7 +65,7 @@
    and grain. --glass-tint / --glass-frost come from the CMS (Appearance → Glass panels, Shell.astro).
    Careful: an ancestor with opacity < 1 cuts the blur off from the background, so fade the cards
    themselves, not .pview / .pp (see view-fade-* in global.css and fadeSections in project-view.ts). */
-.pp-overview:not(.ov-plain), .blk-bg-glass, .blk-stats.st-glass .blk-stat {
+.pp-overview:not(.ov-plain), .blk-bg-glass, .blk-stats.st-glass .blk-stat, html.nav-hides .header {
   background:
     url('/glass-grain.png') 0 0 / 96px 96px,
     linear-gradient(to top right, transparent 13%, rgb(255 255 255 / 0.012) 27%, rgb(255 255 255 / 0.024) 41%, rgb(255 255 255 / 0.012) 55%, transparent 69%),
