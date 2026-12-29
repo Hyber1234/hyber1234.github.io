@@ -305,7 +305,7 @@
           "anchor": "",
           "bg": "none",
           "above": "m",
-          "below": "m",
+          "below": "l",
           "entrance": "fade",
           "show": "all",
           "hidden": false
@@ -314,6 +314,21 @@
         "images": [
           {
             "src": "/media/gang-cover-jmkla.webp",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "/media/meigen-7188c58e-365b-447b-81a9-ff62090cd-6tmnj.webp",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "/media/meigen-0929e437-4107-4fb0-bf92-2625cfedf-n5q0u.webp",
+            "alt": "",
+            "caption": ""
+          },
+          {
+            "src": "/media/meigen-94f35a75-13ba-4809-a8a0-cf82fe0ce-0zkzb.webp",
             "alt": "",
             "caption": ""
           }
@@ -416,7 +431,7 @@
         }
       }
     ],
-    "updated": "2026-12-29T14:36:25.966Z",
+    "updated": "2026-12-29T18:26:38.697Z",
     "logo": "/media/gang-exposed-logo.svg",
     "logoPosition": "left",
     "logoSize": "m",
