@@ -8,6 +8,7 @@
  */
 import type { Mode, ViewController } from './router';
 import { playWave, resetWave } from './text';
+import { foldWith } from './nav-fold';
 
 export interface ProjectsPanelController extends ViewController {
   /** laid out and open, but its content held back (a photo is about to land in a card) */
@@ -25,6 +26,11 @@ export function createProjectsPanel(): ProjectsPanelController | null {
   const card = document.querySelector<HTMLElement>('.nav-card.area-proj');
   if (!panel || !card) return null;
   const banner = panel.querySelector<HTMLElement>('.projects__banner')!;
+  // phones: banner and cards scroll together in here, and the header folds away while they do
+  const scroll = panel.querySelector<HTMLElement>('.projects__scroll')!;
+  const PHONE = '(max-width: 639px)';
+  const phone = matchMedia(PHONE);
+  foldWith({ frame: panel, scroller: scroll, view: 'projects', media: PHONE, live: () => panel.classList.contains('is-open') && !panel.classList.contains('is-staging') });
   const img = banner.querySelector<HTMLImageElement>('img')!;
   const cover = card.querySelector<HTMLElement>('.nav-card__cover');
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -48,14 +54,15 @@ export function createProjectsPanel(): ProjectsPanelController | null {
     return h;
   };
   const geometry = () => {
-    const p = panel.getBoundingClientRect();
+    const p = (phone.matches ? scroll : panel).getBoundingClientRect();
     const c = card.getBoundingClientRect();
-    const from: Box = { left: c.left - p.left, top: c.top - p.top, width: c.width, height: c.height };
-    const to: Box = { left: 0, top: 0, width: p.width, height: bannerH() };
+    const from: Box = { left: c.left - p.left, top: c.top - p.top + (phone.matches ? scroll.scrollTop : 0), width: c.width, height: c.height };
+    const to: Box = { left: 0, top: phone.matches ? parseFloat(getComputedStyle(scroll).paddingTop) : 0, width: p.width, height: bannerH() };
     return { from, to };
   };
   const px = (b: Box) => ({ left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
-  window.addEventListener('resize', () => { if (open) Object.assign(banner.style, px(geometry().to)); });
+  const place = (to: Box) => Object.assign(banner.style, px(to), phone.matches ? { top: 'calc(var(--view-top) - var(--pad))' } : {});
+  window.addEventListener('resize', () => { if (open) place(geometry().to); });
   const settle = () => { anims.forEach((a) => a.cancel()); anims = []; };
 
   const show = (mode: Mode) => {
@@ -70,8 +77,9 @@ export function createProjectsPanel(): ProjectsPanelController | null {
       img.src = cover.src;
       img.style.objectPosition = cover.style.objectPosition;
     }
+    if (mode === 'flip') scroll.scrollTop = 0; // the banner lands at the top
     const g = geometry();
-    Object.assign(banner.style, px(g.to));
+    place(g.to);
     panel.removeAttribute('inert');
     panel.setAttribute('aria-hidden', 'false');
     if (mode === 'flip') {
@@ -107,6 +115,8 @@ export function createProjectsPanel(): ProjectsPanelController | null {
     };
     if (mode === 'flip') {
       const g = geometry();
+      // scrolled out of sight (phones): it comes back in from just above the frame
+      if (phone.matches) g.to.top = Math.max(g.to.top, scroll.scrollTop + g.to.top - g.to.height);
       const delay = reduce ? 0 : 120;
       anims = [
         banner.animate([px(g.to), px(g.from)], { duration: dur, easing: EASE, delay, fill: 'forwards' }),
@@ -125,7 +135,7 @@ export function createProjectsPanel(): ProjectsPanelController | null {
     settle();
     panel.classList.remove('view-fade-out', 'view-fade-in');
     panel.classList.add('is-staging', 'is-open');
-    Object.assign(banner.style, px(geometry().to));
+    place(geometry().to);
     panel.removeAttribute('inert');
     panel.setAttribute('aria-hidden', 'false');
   };

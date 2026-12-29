@@ -212,6 +212,7 @@ const holdVideos = (html: string) => html.replace(/<video [^>]*>/g, (tag) => tag
     <!-- Projects: the Projects card grows up into a banner under the header, the project
          cards rise in below it (scripts/projects-panel.ts) -->
     <section id="projects" class={`projects projects--${pp.layout} hover-${cardHover}`} aria-label="Projects" aria-hidden="true" inert>
+      <div class="projects__scroll">{/* phones: scrolls banner and cards together; elsewhere it is not there (display: contents) */}
       <div class="projects__banner" data-glow>
         <img src={sized(projectsCover, 1200)} srcset={ss(projectsCover)} sizes="100vw" alt="" decoding="async" style={`object-position:${projectsCoverPos}`} />
         <div class="projects__banner-text">
@@ -221,6 +222,7 @@ const holdVideos = (html: string) => html.replace(/<video [^>]*>/g, (tag) => tag
       </div>
       <div class="projects__grid">
         {projects.map((p, i) => <Fragment set:html={renderCard(p, i, pp, { tilt: cardHover === 'tilt' })} />)}
+      </div>
       </div>
     </section>
 

@@ -13,6 +13,7 @@
  */
 import type { Mode, ViewController } from './router';
 import { isLite } from './perf';
+import { foldWith, resetFold } from './nav-fold';
 import { wakeVideos, restVideos } from './project-media';
 import { playWave, resetWave, ensureWaves } from './text';
 
@@ -132,68 +133,9 @@ export function createProjectView(): ProjectViewController | null {
     };
     if (Math.abs(v) > 1) coast = requestAnimationFrame(step);
   });
-  /* Phones, tablets and laptops: scrolling down a project folds the header up, tied to
-     the scroll distance (slow scroll, slow fold), and scrolling up unfolds it the same way.
-     Goes by the size of the SCREEN, not the window: a big desktop monitor keeps its header.
-     Looks and layout: global.css, .header.is-folding and the same media query. */
-  const root = document.documentElement;
-  const header = document.getElementById('header');
-  const small = matchMedia('(max-device-width: 1800px), (hover: none) and (pointer: coarse)');
-  const UNFOLD = 240, SETTLE_AFTER = 600; // ms
-  let fold = 0, foldRaf = 0, foldTo = 0, navLast = 0, navRun = 0, navIdle = 0, touching = false;
-  const room = () => (header ? parseFloat(root.style.getPropertyValue('--view-top')) - header.offsetTop || 0 : 0); // the header and the gap under it
-  const setFold = (f: number) => {
-    fold = Math.max(0, Math.min(1, f));
-    view.style.top = fold ? `calc(var(--view-top) - ${(room() * fold).toFixed(2)}px)` : '';
-    header?.style.setProperty('--nav-k', String(Math.max(0.001, 1 - fold)));
-    header?.classList.toggle('is-folding', fold > 0);
-    header?.classList.toggle('is-folded', fold === 1);
-    // its glass is CSS while it can fold (fluid.ts leaves it out): canvas glass would trail it
-    root.classList.toggle('nav-hides', small.matches && (fold > 0 || root.classList.contains('view-project')));
-  };
-  const stopFold = () => { cancelAnimationFrame(foldRaf); foldRaf = 0; };
-  const foldInto = (to: number, ms: number) => {
-    if (foldRaf && foldTo === to) return;
-    stopFold();
-    foldTo = to;
-    if (reduce) { setFold(to); return; }
-    const from = fold, t0 = performance.now();
-    const step = (now: number) => {
-      const t = Math.max(0, Math.min(1, (now - t0) / ms));
-      setFold(from + (to - from) * (1 - (1 - t) ** 3));
-      foldRaf = t < 1 ? requestAnimationFrame(step) : 0;
-    };
-    foldRaf = requestAnimationFrame(step);
-  };
-  // never left half folded: once the scrolling rests it finishes the way it was going (at the top: open)
-  const settle = () => {
-    clearTimeout(navIdle);
-    navIdle = window.setTimeout(() => {
-      if (touching) return settle();
-      if (fold > 0 && fold < 1 && !foldRaf) foldInto(navRun > 0 && navLast > room() * 0.6 ? 1 : 0, 450);
-    }, SETTLE_AFTER);
-  };
-  scroller.addEventListener('scroll', () => {
-    const top = Math.max(0, Math.min(maxTop(), scroller.scrollTop)); // (rubber-banding isn't scrolling)
-    const d = top - navLast;
-    navLast = top;
-    if (!d || !small.matches || !live() || !root.classList.contains('view-project')) return;
-    navRun = Math.sign(d) === Math.sign(navRun) ? navRun + d : d;
-    if (Math.abs(navRun) < 3 && top > 0) return; // a trembling finger
-    stopFold();
-    // gone after scrolling down twice its height, back after scrolling up as much; always whole at the very top
-    const r = Math.max(1, room()), f = Math.min(fold + d / (2 * r), top / r);
-    if (f !== fold) setFold(f);
-    settle();
-  }, { passive: true });
-  scroller.addEventListener('touchstart', () => { touching = true; }, { passive: true });
-  for (const t of ['touchend', 'touchcancel']) scroller.addEventListener(t, () => { touching = false; }, { passive: true });
-  header?.addEventListener('focusin', () => { if (fold) foldInto(0, UNFOLD); });
-  const navMode = () => { if (fold) foldInto(0, UNFOLD); else setFold(0); };
-  window.addEventListener('viewchange', navMode);
-  small.addEventListener('change', () => { stopFold(); setFold(0); });
-  window.addEventListener('resize', () => { if (fold) setFold(fold); });
-  navMode();
+  // the header folds away while scrolling down (nav-fold.ts). Goes by the size of the SCREEN, not the
+  // window (same query in global.css): a big desktop monitor keeps its header
+  foldWith({ frame: view, scroller, view: 'project', live, media: '(max-device-width: 1800px), (hover: none) and (pointer: coarse)' });
 
   let token = 0; // newer navigation cancels the follow-ups of an older one
 
@@ -232,9 +174,7 @@ export function createProjectView(): ProjectViewController | null {
     view.setAttribute('aria-hidden', 'false');
     scroller.scrollTop = 0;
     // unfolded at once: the photo's landing place is measured right after this
-    stopFold();
-    setFold(0);
-    navLast = 0;
+    resetFold();
     return a;
   };
   // the photo has landed: bring the page in — hero text waves, sections rise in turn
