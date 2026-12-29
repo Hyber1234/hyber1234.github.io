@@ -1,6 +1,6 @@
 /**
  * The folding header: scrolling down folds it up into its top edge, tied to the scroll distance
- * (slow scroll, slow fold), and scrolling up unfolds it the same way. Used by the project pages
+ * (slow scroll, slow fold), and scrolling up unfolds it the same way in half the distance. Used by the project pages
  * (phones, tablets, laptops) and the Projects panel (phones); never on large desktop screens.
  *
  * A view that takes part is a `frame` (position: fixed under the header, overflow hidden) with a
@@ -75,8 +75,8 @@ export function foldWith(o: Omit<Part, 'last' | 'media'> & { media: string }) {
     run = Math.sign(d) === Math.sign(run) ? run + d : d;
     if (Math.abs(run) < 3 && top > 0) return; // a trembling finger
     stop();
-    // gone after scrolling down twice its height, back after scrolling up as much; always whole at the very top
-    const r = Math.max(1, room()), f = Math.min(fold + d / (2 * r), top / r);
+    // gone after scrolling down twice its height, back after scrolling up half as far; always whole at the very top
+    const r = Math.max(1, room()), f = Math.min(fold + d / (d > 0 ? 2 * r : r), top / r);
     if (f !== fold) setFold(f);
     settle(p);
   }, { passive: true });
