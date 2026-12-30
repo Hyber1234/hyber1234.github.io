@@ -11,8 +11,8 @@
 import { splitLetters } from './intro';
 
 export const WAVE_SELECTOR = [
-  // Projects panel
-  '.projects__eyebrow', '.projects__title', '.pcard__year', '.pcard__title',
+  // project cards
+  '.pcard__year', '.pcard__title',
   // project pages
   '.pp-title', '.pp-tags li', '.pp-eyebrow', '.pp-statement', '.pp-body-copy',
   '.pp-facts dt', '.pp-facts dd', '.pp-next__title', '.pp-hero__statement',

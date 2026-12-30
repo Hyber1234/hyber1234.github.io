@@ -834,7 +834,7 @@ export function initPlayground(box: HTMLElement) {
   };
   onKnobs(() => wake());
   // pause while the home page is hidden behind a view; resume when it's back
-  window.addEventListener('viewchange', () => {
+  for (const type of ['viewchange', 'homeback']) window.addEventListener(type, () => {
     if (!homeHidden() && visible && !raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
   });
   new IntersectionObserver(([entry]) => {

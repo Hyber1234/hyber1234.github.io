@@ -23,6 +23,7 @@ const { title, href, image, srcset, position = 'center', class: className, cms, 
     {icon && <PixelIcon name={icon} />}
     <span class="nav-card__title" data-cms={cms ? cms + ".title" : undefined}>{title}</span>
   </span>
+  <slot />
 </a>
 
 <style>

@@ -93,13 +93,14 @@ const holdVideos = (html: string) => html.replace(/<video [^>]*>/g, (tag) => tag
       }, true);
       addEventListener('load', function () { try { sessionStorage.removeItem('css-retry'); } catch (_) {} });
     </script>
-    <!-- arriving on /#about or /#projects: open that view straight away, no intro or home first -->
+    <!-- arriving on /#about, /#projects…: open that view straight away, no intro first -->
     <script is:inline>
       (function () {
         var h = location.hash, c = document.documentElement.classList;
         if ((h === '#about' || h === '#projects' || h === '#lab' || h === '#playground') && location.pathname === '/') {
           c.remove('intro');
-          c.add('view-open', 'view-' + (h === '#playground' ? 'lab' : h.slice(1)), 'skip-intro', 'revealed', 'logo-landed');
+          c.add('view-' + (h === '#playground' ? 'lab' : h.slice(1)), 'skip-intro', 'revealed', 'logo-landed');
+          if (h !== '#projects') c.add('view-open'); // projects is part of the home page
         }
       })();
     </script>
@@ -118,10 +119,8 @@ const holdVideos = (html: string) => html.replace(/<video [^>]*>/g, (tag) => tag
     <div class="intro-overlay" aria-hidden="true">
       <video class="intro-overlay__video" src="/intro.mp4" muted playsinline preload="auto"></video>
     </div>
-    <p class="overscroll-msg" aria-hidden="true">Nothing down here :P</p>
     <div class="page">
-      <!-- inside the page so the glass panels it draws move with the cards (overscroll
-           bounce / stretch on phones moves the page, not a fixed layer) -->
+      <!-- inside the page: the glass panels it draws are measured against it -->
       <canvas class="liquid-bg" aria-hidden="true"></canvas>
       <header id="header" class="card header">
         <a href="/" class="header__logo" aria-label="Home" set:html={logo} />
@@ -133,7 +132,10 @@ const holdVideos = (html: string) => html.replace(/<video [^>]*>/g, (tag) => tag
         </nav>
       </header>
 
-      <main id="bento-grid" class="grid">
+      <!-- scrolling down grows the Projects card into #projects below the grid (scripts/projects-panel.ts) -->
+      <main id="bento-grid" class="home">
+      <div class="home__scroll"><div class="home__track">
+      <div class="grid">
         <div class="col col--left">
           <NavCard class="area-about" title={home.aboutTitle} href="/#about" image={home.aboutImage} position={home.aboutFocus} cms="home.about" icon="person" tone="about" />
           <a href="/#playground" class="card lab-card area-lab tone-lab" data-glow data-tilt aria-label="Playground: experiments and explorations">
@@ -169,7 +171,10 @@ const holdVideos = (html: string) => html.replace(/<video [^>]*>/g, (tag) => tag
             <p class="hero__eyebrow" data-cms="hero.eyebrow">{hero.eyebrow}</p>
             <h1 class="hero__headline"><span class="hero__accent" data-cms-html="hero.line1" set:html={line1} /><br /> <span data-cms="hero.line2">{hero.line2}</span></h1>
           </section>
-          <NavCard class="area-proj" title={home.projectsTitle} href="/#projects" image={sized(projectsCover, 1200)} srcset={ss(projectsCover)} position={projectsCoverPos} cms="home.projects" covers={homeCovers} icon="folder" tone="projects" />
+          <NavCard class="area-proj" title={home.projectsTitle} href="/#projects" image={sized(projectsCover, 1200)} srcset={ss(projectsCover)} position={projectsCoverPos} cms="home.projects" covers={homeCovers} icon="folder" tone="projects">
+            <span class="nav-card__melt" aria-hidden="true"></span>
+            <span class="nav-card__cue" aria-hidden="true"><PixelIcon name="down" /></span>
+          </NavCard>
         </div>
 
         <div class="col col--right">
@@ -206,25 +211,17 @@ const holdVideos = (html: string) => html.replace(/<video [^>]*>/g, (tag) => tag
             {site.linesBar && <canvas class="socials__stripes" data-shader="/diagonal-stripes.glsl" aria-hidden="true"></canvas>}
           </nav>
         </div>
+      </div>
+
+      <span class="projects__neck" aria-hidden="true"></span>
+      <section id="projects" class={`projects projects--${pp.layout} hover-${cardHover}`} aria-labelledby="projects-title" tabindex="-1">
+        {projects.map((p, i) => <Fragment set:html={renderCard(p, i, pp, { tilt: cardHover === 'tilt' })} />)}
+      </section>
+      <span class="projects__corner" aria-hidden="true"></span><span class="projects__corner" aria-hidden="true"></span>
+      <h2 class="projects__title" id="projects-title"><PixelIcon name="folder" /><span data-cms="projectsPage.title">{pp.title}</span></h2>
+      </div></div>
       </main>
     </div>
-
-    <!-- Projects: the Projects card grows up into a banner under the header, the project
-         cards rise in below it (scripts/projects-panel.ts) -->
-    <section id="projects" class={`projects projects--${pp.layout} hover-${cardHover}`} aria-label="Projects" aria-hidden="true" inert>
-      <div class="projects__scroll">{/* phones: scrolls banner and cards together; elsewhere it is not there (display: contents) */}
-      <div class="projects__banner" data-glow>
-        <img src={sized(projectsCover, 1200)} srcset={ss(projectsCover)} sizes="100vw" alt="" decoding="async" style={`object-position:${projectsCoverPos}`} />
-        <div class="projects__banner-text">
-          <p class="projects__eyebrow" data-cms="projectsPage.eyebrow">{pp.eyebrow}</p>
-          <h2 class="projects__title" data-cms="projectsPage.title">{pp.title}</h2>
-        </div>
-      </div>
-      <div class="projects__grid">
-        {projects.map((p, i) => <Fragment set:html={renderCard(p, i, pp, { tilt: cardHover === 'tilt' })} />)}
-      </div>
-      </div>
-    </section>
 
     <!-- About me: expands out of the About card to fill the screen (scripts/about.ts) -->
     <script type="application/json" id="lab-data" set:html={JSON.stringify(lab).replace(/</g, '\\u003c')} />

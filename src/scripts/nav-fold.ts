@@ -1,14 +1,16 @@
 /**
  * The folding header: scrolling down folds it up into its top edge, tied to the scroll distance
  * (slow scroll, slow fold), and scrolling up unfolds it the same way in half the distance. Used by the project pages
- * (phones, tablets, laptops) and the Projects panel (phones); never on large desktop screens.
+ * (phones, tablets, laptops) and the home page (phones); never on large desktop screens.
  *
  * A view that takes part is a `frame` (position: fixed under the header, overflow hidden) with a
  * `scroller` inside that hangs from the frame's bottom at its full height and has the header's
  * room as padding on top. Only the frame's top edge moves, so the content never shifts.
  * Looks and layout: global.css, .header.is-folding and the media queries around it.
  */
-type Part = { frame: HTMLElement; scroller: HTMLElement; media: MediaQueryList; view: string; live: () => boolean; last: number };
+type Part = { frame: HTMLElement; scroller: HTMLElement; media: MediaQueryList; view: string; live: () => boolean; last: number;
+  /** taking part right now (default: its view is open) */ on?: () => boolean;
+  /** the header keeps its canvas glass here until it actually folds */ glass?: boolean };
 
 const root = document.documentElement;
 const parts: Part[] = [];
@@ -18,7 +20,7 @@ let fold = 0, raf = 0, goal = 0, run = 0, idle = 0, touching = false;
 
 /** the header and the gap under it */
 const room = () => (header ? parseFloat(root.style.getPropertyValue('--view-top')) - header.offsetTop || 0 : 0);
-const current = () => parts.find((p) => p.media.matches && root.classList.contains(`view-${p.view}`));
+const current = () => parts.find((p) => p.media.matches && (p.on ? p.on() : root.classList.contains(`view-${p.view}`)));
 const setFold = (f: number) => {
   fold = Math.max(0, Math.min(1, f));
   const top = fold ? `calc(var(--view-top) - ${(room() * fold).toFixed(2)}px)` : '';
@@ -27,7 +29,7 @@ const setFold = (f: number) => {
   header?.classList.toggle('is-folding', fold > 0);
   header?.classList.toggle('is-folded', fold === 1);
   // its glass is CSS while it can fold (fluid.ts leaves it out): canvas glass would trail it
-  root.classList.toggle('nav-hides', fold > 0 || !!current());
+  root.classList.toggle('nav-hides', fold > 0 || (!!current() && !current()!.glass));
 };
 const stop = () => { cancelAnimationFrame(raf); raf = 0; };
 const foldInto = (to: number, ms: number) => {

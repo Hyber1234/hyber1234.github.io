@@ -313,7 +313,7 @@ export function initCarousel(box: HTMLElement) {
     raf = visible && !homeHidden() && !resting ? requestAnimationFrame(frame) : 0;
   };
   const resume = () => { if (visible && !homeHidden() && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
-  window.addEventListener('viewchange', resume); // paused while a view covers the home page
+  for (const type of ['viewchange', 'homeback']) window.addEventListener(type, resume); // paused while a view covers the home page
   for (const type of ['pointerdown', 'wheel'] as const) box.addEventListener(type, () => resume(), { passive: true });
   onKnobs((k) => { auto = k.lite ? 0 : drift; resume(); });
   new IntersectionObserver(([entry]) => {

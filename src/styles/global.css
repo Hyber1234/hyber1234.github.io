@@ -142,24 +142,6 @@ html.revealing :is(
   to { opacity: 1; filter: none; transform: none; }
 }
 
-/* ---------- Overscroll message (revealed under the page) ---------- */
-.overscroll-msg {
-  --reveal: 0;
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 22px;
-  margin: 0;
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  letter-spacing: 0.5px;
-  color: var(--muted);
-  opacity: var(--reveal);
-  transform: translateY(calc((1 - var(--reveal)) * 12px));
-  pointer-events: none;
-}
-
 /* ---------- Page ---------- */
 .page {
   position: relative;
@@ -306,10 +288,23 @@ html.revealing :is(
 @media (prefers-reduced-motion: reduce) {
 }
 
+/* ---------- Home: a frame under the header that the page scrolls in (scripts/projects-panel.ts) ---------- */
+.home {
+  --home-h: calc(100vh - var(--view-top, 111px) - var(--pad));
+  --home-h: calc(100dvh - var(--view-top, 111px) - var(--pad));
+  position: absolute;
+  top: var(--view-top, 111px); left: var(--pad); right: var(--pad); bottom: var(--pad);
+}
+.home__scroll { position: absolute; inset: 0; }
+.home__track { position: relative; }
+/* arriving on /#projects: nothing shows until it has been scrolled to its place */
+html.view-projects:not(.home-ready) .home { visibility: hidden; }
+
 /* ---------- Grid (desktop) ---------- */
 .grid {
-  flex: 1;
-  min-height: 0;
+  position: relative;
+  z-index: 1; /* over the part of the Projects base that sits behind its card */
+  height: var(--home-h); /* one screen, exactly */
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.277fr) minmax(0, 1fr);
   gap: var(--gap);
@@ -579,12 +574,13 @@ html.revealed .hero .split-word { overflow: visible; clip-path: none; }
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas:
       'hero hero'
-      'about proj'
+      'about lab'
+      'about dvd'
       'mock mock'
-      'lab dvd'
-      'email social';
+      'email social'
+      'proj proj'; /* last and full width: it grows down from here */
     /* rows share the screen height in proportion, so it always fits exactly */
-    grid-template-rows: minmax(0, 1.05fr) minmax(0, 1.75fr) minmax(0, 0.95fr) minmax(0, 0.95fr) 52px;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 0.8fr) 52px minmax(0, 1.6fr);
   }
   .col { display: contents; }
   .area-hero { grid-area: hero; height: auto; }
@@ -610,14 +606,15 @@ html.revealed .hero .split-word { overflow: visible; clip-path: none; }
 @media (max-width: 639px) {
   :root { --gap: 12px; }
   .grid {
-    /* no mockups strip on phones: the Lab and the logo game take its row */
+    /* no mockups strip on phones */
     grid-template-areas:
       'hero hero'
-      'about proj'
-      'lab dvd'
+      'about lab'
+      'about dvd'
       'email email'
-      'social social';
-    grid-template-rows: minmax(0, 1.15fr) minmax(0, 1.5fr) minmax(0, 1.6fr) auto 48px; /* taller hero row: readable headline */
+      'social social'
+      'proj proj';
+    grid-template-rows: minmax(0, 1.63fr) minmax(0, 1fr) minmax(0, 1fr) auto 48px minmax(0, 2.27fr);
   }
   .area-mock { display: none; }
   .header { padding: 10px 16px; }
@@ -791,55 +788,56 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
   .about .split-char, .about.is-open .split-char { transform: none; animation: none; }
 }
 
-/* ---------- Projects panel (index) ----------
-   Sits under the header (which stays put). projects-panel.ts grows the banner out of the
-   Projects card, then the project cards rise in one after another. */
+/* ---------- Projects grows out of its home card ----------
+   Large screens: three pieces of one colour look like one card. The neck lengthens the card, the base
+   (.projects) spreads from the card's width to the full width under the side columns, two corner
+   pieces round the inside of the bend. Positions and clipping: projects-panel.ts. */
+.projects, .projects__neck, .projects__corner, .home { --base: #070a0c; }
 .projects {
-  --banner-h: clamp(116px, 16dvh, 150px);
-  position: fixed;
-  top: var(--view-top, 110px);
-  left: var(--pad); right: var(--pad); bottom: var(--pad);
-  z-index: 40;
-  visibility: hidden;
-  pointer-events: none;
-}
-.projects__scroll { display: contents; }
-.projects.is-open, .projects.is-animating { visibility: visible; }
-.projects.is-open { pointer-events: auto; }
-.projects__banner {
-  position: absolute; /* placed by projects-panel.ts */
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.projects__banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.projects__banner::after {
-  content: ''; position: absolute; inset: 0;
-  background: linear-gradient(90deg, rgb(10 10 10 / 0.9), rgb(10 10 10 / 0.5) 55%, rgb(10 10 10 / 0.06));
-  opacity: 0; transition: opacity 0.5s ease;
-}
-.projects.is-open .projects__banner::after { opacity: 1; transition-delay: 0.25s; }
-.projects__banner-text { position: absolute; inset: 0 28px; z-index: 1; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
-.projects__eyebrow { margin: 0 0 10px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
-/* centred on the capitals, not on the line box */
-@supports (text-box: trim-both cap alphabetic) { .projects__title { text-box: trim-both cap alphabetic; } }
-.projects__eyebrow:empty { display: none; } /* cleared in the CMS */
-.projects__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(34px, 4.2vw, 67px);
-  line-height: 0.95;
-  letter-spacing: -0.055em;
-}
-/* banner text enters with the global wave (text.ts) */
-.projects__grid {
+  --ph: calc(46px + var(--pt1)); /* the heading's row */
   position: absolute;
-  top: calc(var(--banner-h) + var(--gap)); left: 0; right: 0; bottom: 0;
+  top: calc(100% + var(--gap)); left: 0; right: 0;
+  min-height: var(--home-h);
+  padding: var(--ph) var(--gap) var(--gap);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: max(150px, calc((var(--home-h) - var(--ph) - 2 * var(--gap)) / 2)); /* two rows fill the frame */
+  align-content: start;
   gap: var(--gap);
+  background: var(--base);
+  outline: none;
 }
+.home { --pt1: clamp(34px, 3.75vw, 72px); }
+.projects__neck { position: absolute; background: var(--base); border-radius: var(--radius); }
+.projects__corner { position: absolute; width: var(--gap); height: var(--gap); }
+.projects__corner { background: radial-gradient(circle at 0 0, transparent calc(var(--gap) - 0.5px), var(--base) calc(var(--gap) + 0.3px)); transform-origin: 100% 100%; }
+.projects__corner + .projects__corner { background: radial-gradient(circle at 100% 0, transparent calc(var(--gap) - 0.5px), var(--base) calc(var(--gap) + 0.3px)); transform-origin: 0 100%; }
+/* one title: on the card it is the card's own, and from the first scrolled pixel this one, at the same place and size */
+.projects__title {
+  position: absolute; left: 0; top: 0; z-index: 2;
+  display: flex; align-items: center; gap: var(--icon-gap, 0.3em);
+  margin: 0;
+  font-family: var(--font-display); font-size: var(--pt1); font-weight: 700; line-height: 1; letter-spacing: -0.05em; white-space: nowrap;
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+.projects__title .card-px { width: var(--icon, 0.64em); }
+html:not(.home-scrolled) :is(.projects, .projects__neck, .projects__corner, .projects__title) { visibility: hidden; }
+html.home-scrolled .area-proj { background: var(--base); }
+html.home-scrolled .area-proj > .nav-card__footer > * { visibility: hidden; }
+html.home-scrolled .area-proj:hover { box-shadow: none; }
+html.home-scrolled .area-proj > .shine { display: none; }
+/* only once it has moved: the hover glow of the outer cards reaches past the frame */
+html.home-scrolled .home { clip-path: inset(0 round var(--radius)); }
+/* the photo fades into the base's colour as the card grows */
+.nav-card__melt { position: absolute; inset: 0; opacity: 0; background: linear-gradient(transparent 45%, var(--base) 97%); pointer-events: none; }
+/* a small hint that the card goes on */
+.nav-card__cue { position: absolute; right: 20px; bottom: 19px; display: block; line-height: 0; pointer-events: none; }
+.nav-card__cue .card-px { width: clamp(16px, 0.9vw, 28px); --pb: rgb(255 255 255 / 0.44); animation: cue 1.6s steps(2, jump-none) infinite alternate; }
+@keyframes cue { to { transform: translateY(4px); } }
+html:is(.intro, .drawing) .nav-card__cue { opacity: 0 !important; }
+html:is(.home-scrolled, .view-open) .nav-card__cue .card-px { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .nav-card__cue .card-px { animation: none; } }
 .pcard {
   position: relative;
   display: block;
@@ -849,15 +847,8 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
   background: var(--card);
   color: var(--text);
   text-decoration: none;
-  opacity: 0;
-  transform: translateY(40px);
-  transition: opacity 0.25s ease, transform 0.3s ease;
 }
-.projects.is-open .pcard {
-  opacity: 1; transform: none;
-  transition: opacity 0.6s ease, transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
-  transition-delay: calc(0.3s + var(--k) * 0.06s);
-}
+.projects .pcard { border-radius: calc(var(--radius) - 8px); } /* its corners run parallel to the base's */
 .pcard__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 /* hover video preview (card-video.ts): drawn through a halftone mask above the cover */
 .pcard__vid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -897,35 +888,39 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
   font-family: var(--font-mono); font-size: var(--yr); font-weight: 500; line-height: 1;
 }
 .pcard__title { font-family: var(--font-display); font-size: var(--pt); letter-spacing: -0.05em; line-height: 1; }
+/* Tablets and phones: the card is already as wide as the page, so the base simply goes on below it and
+   the browser scrolls. The scroller's rounded bottom edge is the card's edge. */
 @media (max-width: 1099px) {
-  .projects__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: none;
-    grid-auto-rows: clamp(150px, 26dvh, 240px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    border-radius: var(--radius);
+  .home { --pt1: 44px; }
+  .home__scroll { overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: var(--radius); }
+  .home__scroll::-webkit-scrollbar { display: none; }
+  .projects {
+    position: relative; top: auto;
+    margin-top: calc(-1 * var(--radius)); padding: var(--radius) 12px 12px; /* starts behind the card's rounded corners */
+    min-height: 0; border-radius: 0 0 var(--radius) var(--radius);
+    grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: clamp(200px, 30vw, 320px); gap: 12px;
   }
+  .projects__neck, .projects__corner { display: none; }
+  .nav-card__melt { background: linear-gradient(transparent 30%, var(--base) 96%); }
+  html.home-scrolled .home { clip-path: none; }
+  html:not(.home-scrolled) .projects { visibility: visible; }
 }
 @media (max-width: 639px) {
-  .projects { --banner-h: 104px; }
-  .projects__banner-text { inset: 0 20px; }
-  /* one project per row on phones: full-width cards, a little taller than a 16:9 strip */
-  .projects__grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: clamp(200px, 58vw, 300px); }
-  /* the banner scrolls along with the cards, and the header folds as on project pages (nav-fold.ts) */
-  .projects { overflow: hidden; border-radius: var(--radius); }
-  .projects__scroll {
-    display: block; position: absolute; left: 0; right: 0; bottom: 0;
+  .home { --pt1: 34px; }
+  /* the header folds as on project pages (nav-fold.ts): the frame's top edge moves up, the scroller
+     hangs from its bottom at full height, so what's on the page never shifts */
+  .home { overflow: hidden; border-radius: var(--radius); }
+  .home__scroll {
+    inset: auto 0 0 0;
     height: calc(100vh - 2 * var(--pad)); height: calc(100dvh - 2 * var(--pad));
-    padding-top: calc(var(--view-top, 110px) - var(--pad)); /* the header's room */
-    overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+    padding-top: calc(var(--view-top, 81px) - var(--pad)); /* the header's room */
+    border-radius: 0;
   }
-  .projects .projects__grid { position: relative; inset: auto; margin-top: calc(var(--banner-h) + var(--gap)); overflow: visible; border-radius: 0; }
+  .projects { padding: var(--radius) 10px 10px; grid-template-columns: minmax(0, 1fr); grid-auto-rows: clamp(200px, 55vw, 300px); gap: 10px; }
+  .nav-card__cue { right: 16px; bottom: 15px; }
   .pcard { --pt: 22px; }
-  .pcard__foot { padding: 84px 16px 14px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pcard, .projects__banner-text > * { transition: opacity 0.2s !important; transform: none !important; }
+  .pcard__foot { padding: 84px 14px 14px; }
+  .pcard__tags { letter-spacing: -0.01em; }
 }
 
 /* ---------- Project view (/projects/<slug>/) ----------
@@ -1134,9 +1129,9 @@ html.revealed .is-rolled .split-char:not(.wave .split-char) { transform: transla
 .header { transition: margin 0.6s cubic-bezier(0.65, 0, 0.25, 1); }
 html.view-project .header { margin-inline: calc(var(--pp-side) - var(--pad)); }
 /* home fades away while another view is open (the shader stays) */
-.grid { transition: opacity 0.4s ease, visibility 0s linear 0s; }
-html.view-open .grid { opacity: 0; visibility: hidden; transition: opacity 0.35s ease, visibility 0s linear 0.35s; }
-html.view-open.skip-intro .grid { transition: none; }
+.home { transition: opacity 0.4s ease, visibility 0s linear 0s; }
+html.view-open .home { opacity: 0; visibility: hidden; transition: opacity 0.35s ease, visibility 0s linear 0.35s; }
+html.view-open.skip-intro .home { transition: none; }
 /* views changing without a card hand-off: fade + small rise */
 .view-fade-in { animation: view-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .view-fade-out { animation: view-out 0.28s ease both; pointer-events: none; }
@@ -1176,9 +1171,9 @@ html.view-open.skip-intro .grid { transition: none; }
    While a photo is flying, the destination is laid out but holds its content back. */
 .pview.is-staging .pp > * { visibility: hidden; }
 .pview.is-staging .pp-hero { transform: none; transition: none; }
-.projects__banner { transition: opacity 0.5s ease 0.05s; }
-.projects.is-staging .projects__banner,
 .projects.is-staging .pcard:not(.is-target) { opacity: 0 !important; transform: none !important; transition: none !important; }
+.projects.is-arriving .pcard:not(.is-target) { animation: section-arrive 0.7s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--k) * 0.05s) both; }
+@keyframes section-arrive { from { opacity: 0; transform: translateY(40px); } }
 .projects .pcard.is-target { opacity: 1 !important; transform: none !important; transition: none !important; }
 
 /* settled wave text: finished letter animations are dropped (no lingering animated layers) */
@@ -1210,14 +1205,11 @@ html.perf-wave-lite .wave.is-waved:not(.wave-words, .pcard__title) .split-word {
    spans otherwise get restyled on every page-level class change (each navigation), which
    measured as 50–150 ms forced style recalcs per transition on a mobile-class CPU. */
 .about:not(.is-open):not(.is-animating),
-.projects:not(.is-open):not(.is-animating):not(.is-staging),
 .pview:not(.is-active) { content-visibility: hidden; }
 
 /* project → home hand-off: the home page waits, hidden, until the hero photo has landed */
-html.home-holding .grid { opacity: 0; visibility: hidden; transition: none; }
+html.home-holding .home { opacity: 0; visibility: hidden; transition: none; }
 
-/* Projects → home: the banner's text leaves at once, so the shrinking banner carries no text */
-.projects:not(.is-open) .projects__banner-text { opacity: 0; transition: opacity 0.12s ease; }
 /* intro outlines: drawn in, then fade away (there are no real borders to hand over to) */
 .reveal-layer.is-leaving { opacity: 0; transition: opacity 0.6s ease; }
 
@@ -1684,7 +1676,7 @@ html.revealing .lab-card { animation: lab-card-fill 0.8s ease-out both; }
 .lab-card__drifty { position: absolute; inset: 0; animation: lab-pan-y var(--ty-t, 40s) linear infinite; }
 @keyframes lab-pan-x { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(var(--tx, 0px), 0, 0); } }
 @keyframes lab-pan-y { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, var(--ty, 0px), 0); } }
-html.view-open :is(.lab-card__drift, .lab-card__drifty), html.home-holding :is(.lab-card__drift, .lab-card__drifty) { animation-play-state: paused; }
+html:is(.view-open, .home-away) :is(.lab-card__drift, .lab-card__drifty), html.home-holding :is(.lab-card__drift, .lab-card__drifty) { animation-play-state: paused; }
 .lab-card__footer { position: absolute; inset: auto 0 0 0; padding: 72px 20px 18px; background: linear-gradient(to bottom, rgb(0 0 0 / 0), rgb(0 0 0 / 0.32) 32%, rgb(0 0 0 / 0.72) 68%, rgb(0 0 0 / 0.95)); }
 .lab-card__title { display: inline-block; font-family: var(--font-display); font-size: clamp(22px, 1.3vw, 44px); font-weight: 700; letter-spacing: -0.05em; line-height: 1; }
 @media (max-width: 639px) { .lab-card__footer { padding: 60px 16px 14px; } .lab-card__title { font-size: clamp(18px, 4.6vw, 24px); } }

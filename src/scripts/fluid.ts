@@ -10,6 +10,7 @@
 import { onKnobs, getKnobs, reportGpu, reportCpu, needsCalibration, seedGpu, stats, wantsGpuCheck, bootGpu, knobsFor } from './perf';
 import { site } from '../lib/content';
 import { fxOff } from './fx';
+import { beforeGlass } from './frame-sync';
 
 // A quiet, ambient background: the look (ink, shading, glass) is unchanged; the motion is
 // calm — slow swirl, motion that settles quickly, and only soft, delayed reactions to input.
@@ -41,8 +42,8 @@ const CONFIG = {
   AMBIENT_FORCE: 0.32, // how hard an ambient stir pushes (its ink stays the same → same look)
 };
 
-// Elements rendered as glass panels over the liquid. Only ones that NEVER scroll belong here: this
-// canvas is fixed and redrawn by script, the browser scrolls on its own thread, so glass drawn here
+// Elements rendered as glass panels over the liquid. Only ones the BROWSER never scrolls belong here (the home
+// page is moved by script, in step with this loop: projects-panel.ts, frame-sync.ts): this canvas is fixed and redrawn by script, the browser scrolls on its own thread, so glass drawn here
 // trails a scrolling card. Glass cards on project pages are CSS (blocks.css, .blk-bg-glass).
 const GLASS_SELECTOR = '.header, .hero, .playground, .socials__link, .socials__stripes';
 
@@ -159,6 +160,9 @@ uniform vec4 uGlass[8];        // panel centre (x, y) + half size (w, h), CSS px
 uniform float uGlassR[8];      // corner radius, px
 uniform float uGlassA[8];      // panel opacity (home panels fade out while a view is open)
 uniform int uGlassCount;
+uniform float uGlassH[8];      // 1 = on the home page: cut off at its frame once that has scrolled
+uniform vec4 uFrame;           // that frame: centre + half size, CSS px, y up
+uniform float uFrameR;
 uniform float uGlassP[8];      // which tinted-glass preset each panel uses
 // Tinted glass presets (from bento-portfolio.pen → shaders/tinted-glass.glsl, "Tinted Glass" nodes)
 uniform vec3 uTint[2];
@@ -186,6 +190,7 @@ void main () {
     float alpha = uGlassA[i];
     if (alpha < 0.01) continue;
     float d = sdRoundBox(px - c, hs, rad);
+    if (uGlassH[i] > 0.5) { float f = sdRoundBox(px - uFrame.xy, uFrame.zw, uFrameR); if (f > 1.0) continue; alpha *= clamp(0.5 - f, 0.0, 1.0); }
     if (d > 1.0) continue;
     // Tinted glass (same as the canvas shader): thick bevelled edge that refracts, a frosted
     // blur, coloured absorption, then rim light, sheen and fine grain
@@ -380,7 +385,7 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   window.addEventListener('resize', () => { sized(); resize(); });
 
   /* ---------- Glass panels ----------
-     Boxes are read every frame (panels move with overscroll and transitions) —
+     Boxes are read every frame (panels move with scrolling and transitions) —
      reads only, at the start of the frame before anything writes, so no forced reflow.
      Computed styles (opacity of fading panels, corner radii) are only read while
      something can actually be changing them: during view changes. */
@@ -392,12 +397,13 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   const glassR = new Float32Array(8);
   const glassA = new Float32Array(8);
   const glassP = new Float32Array(8);
+  const glassH = new Float32Array(8);
   // 0 = panels (cjQ7L), 1 = the diagonal-lines bar (cczJW)
   const GLASS_PRESETS = [
     { tint: hex('#010F12'), a: [AP.glassStrength, AP.frost, AP.refraction, 19.6], b: [0.08, 0.2, 0.024, 0.0135] },
     { tint: hex('#010F12'), a: [0.4, 23.4, 28, 19.6], b: [0.03, 0.12, 0.024, 0.025] },
   ];
-  const homeGrid = document.querySelector<HTMLElement>('.grid');
+  const homeGrid = document.querySelector<HTMLElement>('.home');
   const radius = new Map<HTMLElement, number>();
   const alphaCache = new Map<HTMLElement, number>();
   let stylesLiveUntil = performance.now() + 3000;
@@ -424,8 +430,10 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
   let panels: Panel[] = [], listedAt = -1e9;
   let lastGlass = '';
   let measuring = false; // load-time check: the page is still hidden, but its glass has to count
+  const rootCls = document.documentElement.classList;
   const render = (still = false) => {
     if (still && k.lite) return; // lite mode: one still picture, the panels are plain CSS
+    const scrolled = rootCls.contains('home-scrolled'); // the home page has moved (projects-panel.ts): its panels are cut off at its frame
     const cr = canvas.getBoundingClientRect();
     const vw = cr.width, vh = cr.height;
     const live = performance.now() < stylesLiveUntil;
@@ -444,12 +452,14 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
       panels = glassAll.filter((el) => {
         if (el.closest('[hidden]')) return false;
         if (el.id === 'header' && document.documentElement.classList.contains('nav-hides')) return false; // it moves with scrolling there: CSS glass
-        return !(gridA === 0 && panelOf(el).home);
+        // scrolled by the browser (tablets, phones): CSS glass, which can't trail its card
+        return !((gridA === 0 || rootCls.contains('home-rides')) && panelOf(el).home);
       }).slice(0, 8).map(panelOf);
     }
     panels.forEach(({ el, home, preset }, i) => {
       glassA[i] = home ? gridA : 1;
       glassP[i] = preset;
+      glassH[i] = home && scrolled ? 1 : 0;
       const b = el.getBoundingClientRect();
       // panel centre in the canvas's own space (y up)
       const o = i * 4;
@@ -491,6 +501,12 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     gl.uniform1fv(P.display.u['uGlassA[0]'], glassA);
     gl.uniform1i(P.display.u.uGlassCount, fxOff('glass') || k.lite ? 0 : panels.length);
     gl.uniform1fv(P.display.u['uGlassP[0]'], glassP);
+    gl.uniform1fv(P.display.u['uGlassH[0]'], glassH);
+    if (scrolled && homeGrid) {
+      const f = homeGrid.getBoundingClientRect();
+      gl.uniform4f(P.display.u.uFrame, f.left - cr.left + f.width / 2, cr.bottom - (f.top + f.height / 2), f.width / 2, f.height / 2);
+      gl.uniform1f(P.display.u.uFrameR, 22);
+    }
     if (!presetsSet) {
       presetsSet = true; // they never change: uploaded once
       gl.uniform3fv(P.display.u['uTint[0]'], GLASS_PRESETS.flatMap((g) => g.tint));
@@ -562,13 +578,14 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
 
   /* The background drifts a fraction of a pixel per frame, so it is redrawn about 30 times a second
      and looks the same as at 60 / 120 / 144 — for half to a fifth of the GPU work. In between, only
-     the glass is redrawn, and only when a panel has really moved (overscroll, transitions). */
+     the glass is redrawn, and only when a panel has really moved (scrolling, transitions). */
   const SURF_MS = 26; // → every 2nd frame at 60 Hz, every 4th at 120 / 144 Hz
   // the fullscreen playground board covers everything here
   const covered = () => { const c = document.documentElement.classList; return c.contains('survival-open') || (c.contains('view-lab') && performance.now() > stylesLiveUntil); };
   // someone is using an HTML embed: the drift waits, so the embedded page gets the GPU (glass still follows)
   const yielding = () => document.documentElement.classList.contains('hx-live');
   const frame = (now: number) => {
+    beforeGlass(now); // the page moves first, then the glass is painted under it
     if (fxOff('fluid') || covered()) { last = now; raf = requestAnimationFrame(frame); return; }
     // (a colour change between projects blends at the full rate)
     if (palT0 < 0 && ((now - last < SURF_MS && now >= last) || yielding())) {
@@ -619,12 +636,14 @@ export function initFluid(canvas: HTMLCanvasElement): boolean {
     redrawing = true;
     const tick = (now: number) => {
       if (!frozen) { redrawing = false; return; } // thawed: the main loop has taken over
+      beforeGlass(now);
       if (palT0 >= 0) { stepPalette(now); lastGlass = ''; render(); } else render(true);
       if (palT0 >= 0 || performance.now() < redrawUntil) requestAnimationFrame(tick); else redrawing = false;
     };
     requestAnimationFrame(tick);
   }
   window.addEventListener('viewchange', () => { if (frozen) redrawFor(2600); });
+  window.addEventListener('homemove', () => { stylesLive(150); if (frozen) redrawFor(150); }); // the home page is scrolling
   document.addEventListener('visibilitychange', () => {
     cancelAnimationFrame(raf);
     raf = 0;

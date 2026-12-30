@@ -35,7 +35,7 @@ export function initHomeCovers() {
   };
 
   const step = async () => {
-    if (busy || hover || document.hidden || homeHidden() || !html.classList.contains('revealed') || html.classList.contains('revealing')) return;
+    if (busy || hover || html.classList.contains('home-scrolled') || document.hidden || homeHidden() || !html.classList.contains('revealed') || html.classList.contains('revealing')) return;
     busy = true;
     const next = list[(at + 1) % list.length];
     const top = document.createElement('img');

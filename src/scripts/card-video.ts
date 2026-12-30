@@ -247,13 +247,14 @@ function draw(st: State, now: number) {
 
 export function initCardVideo() {
   {
-    // fetch the previews only once the Projects panel is on its way (opening it, or the cursor on
+    // fetch the previews only once Projects is on its way (scrolling to it, or the cursor on
     // the home Projects card): fetching and decoding ~10 MB of video in the background while the
     // home page ran its hover effects made the home page lag
     let started = false;
     const go = () => { if (started) return; started = true; if ('requestIdleCallback' in window) requestIdleCallback(preloadAll, { timeout: 1500 }); else setTimeout(preloadAll, 300); };
     window.addEventListener('viewchange', (e) => { const k = (e as CustomEvent<{ kind?: string }>).detail?.kind; if (k === 'projects' || k === 'project') go(); });
     document.querySelector('.nav-card.area-proj')?.addEventListener('pointerenter', () => setTimeout(go, 400), { once: true });
+    window.addEventListener('projectsnear', go, { once: true });
     if (/^\/projects\b|#projects/.test(location.pathname + location.hash)) go();
   }
   const active = new Set<HTMLElement>();

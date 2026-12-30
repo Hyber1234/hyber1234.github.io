@@ -3,7 +3,7 @@
  * game keep running and every change animates from what's on screen.
  *
  *   home            /
- *   projects        /#projects
+ *   projects        /#projects   (the home page, scrolled down to its opened Projects card)
  *   about           /#about
  *   lab             /#lab   (fullscreen canvas, grows out of its home card)
  *   project <slug>  /projects/<slug>/   (also a real static page for direct visits)
@@ -11,8 +11,9 @@
  * Transitions: home ⇄ panel hand off through the panel's card ('flip'); between two views
  * the old one fades out while the new one fades in ('fade'); Projects → project flies the
  * card's photo into the project hero ('card'). The header never moves (it only narrows to
- * the project view's margins). While any view is open, the home grid fades away and its
- * animations pause; each view scrolls inside its own container under the header.
+ * the project view's margins). While any other view is open, the home page fades away and its
+ * animations pause; each view scrolls inside its own container under the header. Projects is part
+ * of the home page: links scroll to it, and scrolling there updates the address (projects-panel.ts).
  */
 import { createAbout } from './about';
 import { createProjectsPanel } from './projects-panel';
@@ -29,13 +30,13 @@ const html = document.documentElement;
 import { site } from '../lib/content';
 const TITLE = site.meta.title;
 
-/** true while the home grid is hidden behind a view — loops on it can pause */
-export const homeHidden = () => html.classList.contains('view-open') || html.classList.contains('home-holding') || html.classList.contains('survival-open');
+/** true while the home grid is hidden (behind a view, or scrolled away) — loops on it can pause */
+export const homeHidden = () => html.classList.contains('view-open') || html.classList.contains('home-away') || html.classList.contains('home-holding') || html.classList.contains('survival-open');
 
 export function initRouter() {
   const header = document.querySelector<HTMLElement>('.header');
-  const grid = document.querySelector<HTMLElement>('.grid');
-  const projectsPanel = createProjectsPanel();
+  const home = document.querySelector<HTMLElement>('.home');
+  const projectsPanel = createProjectsPanel((open) => scrolled(open));
   const projectView = createProjectView();
   const slugs = new Set(Array.from(document.querySelectorAll<HTMLElement>('.pp')).map((a) => a.dataset.slug!));
   const titles = new Map(Array.from(document.querySelectorAll<HTMLElement>('.pp')).map((a) => [a.dataset.slug!, a.dataset.title!]));
@@ -69,14 +70,27 @@ export function initRouter() {
   let current: View = parse(new URL(location.href)) ?? { kind: 'home' };
 
   let baseAccent: string | undefined;
-  const setChrome = (v: View) => {
-    html.classList.toggle('view-open', v.kind !== 'home');
+  const onHome = (v: View) => v.kind === 'home' || v.kind === 'projects';
+  /** which view it is: the classes and the header's active link */
+  const mark = (v: View) => {
+    html.classList.toggle('view-open', !onHome(v));
     for (const k of ['projects', 'about', 'project', 'lab']) html.classList.toggle(`view-${k}`, v.kind === k);
-    grid?.toggleAttribute('inert', v.kind !== 'home');
+    home?.toggleAttribute('inert', !onHome(v));
     document.querySelectorAll<HTMLElement>('.header__link').forEach((a) => {
       const on = a.dataset.view === v.kind || (a.dataset.view === 'projects' && v.kind === 'project');
       a.classList.toggle('is-active', on);
     });
+  };
+  /** the visitor scrolled Projects open or closed: same page, so only the link and the address follow */
+  const scrolled = (open: boolean) => {
+    const next: View = { kind: open ? 'projects' : 'home' };
+    if (!onHome(current) || same(current, next)) return;
+    current = next;
+    mark(next);
+    history.replaceState({ view: next }, '', urlOf(next));
+  };
+  const setChrome = (v: View) => {
+    mark(v);
     document.title = v.kind === 'project' ? titles.get(v.slug) ?? TITLE : TITLE;
     // the background blends to the open project's colours (or back to the site's)
     const bg = v.kind === 'project' ? document.querySelector<HTMLElement>(`.pp[data-slug="${CSS.escape(v.slug)}"]`)?.dataset.bg : '';
@@ -112,7 +126,7 @@ export function initRouter() {
     if (prev.kind === 'project' && next.kind === 'projects' && projectView && projectsPanel) {
       const card = projectsPanel.cardFor(prev.slug);
       if (card) {
-        projectsPanel.stage();
+        projectsPanel.stage(card);
         projectView.flyOut(card).then((clone) => {
           if (current.kind !== 'projects') { clone?.remove(); return; }
           projectsPanel.reveal(card);
@@ -129,6 +143,7 @@ export function initRouter() {
     if (prev.kind === 'project' && next.kind === 'home' && projectView) {
       const card = document.querySelector<HTMLElement>('.nav-card.area-proj');
       if (card) {
+        projectsPanel?.toTop();
         html.classList.add('home-holding');
         window.dispatchEvent(new CustomEvent('homecover', { detail: prev.slug })); // cycling covers: land on this one
         card.style.visibility = 'hidden';
@@ -146,11 +161,13 @@ export function initRouter() {
 
     const fromHome = prev.kind === 'home';
     const toHome = next.kind === 'home';
-    ctl(prev)?.close(toHome && prev.kind !== 'project' && !isLite() ? 'flip' : 'fade');
+    if (toHome && prev.kind !== 'projects') projectsPanel?.toTop(); // (the card a view shrinks back into has to be there)
+    const scrolls = onHome(prev) && onHome(next); // home ⇄ Projects: the page scrolls, on every device
+    ctl(prev)?.close(scrolls || (toHome && prev.kind !== 'project' && !isLite()) ? 'flip' : 'fade');
     if (next.kind === 'project') {
       projectView?.openProject(next.slug, prev.kind === 'projects' && opts.from ? 'card' : 'fade', opts.from);
     } else if (!toHome) {
-      ctl(next)?.open(fromHome && !isLite() ? 'flip' : 'fade');
+      ctl(next)?.open(scrolls || (fromHome && !isLite()) ? 'flip' : 'fade');
     }
   }
 
@@ -166,7 +183,7 @@ export function initRouter() {
     const v = parse(new URL(a.href, location.href));
     if (!v) return;
     e.preventDefault();
-    // the header "Projects" link closes the panel when it's already open
+    // the header "Projects" link leads back up when it's already open
     if (v.kind === current.kind && v.kind !== 'project' && a.classList.contains('header__link')) { go({ kind: 'home' }); return; }
     go(v, { from: a.matches('.pcard, .pp-next') ? a : null });
   });

@@ -45,7 +45,7 @@ export function applyPreview() {
   // project pages: re-render every published article from the draft
   const pub = data.projects.filter((p) => p.status === 'published');
   // Projects grid: same card renderer as the build (titles, order, covers, logos, tags)
-  const grid = document.querySelector<HTMLElement>('.projects__grid');
+  const grid = document.querySelector<HTMLElement>('#projects');
   if (grid) grid.innerHTML = pub.map((p, i) => renderCard(p, i, s.projectsPage, { tilt: s.projectsPage.hover === 'tilt' })).join('');
   document.querySelectorAll<HTMLElement>('.pp').forEach((a) => {
     const p = data!.projects.find((x) => x.slug === a.dataset.slug);

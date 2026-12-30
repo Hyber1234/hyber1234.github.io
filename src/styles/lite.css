@@ -22,7 +22,7 @@ html.perf-min.revealed .pcard.is-rolled .pcard__title .split-char { transform: t
 
 /* sections and cards show at once */
 html.perf-min .pp-reveal { opacity: 1; transform: none; transition: none !important; }
-html.perf-min .projects.is-open .pcard { transition: none; }
+html.perf-min .nav-card__cue .card-px { animation: none; }
 
 /* endless and decorative motion */
 html.perf-min :is(.lab-card__drift, .lab-card__drifty) { animation-play-state: paused; }

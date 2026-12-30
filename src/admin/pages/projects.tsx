@@ -115,7 +115,7 @@ export function ProjectsPage() {
       </div>
 
       <div class="row" style={{ alignItems: 'stretch' }}>
-        <Card title="Projects page layout" sub="How the Projects panel lists your work">
+        <Card title="Projects section layout" sub="How the section that opens when you scroll the home page lists your work">
           <div class="row">
             {(['grid', 'catalogue'] as const).map((l) => (
               <button type="button" class="card" style={{ padding: '10px', gap: '8px', cursor: 'pointer', borderColor: pp.layout === l ? '#50ECFF' : undefined, background: pp.layout === l ? '#50ECFF0F' : '#ffffff05', textAlign: 'left' }} onClick={() => setPP((v) => { v.layout = l; })}>
@@ -126,7 +126,7 @@ export function ProjectsPage() {
               </button>
             ))}
           </div>
-          <div class="row"><Field label="Banner eyebrow"><Text value={pp.eyebrow} onInput={(v) => setPP((x) => { x.eyebrow = v; })} /></Field><Field label="Banner title"><Text value={pp.title} onInput={(v) => setPP((x) => { x.title = v; })} /></Field></div>
+          <div class="row"><Field label="Section title"><Text value={pp.title} onInput={(v) => setPP((x) => { x.title = v; })} /></Field></div>
         </Card>
         <Card title="Card shows" sub="Information printed on each project card">
           <div class="chips">
